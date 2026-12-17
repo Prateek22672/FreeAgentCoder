@@ -25,6 +25,20 @@ describe('references', () => {
     it('finds the backend blueprint for a role-based app in another stack', () => {
         expect(blueprintsFor('build an inventory system with role-based access in FastAPI').map((b) => b.id)).toEqual(['api-backend']);
     });
+
+    it('reads "home page" as a landing page only when nothing else says what the site is (17 Dec: a blog got the SaaS layout)', () => {
+        const ids = (text: string) => blueprintsFor(text).map((b) => b.id);
+        expect(ids('Make a travel blog with Next.js. The home page lists posts newest first, each post has its own page, and each tag has a page of its posts.')).toEqual(['blog-docs']);
+        expect(ids('A home page for our new note-taking app')).toEqual(['saas-landing']);
+        expect(ids('A landing page and a blog for our startup')).toEqual(['saas-landing', 'blog-docs']);
+    });
+
+    it('does not take a shop for an online store (17 Dec: a medical shop\'s stock desk was told to build checkout and Stripe)', () => {
+        const ids = (text: string) => blueprintsFor(text).map((b) => b.id);
+        expect(ids('Build a stock desk for my medical shop with sign-in')).not.toContain('ecommerce');
+        expect(ids('an online shop for handmade candles')).toContain('ecommerce');
+        expect(ids('a shopping cart for my bakery site')).toContain('ecommerce');
+    });
 });
 
 describe('the downloaded library', () => {

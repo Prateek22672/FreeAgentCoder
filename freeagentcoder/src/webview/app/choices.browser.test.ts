@@ -186,17 +186,19 @@ describe.skipIf(!built)('the panel, pressed', () => {
         expect(rows[1]).toBe('thought 4');
     }, 30_000);
 
-    it('Settings shows the essentials first, and the rest under More', async () => {
+    it('Settings shows its pages in named groups, the essentials first and the rest under More', async () => {
         if (!browser) {
             return;
         }
         const tabs = () => evaluate<string[]>(`[...document.querySelectorAll('.settings-nav button')].map((b) => b.getAttribute('aria-label'))`);
+        const groups = () => evaluate<string[]>(`[...document.querySelectorAll('.settings-nav .nav-group-text')].map((g) => g.textContent)`);
         await post({ type: 'showSettings' });
-        expect(await tabs()).toEqual(['Overview', 'API Keys', 'Model', 'Permissions', 'History', 'More sections']);
+        expect(await groups()).toEqual(['Essentials', 'Behaviour', 'More']);
+        expect(await tabs()).toEqual(['Overview', 'API Keys', 'Model', 'Permissions', 'Agent', 'Quality', 'Desktop', 'More sections']);
         await press('.settings-nav .nav-more');
-        expect((await tabs()).slice(6)).toEqual(['MCP servers', 'Plans', 'Usage', 'Health', 'Learning', 'Logs']);
+        expect((await tabs()).slice(8)).toEqual(['History', 'MCP servers', 'Plans', 'Usage', 'Health', 'Learning', 'Logs']);
         await press('.settings-nav .nav-more');
-        expect(await tabs()).toHaveLength(6);
+        expect(await tabs()).toHaveLength(8);
         // A section under More opened from elsewhere shows with the rest of More.
         await post({ type: 'showSettings', section: 'logs' });
         expect(await tabs()).toContain('Logs');

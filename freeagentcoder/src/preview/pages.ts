@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolResult } from '@agentic/core';
 import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, SCRIPT_BUDGET_MS, scriptProvedNothing, type PageReport } from './checkPage';
+import { extensionPreview } from './extensionShim';
 import { describePressReport, pressEverything, pressProblems, type PressOptions, type PressProgress, type PressReport } from './pressTest';
 import { isLocalAddress, startProbeProxy } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
@@ -30,6 +31,16 @@ export function previewLocation(workspace: string, target: string): { root: stri
     };
 }
 
+/**
+ * Where a page is served from for a check. A page of a browser extension is served from the extension's folder, with
+ * a stand-in for the extension APIs run first (extensionShim.ts): on 16 Dec a popup checked alone threw on
+ * chrome.runtime in every check and the build paused at 513K tokens.
+ */
+async function locate(workspace: string, target: string): Promise<{ root: string; urlPath: string; early?: string } | undefined> {
+    const location = previewLocation(workspace, target);
+    return location && ((await extensionPreview(workspace, target).catch(() => undefined)) ?? location);
+}
+
 export class PagePreviews {
     private server?: StaticServer;
 
@@ -54,12 +65,13 @@ export class PagePreviews {
      */
     async check(workspace: string, target: string, signal?: AbortSignal, script?: string): Promise<PageReport | undefined> {
         const browser = await findBrowser();
-        const location = browser ? previewLocation(workspace, target) : undefined;
+        const location = browser ? await locate(workspace, target) : undefined;
         if (!browser || !location) {
             return undefined;
         }
         const missing = new Set<string>();
-        const server = await startStaticServer(location.root, { inject: probeScript(script), early: OBSERVER_SHIM, missing: (address) => missing.add(address) });
+        const early = location.early ? `${OBSERVER_SHIM}\n;${location.early}` : OBSERVER_SHIM;
+        const server = await startStaticServer(location.root, { inject: probeScript(script), early, missing: (address) => missing.add(address) });
         try {
             const report = await checkPage(browser, `${server.origin}${location.urlPath}`, signal, scripted(script));
             // A page that moves itself to an address with no file shows the server's bare "Not found.", which has no
@@ -99,11 +111,11 @@ export class PagePreviews {
     /** Presses every button and link of a page in the workspace, on a server of its own; undefined with no browser. */
     async pressTest(workspace: string, target: string, options: PressOptions = {}): Promise<PressReport | undefined> {
         const browser = await findBrowser();
-        const location = browser ? previewLocation(workspace, target) : undefined;
+        const location = browser ? await locate(workspace, target) : undefined;
         if (!browser || !location) {
             return undefined;
         }
-        const server = await startStaticServer(location.root);
+        const server = await startStaticServer(location.root, { early: location.early });
         try {
             return await pressEverything(browser, `${server.origin}${location.urlPath}`, options);
         } finally {
@@ -199,6 +211,10 @@ export function pageFeedback(file: string, report: PageReport, layout = false): 
  */
 export const BUILT_BY_DEV_SERVER = /<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']\/?src\/[^"']+\.(?:t|j)sx?["']/i;
 
+/** A browser check that was answered without loading anything: it is not evidence that the page works. */
+export const NOT_NEEDED = 'not needed: tested screens';
+const skipped = (content: string): ToolResult => ({ content, summary: NOT_NEEDED });
+
 /** The agent's own way to load a page and read its errors, mid-task. */
 export function checkPageTool(
     previews: PagePreviews,
@@ -214,6 +230,8 @@ export function checkPageTool(
     madeScripts?: (script: string) => string | undefined,
     /** Told how each loaded page fits its window, so one left not fitting is sent back before the task ends. */
     fits?: (page: { url?: string; file?: string }, fits: boolean) => void,
+    /** Why this app needs no look from the model: a finished one, its screens unchanged. */
+    notNeeded?: () => string | undefined,
 ): Tool<{ path?: string; url?: string; script?: string }> {
     // The last report of each page, and how many checks in a row brought the same notes: what did not change is said
     // in one line, not resent (21 Nov: 54 checks with the same notes and page text).
@@ -252,6 +270,10 @@ export function checkPageTool(
         paths: (args, workspace) => (args.path ? [workspace.resolve(args.path)] : []),
         async prepare(args, ctx) {
             const workspace = ctx.workspace;
+            const skip = notNeeded?.();
+            if (skip) {
+                return skipped(skip);
+            }
             let script = args.script?.trim() || undefined;
             // A real task loaded the same two pages 30 times, each showing the sign-in screen, and spent 3M tokens.
             if (repeated?.(pageCheckKey(args))) {
@@ -307,7 +329,7 @@ export function checkPageTool(
 }
 
 /** The agent's way to press everything in an app and hear what did nothing. */
-export function testAppTool(previews: PagePreviews, onProgress: (progress: PressProgress, watching: boolean) => void): Tool<{ path?: string; url?: string; watch?: boolean }> {
+export function testAppTool(previews: PagePreviews, onProgress: (progress: PressProgress, watching: boolean) => void, notNeeded?: () => string | undefined): Tool<{ path?: string; url?: string; watch?: boolean }> {
     return {
         name: 'test_app',
         description:
@@ -328,6 +350,11 @@ export function testAppTool(previews: PagePreviews, onProgress: (progress: Press
         paths: (args, workspace) => (args.path ? [workspace.resolve(args.path)] : []),
         async prepare(args, ctx) {
             const watching = args.watch === true;
+            // Watching too: models asked for a window nobody wanted, to get round the answer (16 Dec).
+            const skip = notNeeded?.();
+            if (skip) {
+                return skipped(skip);
+            }
             const options: PressOptions = { signal: ctx.signal, watch: watching, onProgress: (progress) => onProgress(progress, watching) };
             if (!args.path) {
                 const url = args.url?.trim() ?? '';

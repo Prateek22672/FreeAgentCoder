@@ -1210,7 +1210,7 @@ export function landingHtml(kind: string, look: Look, name: string, description:
     <meta name="description" content="${esc(description)}" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="${esc(look.fonts)}" />
+    <link rel="stylesheet" href="${esc(look.fonts)}" />${look.fontsMore ? `\n    <link rel="stylesheet" href="${esc(look.fontsMore)}" />` : ''}
     <link rel="stylesheet" href="css/kit.css" />
     <link rel="stylesheet" href="css/sections.css" />
     <link rel="stylesheet" href="css/style.css" />
@@ -1320,7 +1320,7 @@ ${footers.map(({ id }) => `      <${componentName(id)} />`).join('\n')}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="${esc(look.fonts)}" />
+    <link rel="stylesheet" href="${esc(look.fonts)}" />${look.fontsMore ? `\n    <link rel="stylesheet" href="${esc(look.fontsMore)}" />` : ''}
   </head>
   <body ${signatureAttributes(signature)}>
     <!-- This site's signature, from the attributes on <body>: ${describeSignature(signature)}. Its sections, in order: ${sections.join(', ')} (src/sections/, the order in src/pages/Home.tsx). -->
@@ -1421,6 +1421,30 @@ const LANDING_AS_PART = /\b(?:with|and|plus|including|also)\s+(?:an?\s+)?(?:simp
 /** Words that say it is a page about a product or a business, whatever it tracks. */
 const ABOUT_IT = /\b(?:landing page|marketing (?:site|page)|home ?page|website (?:for|about|of)|waitlist|launch page|sign-?up page|promote|showcase)\b/i;
 
+/**
+ * A page customers use at the table rather than read about: a QR menu they order from. On 17 Dec "a QR menu for my
+ * cafe... add items to an order, and send it to us on WhatsApp with their table number. Just the menu page" was built
+ * as the café's landing page, its opening hours, address and reviews left as the starter's placeholders.
+ */
+const AT_THE_TABLE = /\b(?:qr[\s-]*(?:code\s+)?menus?|menus?\s+(?:by|with|from|on)\s+(?:a\s+)?qr|scan(?:s|ning)?\s+(?:the\s+|a\s+)?qr|table\s*(?:numbers?|no\.?))\b/i;
+
+/** The page is what customers use (a QR menu to order from), unless the words also ask for a page about the business. */
+export function usedAtTheTable(text: string): boolean {
+  return AT_THE_TABLE.test(text) && !ABOUT_IT.test(text);
+}
+
+/**
+ * A page to work something out or look something up on. On 17 Dec "an EMI calculator page... just this one page" came
+ * with a headline and an intro, and those words alone made it a local business's page: team photos, a waiting area, a
+ * 629-line sections.css its own 1,045 lines of styles then fought. A weather page "using Open-Meteo" reads as a SaaS one.
+ */
+const TOOL_PAGE = /\b(?:calculators?|converters?|estimators?|weather)\b/i;
+
+/** A page people use rather than read about: a QR menu at the table, a calculator, a weather page. */
+export function usedNotRead(text: string): boolean {
+  return usedAtTheTable(text) || (TOOL_PAGE.test(text) && !ABOUT_IT.test(text));
+}
+
 /** Words that say "a business" without saying which: its page is the local business one. */
 const BUSINESS = /\b(?:business|company|services?|landing page|small business|shop front|website for)\b/i;
 
@@ -1435,7 +1459,7 @@ export function landingKind(text: string): string | undefined {
   // An app that also wants a landing page keeps the app (21 Nov: a pet salon's booking app with "a simple landing page"
   // got a business page and was hand-written without the kit).
   const actions = new Set((text.match(RECORD_ACTIONS) ?? []).map((w) => w.toLowerCase())).size;
-  if (PERSONAL.test(text) || (USE_IT.test(text) && (!ABOUT_IT.test(text) || actions >= 2 || LANDING_AS_PART.test(text)))) {
+  if (PERSONAL.test(text) || usedNotRead(text) || (USE_IT.test(text) && (!ABOUT_IT.test(text) || actions >= 2 || LANDING_AS_PART.test(text)))) {
     return undefined;
   }
   return KINDS.find(([, words]) => words.test(text))?.[0] ?? (BUSINESS.test(text) ? 'local' : undefined);

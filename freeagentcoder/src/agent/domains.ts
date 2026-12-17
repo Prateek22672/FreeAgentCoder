@@ -47,7 +47,8 @@ const DASHBOARD: Blueprint = {
 const ECOMMERCE: Blueprint = {
     id: 'ecommerce',
     name: 'Online store',
-    match: /\b(?:e-?commerce|online\s+(?:store|shop)|shop(?:ping)?\s*(?:cart|site|app)?|storefront|product\s+catalog(?:ue)?|checkout|cart)\b/i,
+    // Not "shop" alone: a medical shop's stock desk was given product pages, checkout and Stripe to follow (17 Dec).
+    match: /\b(?:e-?commerce|online\s+(?:store|shop)|shopping(?:\s+(?:cart|site|app))?|shop\s+(?:site|website)|storefront|product\s+catalog(?:ue)?|checkout|cart)\b/i,
     points: [
         'Routes: home (featured collections), /products with filters (category, price, size, colour) and sort, /products/:slug, /cart, /checkout, /orders/:id, /account.',
         'Data: products with variants (size, colour) carrying their own price, stock and images; carts and orders store the price at the time of purchase; money as integer cents, formatted per currency.',

@@ -18,6 +18,16 @@ describe('what a request rules out is not what it asks for (15 Nov)', () => {
         expect(withoutRuledOut('build it with login and a database')).toBe('build it with login and a database');
     });
 
+    it('rules out an admin too: a café QR menu with "no admin or login" got the dashboard and sign-in guides (17 Dec)', () => {
+        const cafe = 'Make a QR menu for my cafe. Customers add items to an order and send it on WhatsApp with their table number. Just the menu page, no admin or login.';
+        expect(withoutRuledOut(cafe)).not.toMatch(/admin|login/i);
+        expect(withoutRuledOut('a booking page without an admin panel or accounts')).not.toMatch(/admin|accounts/i);
+        const names = matchLibrary(cafe).blueprints.map((b) => b.name);
+        expect(names.join(' | ')).not.toMatch(/dashboard|login|sign-up/i);
+        // Asked for, it is still read.
+        expect(withoutRuledOut('a shop with an admin panel')).toBe('a shop with an admin panel');
+    });
+
     it('knows a front end only', () => {
         expect(frontEndOnly(BRIEF)).toBe(true);
         expect(frontEndOnly('a static site for my bakery')).toBe(true);

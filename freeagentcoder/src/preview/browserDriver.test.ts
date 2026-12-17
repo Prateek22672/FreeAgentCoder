@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BrowserDriver, browserTool, pageText, whatChanged } from './browserDriver';
+import { BrowserDriver, browserTool, MAX_LOCAL_USES_WITHOUT_EDIT, pageText, whatChanged } from './browserDriver';
 import { findBrowser } from './checkPage';
 
 const APP = `<!doctype html><title>Notes</title><body>
@@ -196,6 +196,31 @@ document.getElementById('pointed').addEventListener('click', () => { document.ge
             await call({ action: 'open', url: base });
             const again = await mine.read();
             expect((await call({ action: 'press', ref: ref(again, 'button "Sync"') })).isError).toBeFalsy();
+        } finally {
+            await mine.close();
+        }
+    }, 45_000);
+
+    it('stops using a page on this computer over and over with nothing changed, and starts again after a change', async () => {
+        const mine = new BrowserDriver();
+        let edits = 0;
+        const tool = browserTool(mine, () => false, undefined, () => edits);
+        const call = async (args: Parameters<typeof tool.prepare>[0]) => {
+            const prepared = await tool.prepare(args, {} as never);
+            return 'run' in prepared ? prepared.run() : prepared;
+        };
+        try {
+            expect((await call({ action: 'open', url: base })).isError).toBeFalsy();
+            for (let use = 1; use < MAX_LOCAL_USES_WITHOUT_EDIT; use++) {
+                expect((await call({ action: 'read' })).isError).toBeFalsy();
+            }
+            const refused = await call({ action: 'read' });
+            expect(refused.isError).toBe(true);
+            expect(refused.content).toMatch(/^Not run: this page has been used 8 times since a file last changed/);
+            expect((await call({ action: 'tabs' })).isError).toBeFalsy();
+            edits = 1;
+            expect((await call({ action: 'open', url: base })).isError).toBeFalsy();
+            expect((await call({ action: 'read' })).isError).toBeFalsy();
         } finally {
             await mine.close();
         }

@@ -77,6 +77,8 @@ interface Aim {
     hit: boolean;
     disabled: boolean;
     invalidForm: boolean;
+    /** Says it is the one already chosen (a filter or tab that is on). */
+    chosen: boolean;
 }
 
 /** Words that mean a press could lose or send something real. They are reported as not pressed, never pressed. */
@@ -97,6 +99,11 @@ const IN_PAGE = String.raw`(() => {
   try {
     window.open = function (url) { opened.push(String(url == null ? '' : url)); return null; };
   } catch (e) {}
+  // Print opens the browser's print window, which a test browser never shows: counted the same way, and nothing is
+  // printed. On 16 Dec a shop's invoice "Print" read as dead on every screen, a fault the agent would have hunted.
+  try {
+    window.print = function () { opened.push('print'); };
+  } catch (e) {}
   // A file made in the page and saved through a link the code clicks ("Export CSV": a blob URL on an <a download>):
   // counted the same way, and not saved. On 8 Dec the desk upgrade's Export CSV read as dead three times over.
   try {
@@ -115,9 +122,14 @@ const IN_PAGE = String.raw`(() => {
   if (document.documentElement) watch(); else document.addEventListener('readystatechange', watch, { once: true });
   // A site with smooth scrolling is still moving when the pointer aims, so the press lands on empty space: a kit-built
   // page's "Our Story" link read as dead, though it works, and the agent spent 515K tokens hunting a bug that was not there.
-  const stillScroll = () => document.documentElement && document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
-  stillScroll();
-  document.addEventListener('DOMContentLoaded', stillScroll, { once: true });
+  // By a sheet of the test's own, never a style on <html>: that attribute, there before React hydrated a server-rendered
+  // page, read as "A tree hydrated but some attributes… didn't match" on every page of a Next.js blog, which then chased
+  // its own layout for 1.3M tokens (17 Dec).
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('html, body { scroll-behavior: auto !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  } catch (e) {}
   const SELECTOR = 'button, a[href], summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=option], input[type=button], input[type=submit], input[type=reset], input[type=image], [onclick]';
   const text = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const labelOf = (el) => text(el.getAttribute('aria-label')) || text(el.innerText) || text(el.value) || text(el.title) || text(el.getAttribute('alt')) || text(el.querySelector && el.querySelector('img[alt]') && el.querySelector('img[alt]').alt) || text(el.querySelector && el.querySelector('svg title') && el.querySelector('svg title').textContent) || text(el.id) || '(no name)';
@@ -176,6 +188,9 @@ const IN_PAGE = String.raw`(() => {
       if (!/^(save|add|create|book|submit|confirm|update|done|record)\b/i.test(labelOf(el))) return 0;
       const scope = el.form || (el.closest && el.closest('form, [role=dialog], dialog'));
       if (!scope) return 0;
+      // Nor a sign-up form whose button starts with a saving word: "Create account" made the account, then found it
+      // there and reported a fault (16 Dec, about thirty steps spent on it).
+      if (/account|register|sign ?up|log ?in|join/i.test(labelOf(el)) && scope.querySelector('input[type=password]')) return 0;
       const pad = (n) => String(n).padStart(2, '0');
       const now = new Date();
       const day = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
@@ -229,7 +244,7 @@ const IN_PAGE = String.raw`(() => {
       const hit = !!at && (at === el || el.contains(at) || at.contains(el));
       const form = el.form || (el.closest && el.closest('form'));
       const submits = el.tagName === 'BUTTON' ? (el.getAttribute('type') || 'submit') === 'submit' : el.type === 'submit';
-      return { x, y, hit, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', invalidForm: !!(form && submits && form.checkValidity && !form.checkValidity()) };
+      return { x, y, hit, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', chosen: el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-checked') === 'true' || !!(el.getAttribute('aria-current') && el.getAttribute('aria-current') !== 'false'), invalidForm: !!(form && submits && form.checkValidity && !form.checkValidity()) };
     },
     pointer: (x, y, pressed) => {
       const p = dot();
@@ -470,7 +485,10 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                     const origin = new URL(startUrl).origin;
                     const where = result.path || '/';
                     report.signedIn = { path: where };
-                    queue.splice(0, queue.length, ...[where, ...(options.signIn.pages ?? [])].map((p) => origin + p), startUrl);
+                    // A sign-in or sign-up page is for people signed out: pressed signed in, its links lead back to the
+                    // signed-in app or to itself, and read as doing nothing (16 Dec: three such "problems" on a chatbot).
+                    const forSignedOut = /\/(?:log[-_]?in|sign[-_]?(?:in|up)|register|auth)\b/i.test(new URL(startUrl).pathname);
+                    queue.splice(0, queue.length, ...[where, ...(options.signIn.pages ?? [])].map((p) => origin + p), ...(forSignedOut ? [] : [startUrl]));
                 }
             } catch {
                 // Not signed in: the public pages are pressed as before.
@@ -648,6 +666,8 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                 } else if (toHere) {
                     const others = [...linksHere].filter((label) => label !== control.label).slice(0, 3).map((label) => `"${label}"`);
                     record('dead', `it links to the page it is on, as ${others.join(', ')} ${others.length > 1 ? 'do' : 'does'}, so it opens nothing: their own addresses are missing (look at how the links are made, e.g. the nav items' keys)`);
+                } else if (aim.chosen) {
+                    record('at-limit', 'it is already the one chosen, so pressing it again changes nothing');
                 } else if (LOWERS.test(control.label.trim())) {
                     // A minus that does nothing is right at the lowest number (stock at 0, one item left): the desk upgrade
                     // (28 Nov) was told its "-1" was dead four times and kept changing a button that worked.

@@ -902,9 +902,14 @@ async function appRoot(ws: Workspace): Promise<string | undefined> {
   return undefined;
 }
 
-export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<ToolContext, 'checkpoints'>, written?: WrittenFile[]): Promise<string> {
+export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<ToolContext, 'checkpoints'> & Partial<Pick<ToolContext, 'files'>>, written?: WrittenFile[]): Promise<string> {
   const root = await appRoot(ws);
   if (!root) return 'Not added: no app was found here (a folder with package.json and src/). Make it first with create_project.';
+  // A finished kit (billing, fees, bookings) is JavaScript with its own records and screens: a second, TypeScript set
+  // beside them would be reached from nowhere.
+  if (await ws.stat(ws.join(ws.join(ws.join(root, 'src'), 'desk'), 'DeskApp.jsx')).catch(() => null)) {
+    return 'Not added: this app came finished, with its records and screens in src/desk and its settings in src/desk/config.js. Change those files for what is asked beyond them.';
+  }
   const one = camel(args.name);
   const many = camel(args.plural?.trim() || pluralOf(args.name.trim()));
   const page = args.page?.trim() ? pascal(args.page) : pascal(many);
@@ -936,6 +941,8 @@ export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<Too
     ctx.checkpoints.record(file, was);
     await ws.writeFile(file, content);
     written?.push({ path: displayPath(ws, file), before: was, after: content });
+    // Tested templates: a whole read answers with their outline.
+    if (/\.tsx?$/.test(file) && !/router\.tsx$|data[\\/]app\.ts$/.test(file)) ctx.files?.markTested?.(file, content);
   }
   const routed = await ws.readFile(src('router.tsx')).then((r) => r.includes(`<${page} />`) || r.includes(`${page}`)).catch(() => false);
   return [

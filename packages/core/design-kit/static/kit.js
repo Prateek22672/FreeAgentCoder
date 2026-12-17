@@ -10,6 +10,35 @@
   // new content, and leaves alone what it started before.
   const started = {};
 
+  // 'dark' or 'light': what is really painted under a point, skipping one element (the nav itself); '' for a photo or
+  // nothing painted. A hero labelled data-nav="light" that was dark made a weather page's nav dark on dark (17 Dec),
+  // so a label counts only where the paint cannot tell.
+  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const read = new Map();
+  const rgba = (value) => {
+    if (!read.has(value)) {
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = 'rgba(0, 0, 0, 0)';
+      pen.fillStyle = value;
+      pen.fillRect(0, 0, 1, 1);
+      read.set(value, [...pen.getImageData(0, 0, 1, 1).data]);
+    }
+    return read.get(value);
+  };
+  const toneAt = (x, y, skip) => {
+    if (!pen) return '';
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (skip.contains(el)) continue;
+      if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME)$/.test(el.tagName)) return '';
+      const look = getComputedStyle(el);
+      if (/url\(/.test(look.backgroundImage)) return '';
+      const stops = look.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)/g) || [];
+      const shades = [look.backgroundColor, ...stops].map(rgba).filter((c) => c[3] > 128).map(([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255).sort((a, b) => a - b);
+      if (shades.length) return shades[shades.length >> 1] < 0.5 ? 'dark' : 'light';
+    }
+    return '';
+  };
+
   /** Switches the kit on for everything on the page that is not switched on yet. */
   function startKit() {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -253,12 +282,12 @@
       const update = () => {
         const solid = scrollY > 40;
         nav.classList.toggle('solid', solid);
-        const under = all('[data-nav]').filter((el) => {
+        const under = solid ? '' : toneAt(innerWidth / 2, 40, nav) || all('[data-nav]').filter((el) => {
           const r = el.getBoundingClientRect();
           return r.top <= 40 && r.bottom >= 40;
-        }).pop();
-        nav.classList.toggle('over-dark', !solid && under?.dataset.nav === 'dark');
-        nav.classList.toggle('over-light', !solid && under?.dataset.nav === 'light');
+        }).pop()?.dataset.nav;
+        nav.classList.toggle('over-dark', under === 'dark');
+        nav.classList.toggle('over-light', under === 'light');
       };
       addEventListener('scroll', () => requestAnimationFrame(update), { passive: true });
       update();

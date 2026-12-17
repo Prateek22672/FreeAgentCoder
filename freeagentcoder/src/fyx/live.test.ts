@@ -54,6 +54,29 @@ describe("the agent's live status, for Fyx on the desktop", () => {
         expect(s.recent?.[1]).toMatchObject({ task: 'hi' });
     });
 
+    it('passes on the next steps the panel offers, only those Fyx can take, and drops them once anything else starts', () => {
+        const next = [
+            { id: 'preview', label: 'Open the preview', because: 'Running at localhost:5173', category: 'check', action: 'preview', preview: { kind: 'url', target: 'http://localhost:5173/', auto: true } },
+            { id: 'commit', label: 'Commit these changes', because: '2 changed files not committed yet', category: 'ship', prompt: 'Commit my changes with a clear message' },
+            { id: 'test', label: 'Run the checks', because: '2 files changed and no check ran after', category: 'check', action: 'test', prompt: 'Test my project and explain any failures.' },
+        ];
+        let s = nextStatus(nextStatus(idleStatus('w', false, 0), start, 1000), end({ next }), 2000);
+        expect(s.v).toBe(1);
+        expect(s.next).toEqual([
+            { id: 'preview', label: 'Open the preview', because: 'Running at localhost:5173', open: 'http://localhost:5173/' },
+            { id: 'commit', label: 'Commit these changes', because: '2 changed files not committed yet', send: 'Commit my changes with a clear message' },
+            { id: 'test', label: 'Run the checks', because: '2 files changed and no check ran after', send: 'Test my project and explain any failures.' },
+        ]);
+        // A page on disk opens only in VS Code; nothing to take leaves no list at all.
+        const file = [{ id: 'preview', label: 'Open the page', because: 'index.html is ready to open', category: 'check', action: 'preview', preview: { kind: 'file', target: 'site/index.html', auto: true } }];
+        expect(nextStatus(nextStatus(idleStatus('w', false, 0), start, 1000), end({ next: file }), 2000).next).toBeUndefined();
+        // A new task: what was offered after the last one is done with.
+        s = nextStatus(s, start, 3000);
+        expect(s.next).toBeUndefined();
+        // An older extension sends none: the file is as it was.
+        expect(nextStatus(nextStatus(idleStatus('w', false, 0), start, 1000), end({}), 2000).next).toBeUndefined();
+    });
+
     it('only a local address is passed on to open in the browser', () => {
         expect(localAddress('http://localhost:5173/')).toBe('http://localhost:5173/');
         expect(localAddress('http://127.0.0.1:3000/app')).toBe('http://127.0.0.1:3000/app');

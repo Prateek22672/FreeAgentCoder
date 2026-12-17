@@ -126,7 +126,9 @@ export class PlanRoute {
         this.list.replaceChildren(...(this.ready ? [this.ready.el] : []), ...this.stops.map((s) => s.el));
         for (const stop of this.stops) {this.draw(stop);}
         const done = todos.filter((t) => t.status === 'completed').length;
-        this.count.textContent = `${done} of ${todos.length} done`;
+        // The same words as the plan bar and Fyx's island ("Step 3 of 4", "Plan done"), and the only share the task
+        // shows: steps done of all, never the clock (the redesign brief, 17 Dec).
+        this.count.textContent = planStatus(todos)?.label ?? '';
         this.fill.style.width = `${todos.length ? (done / todos.length) * 100 : 0}%`;
         this.el.classList.toggle('finished', todos.length > 0 && done === todos.length);
     }
@@ -150,10 +152,11 @@ export class PlanRoute {
 }
 
 /**
- * The plan in sight while the chat grows. Once the plan card's title row scrolls out of view, a slim bar over the top
+ * The plan in sight while the chat grows. Once the plan card's title row scrolls out of view, a slim bar at the bottom
  * of the chat says where the task stands ("Step 3 of 4 · Update PricingCard for yearly prices") with the plan's
  * progress along its edge; a click opens every step in place, and Show in chat goes back to the card. Before, checking
- * the plan meant scrolling up past everything the task had done since.
+ * the plan meant scrolling up past everything the task had done since. It stands in for the card's title row, never
+ * beside it: one place says how far the task has got (the redesign brief, 17 Dec).
  */
 export class PlanBar {
     readonly el = h('div', { class: 'plan-bar', hidden: true, attrs: { role: 'region', 'aria-label': 'Plan' } });

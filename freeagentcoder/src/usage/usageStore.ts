@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { QuotaSnapshot, QuotaWindow, UsageCounts, UsageDay } from '../shared/protocol';
+import { dailyResetAt } from './resets';
 import { nextSpeed, slowProviders, type Speed } from './speed';
 
 interface DayEvents {
@@ -55,6 +56,10 @@ interface Persisted {
     limits: Record<string, LearnedLimit>;
     /** How quickly each provider answers a small request here. */
     speed: Record<string, Speed>;
+    /** "keyId|model" whose day of requests is spent, and when it comes back (usage/resets.ts). */
+    spent: Record<string, number>;
+    /** Requests answered today on each "keyId|model", and when that day ends: Gemini's limits are per model. */
+    modelDay: Record<string, { used: number; until: number }>;
 }
 
 export interface TaskStats {
@@ -119,7 +124,7 @@ export class UsageStore implements vscode.Disposable {
 
     constructor(private readonly context: vscode.ExtensionContext) {
         const raw = context.globalState.get<Partial<Persisted>>(STORAGE_KEY);
-        this.data = { days: raw?.days ?? {}, lastUsed: raw?.lastUsed ?? {}, quota: raw?.quota ?? {}, events: raw?.events ?? {}, limits: raw?.limits ?? {}, speed: raw?.speed ?? {} };
+        this.data = { days: raw?.days ?? {}, lastUsed: raw?.lastUsed ?? {}, quota: raw?.quota ?? {}, events: raw?.events ?? {}, limits: raw?.limits ?? {}, speed: raw?.speed ?? {}, spent: raw?.spent ?? {}, modelDay: raw?.modelDay ?? {} };
         this.prune();
     }
 
@@ -134,6 +139,36 @@ export class UsageStore implements vscode.Disposable {
             this.exhausted.delete(keyId);
         }
         this.touch();
+    }
+
+    /** A key's day of requests on one model is spent until then (usage/resets.ts); kept across restarts. */
+    markSpent(keyId: string, model: string, until: number): void {
+        this.data.spent[`${keyId}|${model}`] = until;
+        this.touch();
+    }
+
+    /** One answered request on a key's model, counted in the provider's own day (usage/resets.ts). */
+    countModelCall(keyId: string, provider: string, model: string, now = Date.now()): void {
+        const id = `${keyId}|${model}`;
+        const day = this.data.modelDay[id];
+        this.data.modelDay[id] = day && day.until > now ? { used: day.used + 1, until: day.until } : { used: 1, until: dailyResetAt(provider, now) };
+        this.touch();
+    }
+
+    /** Requests answered on a key's model in its current day. */
+    modelUsedToday(keyId: string, model: string, now = Date.now()): number {
+        const day = this.data.modelDay[`${keyId}|${model}`];
+        return day && day.until > now ? day.used : 0;
+    }
+
+    /** "keyId|model" still spent now, with when each comes back. Past ones are dropped. */
+    spentNow(now = Date.now()): Record<string, number> {
+        const live = Object.fromEntries(Object.entries(this.data.spent).filter(([, until]) => until > now));
+        if (Object.keys(live).length !== Object.keys(this.data.spent).length) {
+            this.data.spent = live;
+            this.touch();
+        }
+        return { ...live };
     }
 
     /** Outcome and speed of one call, for the Health view. */

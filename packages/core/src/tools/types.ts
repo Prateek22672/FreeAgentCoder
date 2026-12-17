@@ -32,6 +32,10 @@ export interface ToolResult {
    * the task's changes, so the end card and its summary count them (the 9 Nov audit found them missing).
    */
   written?: WrittenFile[];
+  /** Checks this call ran itself that passed (create_project's build and tests): they count as run for the task. */
+  ran?: string[];
+  /** A finished app written from tested files: there is nothing in it left to look over. */
+  finished?: boolean;
 }
 
 export interface WrittenFile {
@@ -55,6 +59,11 @@ export interface FileTracker {
   markLinesShifted?(absPath: string, from: number, to: number, delta: number): void;
   /** Where a line numbered at the last read is now, or undefined when that is not known for sure. */
   mapLine?(absPath: string, line: number): number | undefined;
+  /** A finished, tested file a tool wrote: read whole while unchanged, it answers with an outline (tools/outline.ts). */
+  markTested?(absPath: string, content: string): void;
+  isTested?(absPath: string, content: string): boolean;
+  /** True the first time a file is answered with its outline; asked for whole again, it is given whole. */
+  outlineOnce?(absPath: string): boolean;
 }
 
 export interface Checkpointer {

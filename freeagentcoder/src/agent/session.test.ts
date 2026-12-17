@@ -6,7 +6,7 @@ import { ModelRouter, type PermissionMode } from '@agentic/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { call, calls, say, ScriptedProvider, type Step } from '../../../packages/core/test/helpers';
 import { findBrowser } from '../preview/checkPage';
-import { PagePreviews } from '../preview/pages';
+import { NOT_NEEDED, PagePreviews } from '../preview/pages';
 import type { ToWebview } from '../shared/protocol';
 import { choosePlaybooks, playbookById } from './playbooks';
 import { AgentSession, type TurnPlan } from './session';
@@ -505,4 +505,97 @@ describe('plan mode', () => {
         expect(await readFile(path.join(root, '.freeagentcoder', 'plan.md'), 'utf8')).toContain('# Habit tracker');
         expect(task.session.lastTurnId).toBe(task.end()!.turnId);
     }, 120_000);
+});
+
+/** The kit's tool results, fed to the session as the agent would: no project is built for this. */
+describe('a finished app from create_project (16 Dec: nine page checks on screens nobody had touched)', () => {
+    const file = (at: string) => ({ path: at, before: null, after: `// ${at}\n` });
+    const end = (session: unknown, name: string, written: ReturnType<typeof file>[] = [], summary = 'done', extra: { ran?: string[]; finished?: boolean } = {}) =>
+        (session as { toolEnd(turnId: string, event: unknown): void }).toolEnd('t', { type: 'tool_end', call: { id: name, name, args: { url: 'http://localhost:5173/' } }, result: { content: '', summary, written, ...extra } });
+    const DONE = { ran: ['npm test', 'npm run build'], finished: true };
+    const begun = () => {
+        const { session } = start([], { request: 'a fees app' });
+        const inside = session as unknown as { turn: Record<string, unknown>; lookNotNeeded(): string | undefined };
+        inside.turn = { id: 't', files: new Map(), seq: 0, lastEditSeq: 0, runs: [], pageChecks: new Map() };
+        return { session, inside };
+    };
+    const KIT = ['src/desk/DeskApp.jsx', 'src/desk/pages/Fees.jsx', 'src/desk/config.js', 'src/App.jsx'].map(file);
+
+    it('needs no look from the model until a screen changes, and a skipped look is not counted as one', () => {
+        const { session, inside } = begun();
+        end(session, 'create_project', KIT, 'set up, builds', DONE);
+        expect(inside.lookNotNeeded()).toContain('finished and tested');
+        // What setup ran counts as run, so no gate asks for it again.
+        expect((inside.turn.runs as { command: string }[]).map((r) => r.command)).toEqual(['create_project', 'npm test', 'npm run build']);
+        end(session, 'check_page', [], NOT_NEEDED);
+        expect(inside.turn.pageCheckSeq).toBeUndefined();
+        // Settings are not screens.
+        end(session, 'edit_file', [{ path: 'src/desk/config.js', before: null, after: 'export default {};\n' }]);
+        expect(inside.lookNotNeeded()).toBeDefined();
+        end(session, 'write_file', [file('src/desk/pages/Reports.jsx')]);
+        expect(inside.lookNotNeeded()).toBeUndefined();
+        session.dispose();
+    });
+
+    it('leaves the phone check at the end in place after a look with a script (17 Dec: an EMI page 586px wide on a phone)', () => {
+        const { session, inside } = begun();
+        inside.turn.lastEditSeq = 3;
+        const look = (args: Record<string, string>) =>
+            (session as unknown as { toolEnd(turnId: string, event: unknown): void }).toolEnd('t', { type: 'tool_end', call: { id: 'c', name: 'check_page', args }, result: { content: '', summary: 'no errors' } });
+        look({ path: 'index.html', script: "return document.querySelector('#emi').textContent" });
+        expect(inside.turn.pageCheckSeq).toBeUndefined();
+        look({ path: 'index.html' });
+        expect(inside.turn.pageCheckSeq).toBe(3);
+        session.dispose();
+    });
+
+    it('refuses a script after two failed in a row with nothing changed, until a file changes (17 Dec: a café guessed a hidden field four times)', () => {
+        const { session, inside } = begun();
+        const refusal = () => (session as unknown as { scriptRefusal(target: string, cwd: string): string | undefined }).scriptRefusal('dist/index.html', root);
+        const script = (failed: boolean) =>
+            (session as unknown as { toolEnd(turnId: string, event: unknown): void }).toolEnd('t', {
+                type: 'tool_end',
+                call: { id: 'c', name: 'check_page', args: { path: 'dist/index.html', script: "fill('Table number', '4')" } },
+                result: { content: '', summary: failed ? 'script threw' : 'no errors', isError: failed },
+            });
+        script(true);
+        expect(refusal()).toBeUndefined();
+        script(true);
+        expect(refusal()).toMatch(/^Not run: two browser scripts in a row have failed with no file changed between them/);
+        end(session, 'edit_file', [{ path: 'src/pages/Menu.tsx', before: null, after: '// changed\n' }]);
+        expect(refusal()).toBeUndefined();
+        script(true);
+        expect(refusal()).toBeUndefined();
+        // A script that runs clean ends the row.
+        script(false);
+        expect(inside.turn.failedInARow).toBeUndefined();
+        session.dispose();
+    });
+
+    it('needs no look at a finished chatbot either, which has no desk screens', () => {
+        const { session, inside } = begun();
+        end(session, 'create_project', ['client/src/pages/Chat.tsx', 'server/src/routes/chat.ts'].map(file), 'set up, builds', DONE);
+        expect(inside.lookNotNeeded()).toBeDefined();
+        end(session, 'edit_file', [{ path: 'client/src/pages/Chat.tsx', before: null, after: '// changed\n' }]);
+        expect(inside.lookNotNeeded()).toBeUndefined();
+        session.dispose();
+    });
+
+    it('still needs no look on Continue, a later turn, until a screen changes (16 Dec: a pet salon hunted a kit fault for 1.5M tokens)', () => {
+        const { session, inside } = begun();
+        end(session, 'create_project', KIT, 'set up, builds', DONE);
+        // The task paused and Continue started a new turn: nothing in it made the app.
+        inside.turn = { id: 't2', files: new Map(), seq: 0, lastEditSeq: 0, runs: [], pageChecks: new Map() };
+        expect(inside.lookNotNeeded()).toContain('finished and tested');
+        end(session, 'edit_file', [{ path: 'src/desk/pages/Fees.jsx', before: null, after: '// changed\n' }]);
+        expect(inside.lookNotNeeded()).toBeUndefined();
+        session.dispose();
+    });
+
+    it('leaves every other project to be looked at', () => {
+        const { session, inside } = begun();
+        end(session, 'create_project', [file('src/pages/Home.tsx')]);
+        expect(inside.lookNotNeeded()).toBeUndefined();
+        session.dispose();
+    });
 });

@@ -5,25 +5,27 @@ import { compactNumber, formatAgo } from '../../shared/format';
 import { PICKER_ACCEPT } from '../../shared/formats';
 import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview, UpdateView } from '../../shared/protocol';
 import { runningWords } from '../../servers/view';
-import type { WelcomeSuggestion } from '../../welcome/suggest';
+import type { SuggestionCategory, WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
 import { fyxButton, fyxEdge, fyxInstall, fyxIslandEl, fyxIslandLive, fyxOut, fyxPage, fyxTask, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
 import { PlanBar } from './plan';
+import { parseEstimate } from './taskTime';
 import { PromptRail } from './promptRail';
+import { BUILD_PROVIDERS } from '../../shared/keyFormat';
 import { freeKeysCard, SettingsPanel, setupGuide } from './settings';
 import { filterCommands, SLASH_COMMANDS, slashAt, type SlashCommand, type SlashId } from './slashCommands';
-import { Transcript } from './transcript';
+import { friendlyModel, Transcript } from './transcript';
 import { workingMark } from './working';
 import fyxHero from './fyx/hero.webp';
+// The permission modes in one line each, the same words as Settings > Permissions.
+import { MODES } from './modes';
+import { modelPill, noteModel, noteSwitch, type LiveModel } from './modelPill';
 
-const MODES: Record<PermissionMode, { label: string; icon: IconName; description: string }> = {
-    ask: { label: 'Manual', icon: 'shield', description: 'Ask before edits, commands and web requests' },
-    'auto-edit': { label: 'Auto-edit', icon: 'pencil', description: 'Edit files freely; ask before commands' },
-    auto: { label: 'Full auto', icon: 'bolt', description: 'Edit and run commands; ask only for risky ones' },
-};
+/** The model answering the running task, and whether it moved to another one; none between tasks. */
+let liveModel: LiveModel | undefined;
 
 
 type MenuItem =
@@ -283,21 +285,32 @@ function projectHeader(project: { name: string; branch?: string; tech: string[] 
     );
 }
 
-/** On the home screen: the servers still running, so a person sees them before starting something new. */
-function runningCard(): HTMLElement | null {
-    return servers.length
-        ? h(
-              'div',
-              { class: 'card running-card' },
-              h(
-                  'div',
-                  { class: 'card-head' },
-                  h('span', { class: `running-dot${servers.some((s) => s.state === 'failed') ? ' failed' : ''}`, attrs: { 'aria-hidden': 'true' } }),
-                  h('span', { class: 'card-title', text: `Servers: ${runningWords(servers)}` }),
-              ),
-              serverList(servers),
-          )
-        : null;
+/**
+ * On the home screen: the servers still running, in one slim line, so a person sees them before starting something new
+ * without a card pushing what to start below the box (the redesign brief, 16 Dec). Its press opens the full list with
+ * Open and Stop, the same one the composer's "2 running" opens.
+ */
+function runningLine(): HTMLElement | null {
+    if (!servers.length) {
+        return null;
+    }
+    const failed = servers.some((s) => s.state === 'failed');
+    const ports = servers.map((s) => (s.url ? `:${s.url.replace(/\/$/, '').split(':').pop()}` : '')).filter(Boolean);
+    const line = h(
+        'button',
+        { class: 'running-line', attrs: { type: 'button' }, title: 'Show the servers, with Open and Stop' },
+        h('span', { class: `running-dot${failed ? ' failed' : ''}`, attrs: { 'aria-hidden': 'true' } }),
+        h('span', { class: 'running-line-words', text: `Servers: ${runningWords(servers)}` }),
+        ports.length ? h('span', { class: 'running-line-ports', text: `localhost${ports.join(' · ')}` }) : null,
+        h('span', { class: 'running-line-open', text: 'Open or stop' }),
+    );
+    line.addEventListener('click', () => {
+        if (runningPanel.hidden) {
+            runningButton.click();
+        }
+        runningPanel.querySelector<HTMLElement>('button')?.focus();
+    });
+    return line;
 }
 
 const banner = h('button', { class: 'banner', hidden: true, attrs: { type: 'button' } });
@@ -442,6 +455,10 @@ function welcomeMark(): HTMLElement {
 /** The key setup was opened from the gentle trial offer; hidden again by Not now. Kept for this view only, not saved. */
 let keyOfferOpen = false;
 let offerDismissed = false;
+/** How many suggestions the home screen shows before "More ideas", and how many recent chats. */
+const QUICK_SHOWN = 4;
+const RECENT_SHOWN = 3;
+let moreIdeasOpen = false;
 
 function renderWelcome(): void {
     // A new person builds on the free trial right away: the wall of key cards only comes up when the trial is off or spent
@@ -470,7 +487,6 @@ function renderWelcome(): void {
             crocsLine('Chats stay on this computer.', 'center', 'What is sent'),
         ),
         tourLine(),
-        hasWorkspace ? runningCard() : null,
         !hasWorkspace
             ? h(
                   'div',
@@ -491,15 +507,19 @@ function renderWelcome(): void {
         // On the trial: a calm line, or (after the first build) the gentle offer, or the key setup once they open it.
         ...(onTrial && settings ? trialKeyArea(settings) : []),
         // One order, nothing twice (the owner, 21 Nov: "prioritizing and managing them, not clumsy and stacked"): what a
-        // new person must do first (a folder, a key, above), then their next step (the checklist), then the chats to go
-        // back to, then suggestions (only once the checklist is done: it already holds them), and Fyx last.
+        // new person must do first (a folder, a key, above), then their next step (the checklist), then a task left
+        // paused, then what to start (only once the checklist is done: it already holds them), and only then what is
+        // running and the last few chats (the redesign brief, 16 Dec: the servers card and six chats pushed every
+        // suggestion under the box). Fyx last.
         checklist,
-        hasWorkspace ? recentChats(paused, settings?.welcome?.recent ?? []) : null,
+        hasWorkspace ? pickUp(paused) : null,
         checklist
             ? null
             : hasWorkspace && settings?.welcome && ideas.length
             ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
             : startCards(hasWorkspace && !needsKey),
+        hasWorkspace ? runningLine() : null,
+        hasWorkspace ? recentChats((settings?.welcome?.recent ?? []).filter((chat) => !paused.some((item) => item.chatId === chat.id)).slice(0, RECENT_SHOWN)) : null,
         // Fyx, coming soon: one quiet line, after everything there is to do now. Once it can be downloaded, the
         // header's icon and the new-chat edge tab offer it.
         teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
@@ -520,7 +540,7 @@ function trialKeyArea(s: SettingsView): (Node | null)[] {
                 openSettings('keys');
                 settingsPanel.addKey(provider);
             }) ?? null,
-            freeKeysCard(),
+            // Which other providers are free is a reference, kept in Settings: not stacked here (the owner, 17 Dec).
             linkButton('Not now', 'welcome-later', () => {
                 keyOfferOpen = false;
                 renderWelcome();
@@ -533,28 +553,38 @@ function trialKeyArea(s: SettingsView): (Node | null)[] {
     return [moreCapacityCard()];
 }
 
-/** After the first build: a quiet card that the daily trial can be lifted with a free key, shown only when they want it. */
+/**
+ * After the first build: the key setup as kit worth having, not a warning (the owner, 17 Dec: "a must dev gear... more
+ * beautiful and premium", "more keys, unstoppable"). What each free provider brings, in one line each, and one button.
+ * Shown only on the trial, once something was built, until it is opened or waved away.
+ */
 function moreCapacityCard(): HTMLElement {
     return h(
         'div',
-        { class: 'card trial-offer' },
-        h('div', { class: 'card-head' }, icon('spark'), h('span', { class: 'card-title', text: 'Want more than the daily trial?' })),
+        { class: 'card trial-offer key-kit' },
+        h('p', { class: 'key-kit-eyebrow', text: 'Your first build is done' }),
+        h('h2', { class: 'key-kit-title', text: 'Make the next ones unstoppable' }),
+        h('p', {
+            class: 'key-kit-lead',
+            text: 'The free trial has a daily limit, and its models are shared with everyone. Your own free keys give you your own limits, and when one provider is busy, the next takes over.',
+        }),
+        h(
+            'ul',
+            { class: 'key-kit-grid' },
+            ...BUILD_PROVIDERS.map((p) => h('li', {}, h('strong', { text: p.name }), h('span', { text: p.gives }))),
+        ),
+        h('p', { class: 'key-kit-facts' }, icon('lock'), h('span', { text: 'About a minute each · no card · keys stay on this computer' })),
         h(
             'div',
-            { class: 'card-body' },
-            h('p', { class: 'muted', text: 'The free trial has a daily limit. Add your own free key — a minute, no card — and the cap is gone. Or carry on with the trial.' }),
-            h(
-                'div',
-                { class: 'trial-offer-acts' },
-                button('Add a free key', 'primary small', () => {
-                    keyOfferOpen = true;
-                    renderWelcome();
-                }, 'key'),
-                linkButton('Maybe later', '', () => {
-                    offerDismissed = true;
-                    renderWelcome();
-                }),
-            ),
+            { class: 'trial-offer-acts' },
+            button('Set up my free keys', 'primary small', () => {
+                keyOfferOpen = true;
+                renderWelcome();
+            }, 'key'),
+            linkButton('Maybe later', '', () => {
+                offerDismissed = true;
+                renderWelcome();
+            }),
         ),
     );
 }
@@ -587,49 +617,143 @@ function tourLine(): HTMLElement | null {
  * tag. The task left paused keeps the whole first row, since it is the one thing to pick up.
  */
 function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsKey: boolean): HTMLElement {
-    const shown = items.filter((item) => !needsKey || item.action !== 'test');
+    // Only what can be done here and now: the checks need a model (a key or the trial), and "Run it locally" says nothing
+    // while this project's own server is already running (the running line under the ideas shows it, with Open).
+    const name = settings?.welcome?.project?.name;
+    const serving = !!name && servers.some((s) => !s.state && s.project.split(' · ')[0] === name);
+    const fitting = items.filter((item) => (!needsKey || item.action !== 'test') && !(serving && item.id === 'run'));
+    // The best four in the first view (the redesign brief, 16 Dec: 3–4 quick actions in sight); the rest one press away,
+    // grouped by what they do, so the whole range is there to explore without scrolling past it every time.
+    const quick = fitting.slice(0, QUICK_SHOWN);
+    const rest = fitting.slice(QUICK_SHOWN);
+    const more = rest.length
+        ? linkButton(moreIdeasOpen ? 'Fewer ideas' : `More ideas (${rest.length})`, 'suggestions-more', () => {
+              moreIdeasOpen = !moreIdeasOpen;
+              renderWelcome();
+          })
+        : null;
+    more?.setAttribute('aria-expanded', String(moreIdeasOpen));
     return h(
         'div',
         { class: 'suggestions' },
         h('div', { class: 'suggestions-head', text: heading }),
-        ...shown.map((item) => {
+        ...quick.map((item) => {
             // A chore done on this computer with no model says so in its tag ("Instant · no AI tokens"); its icon now says
             // what the task is (a play for run, an archive for zip), so the tag is what marks it.
             const kind = item.action === 'openChat' ? ' resume' : item.action === 'test' ? ' test' : item.note === INSTANT ? ' fyx' : '';
+            // Why it is offered now, when a fact says so ("Uncommitted changes in git"); otherwise how it is done.
+            const line = item.because || item.line;
             const el = h(
                 'button',
                 { class: `suggestion${kind}`, attrs: { type: 'button' }, title: item.why },
                 icon(item.icon),
                 h('span', { class: 'suggestion-label', text: item.label }),
-                item.line ? h('span', { class: 'suggestion-line', text: item.line }) : null,
+                line ? h('span', { class: 'suggestion-line', text: line }) : null,
                 item.note ? h('span', { class: 'suggestion-note', text: item.note }) : null,
             );
-            el.addEventListener('click', () => {
-                if (item.action === 'test') {
-                    send({ type: 'testProject' });
-                    return;
-                }
-                if (item.action === 'openChat' && item.chatId) {
-                    send({ type: 'openChat', id: item.chatId });
-                    return;
-                }
-                input.value = item.prompt ?? item.label;
-                autosize();
-                renderComposer();
-                input.focus();
-                input.setSelectionRange(input.value.length, input.value.length);
-            });
+            el.addEventListener('click', () => useSuggestion(item));
             return el;
+        }),
+        more,
+        moreIdeasOpen && rest.length ? ideasByGroup(rest) : null,
+    );
+}
+
+/** The groups of "More ideas", in the order they are listed. */
+const IDEA_GROUPS: [SuggestionCategory, string][] = [
+    ['build', 'Build'],
+    ['fix', 'Fix'],
+    ['check', 'Check'],
+    ['ship', 'Ship'],
+    ['learn', 'Learn'],
+];
+
+/** The rest of the ideas, a slim row each under its group's name, with why each is offered when a fact says so. */
+function ideasByGroup(items: WelcomeSuggestion[]): HTMLElement {
+    return h(
+        'div',
+        { class: 'ideas-all', attrs: { role: 'group', 'aria-label': 'More ideas' } },
+        ...IDEA_GROUPS.flatMap(([category, name]) => {
+            const group = items.filter((item) => (item.category ?? 'build') === category);
+            if (!group.length) {
+                return [];
+            }
+            return [
+                h(
+                    'div',
+                    { class: 'ideas-group' },
+                    h('div', { class: 'ideas-group-head', text: name }),
+                    ...group.map((item) => {
+                        const reason = item.because || item.line;
+                        const row = h(
+                            'button',
+                            { class: 'idea-row', attrs: { type: 'button' }, title: item.why },
+                            icon(item.icon),
+                            h('span', { class: 'idea-label', text: item.label }),
+                            reason ? h('span', { class: 'idea-because', text: reason }) : null,
+                        );
+                        row.addEventListener('click', () => useSuggestion(item, true));
+                        return row;
+                    }),
+                ),
+            ];
         }),
     );
 }
 
 /**
- * At the top of the home screen: a task left paused first, to pick up in one click, then the last few chats and the
- * way to all of them. They sat below every suggestion, out of sight in a short panel.
+ * A suggestion pressed: the checks run and a paused chat reopens as before; a request goes in the box to read and send.
+ * From the full list it goes only into an empty box, or over the last idea put there: words being written stay as they are.
  */
-function recentChats(paused: WelcomeSuggestion[], chats: NonNullable<NonNullable<SettingsView['welcome']>['recent']>): HTMLElement | null {
-    if (!paused.length && !chats.length) {
+function useSuggestion(item: WelcomeSuggestion, onlyIntoEmpty = false): void {
+    if (item.action === 'test') {
+        send({ type: 'testProject' });
+        return;
+    }
+    if (item.action === 'openChat' && item.chatId) {
+        send({ type: 'openChat', id: item.chatId });
+        return;
+    }
+    if (onlyIntoEmpty && input.value.trim() && input.value !== offered.full) {
+        input.focus();
+        showToast('Your words are in the box: send or clear them first, then pick an idea.', 'info');
+        return;
+    }
+    offerText(item.prompt ?? item.label);
+    input.setSelectionRange(input.value.length, input.value.length);
+}
+
+/** A task left paused, above everything to start: the one thing to pick up, in one click. */
+function pickUp(paused: WelcomeSuggestion[]): HTMLElement | null {
+    if (!paused.length) {
+        return null;
+    }
+    return h(
+        'div',
+        { class: 'recent-chats pick-up' },
+        ...paused.map((item) => {
+            const title = item.label.replace(/^Pick up:\s*/i, '');
+            const row = h(
+                'button',
+                { class: 'recent-chat paused', attrs: { type: 'button' }, title: [item.because, item.why || title].filter(Boolean).join('. ') },
+                icon('history'),
+                h('span', { class: 'recent-title', text: title }),
+                // When it stopped ("Paused 5 hours ago"), so it is clear this is still the one to pick up.
+                item.because ? h('span', { class: 'recent-meta', text: item.because }) : null,
+                h('span', { class: 'recent-pick', text: 'Pick up' }),
+            );
+            row.addEventListener('click', () => send({ type: 'openChat', id: item.chatId! }));
+            return row;
+        }),
+    );
+}
+
+/**
+ * Under what to start: the last few chats and the way to all of them (a paused task has its own row at the top,
+ * pickUp). Three, so they never push the suggestions out of the first view.
+ */
+function recentChats(chats: NonNullable<NonNullable<SettingsView['welcome']>['recent']>): HTMLElement | null {
+    if (!chats.length) {
         return null;
     }
     const all = button('All chats', 'link-button', () => openSettings('history'));
@@ -637,18 +761,6 @@ function recentChats(paused: WelcomeSuggestion[], chats: NonNullable<NonNullable
         'div',
         { class: 'recent-chats' },
         h('div', { class: 'recent-head' }, h('span', { text: 'Recent chats' }), all),
-        ...paused.map((item) => {
-            const title = item.label.replace(/^Pick up:\s*/i, '');
-            const row = h(
-                'button',
-                { class: 'recent-chat paused', attrs: { type: 'button' }, title: item.why || title },
-                icon('history'),
-                h('span', { class: 'recent-title', text: title }),
-                h('span', { class: 'recent-pick', text: 'Pick up' }),
-            );
-            row.addEventListener('click', () => send({ type: 'openChat', id: item.chatId! }));
-            return row;
-        }),
         ...chats.map((chat) => {
             const open = h(
                 'button',
@@ -783,10 +895,7 @@ function firstRunCard(steps: NonNullable<SettingsView['firstRun']>): HTMLElement
                         ? null
                         : button('Show me', 'secondary small', () => {
                               if (step.prompt) {
-                                  input.value = step.prompt;
-                                  autosize();
-                                  renderComposer();
-                                  input.focus();
+                                  offerText(step.prompt);
                               } else {
                                   send({ type: 'testProject' });
                               }
@@ -827,10 +936,7 @@ function startCards(canTest: boolean): HTMLElement {
                         send({ type: 'testProject' });
                         return;
                     }
-                    input.value = card.prompt ?? card.title;
-                    autosize();
-                    renderComposer();
-                    input.focus();
+                    offerText(card.prompt ?? card.title);
                     input.setSelectionRange(input.value.length, input.value.length);
                 });
                 return el;
@@ -872,14 +978,30 @@ function renderComposer(): void {
     modeButton.replaceChildren(icon(mode.icon), h('span', { class: 'pill-label', text: mode.label }), icon('chevronDown', 'caret'));
     modeButton.title = `Permissions: ${mode.label}. ${mode.description}`;
     modeButton.setAttribute('aria-label', `Permissions: ${mode.label}`);
-    const model = settings?.model ?? 'auto';
-    const modelLabel = model === 'auto' ? 'Best model' : modelName(model);
-    modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { class: 'pill-label', text: modelLabel }), icon('chevronDown', 'caret'));
-    modelButton.title = model === 'auto' ? 'Model: Best model. Smart routing: fast models for quick tasks, strong models for builds' : `Model: ${model}`;
-    modelButton.setAttribute('aria-label', `Model: ${modelLabel}`);
+    renderModelPill();
     renderSendButton();
     input.placeholder = running ? 'Add a message: it is sent when this task finishes' : idlePlaceholder();
     renderFoot();
+}
+
+/**
+ * The model pill: the choice between tasks; while one runs, the model actually answering, and "Switched to …" with a
+ * dot while the task is on another model than the one it started on (UX phase 6; the task card says the same).
+ */
+function renderModelPill(): void {
+    const model = settings?.model ?? 'auto';
+    const chosen = model === 'auto' ? 'Best model' : modelName(model);
+    const pill = modelPill(chosen, running ? liveModel : undefined);
+    modelButton.classList.toggle('switched', pill.switched);
+    fill(
+        modelButton,
+        icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'),
+        pill.switched ? h('span', { class: 'pill-dot', attrs: { 'aria-hidden': 'true' } }) : null,
+        h('span', { class: 'pill-label', text: pill.label }),
+        icon('chevronDown', 'caret'),
+    );
+    modelButton.title = pill.title || (model === 'auto' ? 'Model: Best model. Smart routing: fast models for quick tasks, strong models for builds' : `Model: ${model}`);
+    modelButton.setAttribute('aria-label', pill.title ? `Model: ${pill.label}. ${pill.title}` : `Model: ${chosen}`);
 }
 
 /** Send; while a task runs, Stop, or (with something typed) Queue it for when the task finishes. */
@@ -1221,6 +1343,25 @@ function slashKey(event: KeyboardEvent): boolean {
     }
     event.preventDefault();
     return true;
+}
+
+/** What the last suggestion wrote in the box, and the person's own words it went after. */
+let offered = { base: '', full: '' };
+
+/**
+ * A suggestion, a start card, a first-run step or a prefill goes in the box without wiping what was typed (the redesign
+ * brief, 16 Dec: a click replaced half-written requests). An empty box, or one holding only the last suggestion as it
+ * was put there, takes it; typed words stay, and it goes after them on its own line. Returns where it starts.
+ */
+function offerText(text: string): number {
+    const same = !!offered.full && input.value === offered.full;
+    const base = same ? offered.base : input.value.trim() ? input.value.replace(/\s+$/, '') : '';
+    input.value = base ? `${base}\n\n${text}` : text;
+    offered = { base, full: input.value };
+    autosize();
+    renderComposer();
+    input.focus();
+    return base ? base.length + 2 : 0;
 }
 
 /** Writes text at the start of the box, with the caret after it. */
@@ -1574,10 +1715,7 @@ window.addEventListener('fac:correct', () => {
 
 // A message's Edit: it goes back in the box, to change and send again.
 window.addEventListener('fac:edit', (event) => {
-    input.value = String((event as CustomEvent<string>).detail ?? '');
-    autosize();
-    renderComposer();
-    input.focus();
+    offerText(String((event as CustomEvent<string>).detail ?? ''));
     input.setSelectionRange(input.value.length, input.value.length);
 });
 
@@ -1615,6 +1753,8 @@ input.addEventListener('input', () => {
     checkMention();
     checkSlash();
     renderSendButton();
+    // While a request is being written, the home screen keeps only what to start (the redesign brief, 16 Dec).
+    welcome.classList.toggle('typing', !!input.value.trim());
 });
 
 /**
@@ -1814,6 +1954,8 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
         case 'reset':
             givenTitle = undefined;
             transcript.clear();
+            // A new chat, or another one opened (its tasks replay after this): nothing of the last task stays on the island.
+            fyxIslandLive({ type: 'reset' });
             running = false;
             renderComposer();
             renderBanner();
@@ -1875,15 +2017,12 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
         case 'focusInput':
             closeSettings();
             if (message.prefill) {
-                // Written in, never sent: the user reads it and presses Send themselves.
-                input.value = message.prefill;
-                autosize();
-                renderComposer();
-                input.focus();
-                // A reference to fill in ("`src/app.ts:12` ") puts the caret after it; a full request starts at the top for reading.
-                const at = message.prefill.endsWith(' ') ? message.prefill.length : 0;
+                // Written in, never sent: the user reads it and presses Send themselves. Words already typed stay above it.
+                const from = offerText(message.prefill);
+                // A reference to fill in ("`src/app.ts:12` ") puts the caret after it; a full request starts at its top for reading.
+                const at = from + (message.prefill.endsWith(' ') ? message.prefill.length : 0);
                 input.setSelectionRange(at, at);
-                if (!at) {
+                if (!from && !at) {
                     input.scrollTop = 0;
                 }
             }
@@ -1894,29 +2033,50 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
         default:
             if (message.type === 'turnStart') {
                 running = true;
+                liveModel = undefined;
                 renderComposer();
                 renderQueue(queued);
                 if (!message.quiet) {
-                    fyxIslandLive({ type: 'start', prompt: message.prompt });
+                    // Its own clock: a chat shown again replays its tasks, and their time is not now.
+                    fyxIslandLive({ type: 'start', prompt: message.prompt, at: message.at });
                 }
             } else if (message.type === 'turnEnd') {
                 running = false;
                 renderComposer();
                 renderQueue(queued);
-                fyxIslandLive({ type: 'end' });
+                // An answer given at once on this computer is not a task: the island keeps what it had.
+                if (!message.quiet) {
+                    fyxIslandLive({ type: 'end', reason: message.reason, idle: message.idle, durationMs: message.durationMs });
+                }
             } else if (message.type === 'todos') {
                 fyxIslandLive({ type: 'plan', todos: message.todos });
             } else if (message.type === 'approval') {
                 fyxIslandLive({ type: 'waiting' });
             } else if (message.type === 'approvalResolved') {
                 fyxIslandLive({ type: 'resumed' });
+            } else if (message.type === 'toolStart') {
+                // What it is doing right now, for the open island.
+                fyxIslandLive({ type: 'doing', tool: message.tool, label: message.label });
+            } else if (message.type === 'resumeAt' || message.type === 'resumeCancelled') {
+                // A pause that picks itself up again, or not after all.
+                fyxIslandLive({ type: 'resumeAt', at: message.type === 'resumeAt' ? message.at : undefined });
             } else if (message.type === 'fyxInstall') {
                 fyxInstall(message);
+            } else if (message.type === 'model') {
+                // The model a call went to: the pill under the chat box names the one actually answering.
+                liveModel = noteModel(liveModel, friendlyModel(message.model), message.providerLabel);
+                renderModelPill();
             } else if (message.type === 'notice') {
-                // The task's estimate, for the time left on the island.
-                const high = Number(/^Estimate: about \d+ to (\d+) minutes/.exec(message.message)?.[1]);
-                if (high) {
-                    fyxIslandLive({ type: 'estimate', high });
+                // The task's estimate (read once, taskTime.ts): a big one lets the island say a time left up to 25 minutes.
+                const estimate = parseEstimate(message.message);
+                if (estimate) {
+                    fyxIslandLive({ type: 'estimate', big: estimate.big });
+                }
+                // A switch to another model, for the pill.
+                const before = liveModel;
+                liveModel = noteSwitch(liveModel, message.message);
+                if (liveModel !== before) {
+                    renderModelPill();
                 }
             }
             transcript.handle(message);

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserCandidates, checkPage, describeReport, findBrowser, parseConsole, probeScript, readDom, readProbe, scriptProvedNothing, type PageReport } from './checkPage';
-import { checkPageTool, isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation } from './pages';
+import { checkPageTool, isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation, NOT_NEEDED } from './pages';
 import { injectInto, isLocalAddress } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
@@ -225,6 +225,13 @@ describe('scripts on one page, when they are spent (21 Nov: 90 checks used as a 
         expect(asked).toEqual(['http://localhost:8080', 'http://localhost:5173']);
     });
 
+    it('loads nothing when the app needs no look, and says why without failing', async () => {
+        const tool = checkPageTool({} as PagePreviews, undefined, undefined, undefined, undefined, () => 'Not needed: these screens are tested and unchanged.');
+        const ctx = { workspace: {}, signal: new AbortController().signal } as never;
+        const answer = await tool.prepare({ url: 'http://localhost:8080/' }, ctx);
+        expect(answer).toEqual({ content: 'Not needed: these screens are tested and unchanged.', summary: NOT_NEEDED });
+    });
+
     it('refuses a spent script when the plain check already ran with nothing changed since', async () => {
         const previews = { checkUrl: async () => report() } as unknown as PagePreviews;
         const tool = checkPageTool(previews, (key) => !key.includes('return'), () => 'Not run: four browser scripts have failed in this task');
@@ -275,7 +282,7 @@ describe('loading a real page', async () => {
         await writeFile(path.join(base, 'js', 'bad.js'), 'const squares = undefined;\nObject.entries(squares);');
         await writeFile(
             path.join(base, 'counter.html'),
-            '<!doctype html><title>Counter</title><button id="add">Add</button><output id="n">0</output><div id="board" style="width:300px;overflow:hidden"><div style="width:900px">a very wide row</div></div><div class="wrap" style="width:400px;overflow:auto"><div style="width:600px">wider than its box</div></div><pre style="width:200px;overflow:auto">a long line of code that is meant to scroll sideways inside its box</pre>' +
+            '<!doctype html><title>Counter</title><button id="add">Add</button><output id="n">0</output><div id="board" style="width:300px;overflow:hidden"><div style="width:900px">a very wide row</div></div><div class="wrap" style="width:400px;overflow:auto"><div style="width:600px">wider than its box</div></div><div class="members-box" style="width:400px;overflow-x:auto"><table style="width:600px"><tr><td>a wide table, meant to scroll in its box</td></tr></table></div><pre style="width:200px;overflow:auto">a long line of code that is meant to scroll sideways inside its box</pre>' +
                 "<script>let n = 0; document.getElementById('add').onclick = () => setTimeout(() => { document.getElementById('n').textContent = String(++n); }, 300);</script>",
         );
         // A sign-in page with Google's button, as Google draws it: a frame from accounts.google.com (here it never loads).
@@ -428,6 +435,74 @@ describe('loading a real page', async () => {
             const page = await previews.check(base, 'hidden-site/index.html');
             previews.dispose();
             expect(page!.errors[0]).toMatch(/stays invisible .* hidden by css\/style\.css: \[data-k-reveal\]\.animate \{ opacity: 0 \}\. .*\(change or remove that rule\)\.$/);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'finds text drawn in the colour behind it, and leaves words on photos, gradients and dark sections alone',
+        async () => {
+            // 17 Dec café QR menu: every dish name in the page colour (text-paper on a paper card) and the chosen tab dark on
+            // the dark header. The check said "no errors" and the build was handed over unreadable.
+            const head = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Menu</title><meta name="description" content="x"><style>';
+            const dishes = ['Filter Kaapi', 'Strong Filter Kaapi', 'Masala Chai', 'Ginger Tea', 'Lemon Tea']
+                .map((dish) => `<article class="card"><h3 class="font-medium text-paper">${dish}</h3><p>Traditional South Indian coffee, ₹30</p><button>Add</button></article>`)
+                .join('');
+            await writeFile(
+                path.join(base, 'unreadable.html'),
+                head +
+                    'body{margin:0;background:#fbf8f4;color:#2d2621;font:16px sans-serif} header{background:#3b302a;padding:16px} header h1{color:#fff;margin:0} .tab{background:transparent;border:0;color:#c9bfb5} .tab.on{color:#3a2f28} .card{background:#f0ebe5;margin:12px;padding:12px;border-radius:12px} .text-paper{color:#fbf8f4}' +
+                    '</style></head><body><header><h1>Filter Kaapi House</h1><button class="tab on">Coffee &amp; Tea</button><button class="tab">Tiffin</button></header><main>' +
+                    dishes +
+                    '</main></body></html>',
+            );
+            // A 1x1 grey picture, so the hero has a real image under its white words.
+            const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==';
+            await writeFile(
+                path.join(base, 'readable.html'),
+                head +
+                    'body{margin:0;background:#fff;color:#1a1a1a;font:16px sans-serif} .hero{position:relative;height:300px} .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover} .hero h1{position:relative;color:#fff;margin:0;padding:40px}' +
+                    ' .dark{background:#111;color:#eee;padding:20px} .grad{background:linear-gradient(90deg,#fff,#f4f4f4);color:#fff;border:0;padding:10px} .shine{background:linear-gradient(90deg,#f60,#c0f);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+                    ' .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)} .num{font-size:120px;color:#f6f6f6;margin:0} button:disabled{color:#eee;background:#fff;border:0}' +
+                    ' .bar{position:fixed;top:0;left:0;right:0;color:#141414;padding:8px;z-index:5} .bar a{color:inherit}' +
+                    // A fixed bar over a dark section: its page scrolls under it and it recolours itself, so it is not judged.
+                    '</style></head><body><header class="bar"><a href="#">Filter Kaapi House</a></header><section class="dark"><h2>Open 7 am to 10 pm</h2><p>Mylapore, Chennai</p></section>' +
+                    `<section class="hero"><img src="${pixel}" alt="The café"><h1>Fresh kaapi, every morning</h1></section><p class="num">01</p><button class="grad">Order now on WhatsApp</button>` +
+                    '<h2 class="shine">Made in brass filters</h2><span class="sr-only">Skip to the menu</span><button disabled>Sold out today</button></body></html>',
+            );
+            const previews = new PagePreviews();
+            const broken = await previews.check(base, 'unreadable.html');
+            const fine = await previews.check(base, 'readable.html');
+            previews.dispose();
+            const found = broken!.errors.find((error) => error.startsWith('Text nobody can read'));
+            expect(found).toContain('Text nobody can read: "Coffee & Tea" (button.tab) is rgb(58, 47, 40) on rgb(59, 48, 42), 1.0 to 1, and 5 more like it ("Filter Kaapi", "Strong Filter Kaapi", "Masala Chai", …)');
+            expect(fine!.errors.filter((error) => error.startsWith('Text nobody can read'))).toEqual([]);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'says when a page scrolls itself away from its top as it opens, and which line does it',
+        async () => {
+            // 17 Dec EMI page: its sum ran on load and ended with "scroll to the results", so a visitor landed 694 px down
+            // and every screenshot was blank. A field focused at the top of a page, which moves nothing, is fine.
+            const head = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>EMI</title><meta name="description" content="x"><style>html{scroll-behavior:smooth} body{margin:0;font:16px sans-serif} .hero{min-height:100vh;padding:40px}</style></head><body>';
+            await writeFile(
+                path.join(base, 'jumps.html'),
+                head +
+                    '<section class="hero"><h1>Home loan EMI</h1><p>Work out your monthly payment.</p></section><form id="f"><label>Amount <input id="amt" value="1000000"></label><button>Calculate</button></form><section id="results" style="min-height:100vh"><h2>Results</h2><p id="emi"></p></section>' +
+                    "<script>\nfunction work(event) {\n  if (event) event.preventDefault();\n  document.getElementById('emi').textContent = '8,678 a month';\n  document.getElementById('results').scrollIntoView({ behavior: 'smooth' });\n}\ndocument.getElementById('f').addEventListener('submit', work);\ndocument.addEventListener('DOMContentLoaded', () => work());\n</script></body></html>",
+            );
+            await writeFile(
+                path.join(base, 'stays.html'),
+                head + '<section class="hero"><h1>Search the menu</h1><input id="q" placeholder="Search"></section><section style="min-height:100vh"><h2>Coffee</h2></section><script>document.getElementById("q").focus();</script></body></html>',
+            );
+            const previews = new PagePreviews();
+            const jumps = await previews.check(base, 'jumps.html');
+            const stays = await previews.check(base, 'stays.html');
+            previews.dispose();
+            expect(jumps!.errors.join('\n')).toMatch(/The page scrolls itself about \d+ px down as it opens, before anyone touches it, so a visitor lands past its top: scrollIntoView \(work in jumps\.html near line \d+\)\. Scroll or move the focus only after/);
+            expect(stays!.errors.filter((error) => error.includes('scrolls itself'))).toEqual([]);
         },
         90_000,
     );

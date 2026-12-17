@@ -232,11 +232,24 @@ export async function grade(input: GradeInput): Promise<{ checks: CheckOutcome[]
     return { checks, screenshots };
 }
 
+/** "dist/index.html|index.html": the first of the pages that is there, for a request the agent may answer with a built app
+ *  or a plain page. A single name is kept as it is. */
+export async function firstPage(root: string, page: string): Promise<string> {
+    const choices = page.split('|');
+    for (const choice of choices) {
+        if (await exists(path.join(root, choice))) {
+            return choice;
+        }
+    }
+    return choices[0]!;
+}
+
 /** Does what a customer does, in a real browser, on the page as the agent left it. */
 export async function walkCheck(root: string, walk: { page: string; presses: string[]; sees: string[] }): Promise<Omit<CheckOutcome, 'label'>> {
     const previews = new PagePreviews();
     const driver = new BrowserDriver();
     try {
+        walk = { ...walk, page: await firstPage(root, walk.page) };
         const url = await previews.urlFor(root, walk.page);
         if (!url) {
             return { passed: false, detail: `${walk.page} is not there` };
@@ -364,17 +377,18 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             return { passed: !facts.length, detail: facts.length ? `never said by the person: ${facts.slice(0, 8).join(' · ')}` : undefined };
         }
         case 'page': {
-            if (!(await exists(path.join(root, grader.page)))) {
-                return { passed: false, detail: `${grader.page} is not there` };
+            const page = await firstPage(root, grader.page);
+            if (!(await exists(path.join(root, page)))) {
+                return { passed: false, detail: `${page} is not there` };
             }
-            const report = await new PagePreviews().check(root, grader.page, AbortSignal.timeout(120_000));
+            const report = await new PagePreviews().check(root, page, AbortSignal.timeout(120_000));
             if (!report) {
                 return { passed: false, warn: true, detail: 'there is no Chrome, Edge or Brave on this computer to check the page with' };
             }
-            screenshots.push(...(await shoot(root, grader.page, input.shots, scenario.id)));
+            screenshots.push(...(await shoot(root, page, input.shots, scenario.id)));
             // A build older than the code is the starter's or an earlier one (the last build failed): its pictures are
             // not the agent's work, and on 15 Nov they looked like a pass.
-            const stale = await staleBuild(root, grader.page);
+            const stale = await staleBuild(root, page);
             if (stale) {
                 return { passed: false, detail: stale };
             }

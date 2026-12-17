@@ -5,10 +5,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const refs = JSON.parse(readFileSync(join(here, 'references-2026-11-30.json'), 'utf8'));
+// Every batch, in the order they were collected (the same list as to-themes.mjs).
+const sources = ['references-2026-11-30.json', 'references-2026-12-12.json', 'references-landings-2026-12-14.json', 'references-2026-12-15.json'];
+const refs = sources.flatMap((source) => JSON.parse(readFileSync(join(here, source), 'utf8')));
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-const FONTSHARE = new Set(['General Sans', 'Satoshi', 'Switzer', 'Cabinet Grotesk', 'Clash Display', 'Clash Grotesk', 'Supreme', 'Synonym', 'Erode', 'Gambetta', 'Zodiak', 'Sentient', 'Chillax', 'Ranade']);
+// The Fontshare families, from the font library the generator uses (the rest are Google Fonts).
+const library = readFileSync(join(here, '..', '..', '..', 'packages', 'core', 'src', 'design', 'fontLibrary.ts'), 'utf8');
+const FONTSHARE = new Set([...library.matchAll(/^\s*\["([^"]+)", 'fontshare'/gm)].map((m) => m[1]));
 const fonts = new Set(refs.flatMap((r) => [r.fonts?.heading, r.fonts?.body, r.fonts?.numbers]).filter(Boolean));
 const google = [...fonts].filter((f) => !FONTSHARE.has(f));
 const share = [...fonts].filter((f) => FONTSHARE.has(f));
@@ -30,6 +34,7 @@ const card = (r, i) => {
     <figure><a href="${esc(r.file)}" target="_blank"><img src="${esc(r.file)}" alt="${esc(r.name)}" loading="lazy"></a><figcaption>${esc(r.file)}</figcaption></figure>
     <div class="spec">
       <p class="fits"><b>Fits:</b> ${esc(r.fits)}</p>
+      ${r.label ? `<p class="fits"><b>Picked for:</b> ${esc(r.label.domains.join(', '))} · <b>feels:</b> ${esc(r.label.moods.join(', '))}</p>` : ''}
       <div class="pal">${ROLES.map((role) => swatch(role, p[role], est.has(role))).join('')}</div>
       ${(p.chart || []).length ? `<div class="chart"><b>Chart series</b>${p.chart.map((c) => `<i style="background:${esc(c)}" title="${esc(c)}"></i>`).join('')}<code>${p.chart.map(esc).join(' ')}</code></div>` : ''}
       <div class="fonts">
@@ -104,12 +109,12 @@ ${shareLink}
 </style>
 </head>
 <body>
-<div class="top"><h1>Design references, ${refs.length} (30 Nov 2026)</h1>
+<div class="top"><h1>Design references, ${refs.length} (30 Nov to 15 Dec 2026)</h1>
   <button class="on" data-f="all">All</button><button data-f="kind:dashboard">Dashboards</button><button data-f="kind:landing">Landing pages</button>
   ${families.map((f) => `<button data-f="family:${esc(f)}">${esc(f)}</button>`).join('')}
 </div>
 <main>
-<p class="intro">Each picture the owner chose, beside what was extracted from it: colours measured from the picture's pixels (marked ~ where a colour was too small to measure), fonts matched to free Google Fonts or Fontshare families, a type scale at 1440 px wide, corners, spacing, the layout, the parts, the charts, what makes it recognisable and what would break it. The same data is in references-2026-11-30.json and in packages/core/src/design/referenceThemes.ts, which the app generator builds from.</p>
+<p class="intro">Each picture the owner chose, beside what was extracted from it: colours measured from the picture's pixels (marked ~ where a colour was too small to measure), fonts matched to free Google Fonts or Fontshare families, a type scale at 1440 px wide, corners, spacing, the layout, the parts, the charts, what makes it recognisable and what would break it. The same data is in the references-*.json files here and in packages/core/src/design/referenceThemes.ts, which the app generator builds from.</p>
 ${refs.map(card).join('\n')}
 </main>
 <script>

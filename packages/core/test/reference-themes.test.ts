@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contrast } from '../src/design/color';
 import { appFamily, composeScheme, schemeNotes } from '../src/design/appFamilies';
 import { REFERENCE_THEMES } from '../src/design/referenceThemes';
+import { DESIGN_LABELS } from '../src/design/director';
 import { landingKindsOf, landingThemeFor, referenceScheme, setThemesOff, themeFor, themeLook, themeNotes } from '../src/design/referenceScheme';
 import { lookFor } from '../src/design/starters';
 import { appDesign } from '../src/node/scaffold';
@@ -62,10 +63,10 @@ describe('the owner’s reference designs as themes (30 Nov)', () => {
   it('dresses a business page in a landing design that suits it', () => {
     const landing = (kind: string, brief: string) => Array.from({ length: 20 }, (_, i) => landingThemeFor(kind, brief, `${brief}|${i}`)!);
     expect(landing('food', 'a neighbourhood bakery').every((t) => /bakery|sourdough|wine/i.test(t.fits))).toBe(true);
-    // A salon wears one of the designs labelled for beauty (director.ts); before 15 Dec every salon wore the same one.
-    expect(landing('local', 'a friendly hair salon').every((t) => ['home-warm-beige', 'payments-white-cyan', 'wine-oat-olive-serif'].includes(t.id))).toBe(true);
-    // Only one landing design is labelled for health: more are collected as references (design-director.test.ts lists the gaps).
-    expect(landing('local', 'a family dental clinic').every((t) => t.id === 'payments-white-cyan')).toBe(true);
+    // A salon wears one of the designs labelled for beauty (director.ts), a clinic one labelled for health; before 15 Dec
+    // every salon wore the same one and every clinic the cyan payments design.
+    expect(landing('local', 'a friendly hair salon').every((t) => DESIGN_LABELS[t.id]!.domains.includes('beauty'))).toBe(true);
+    expect(landing('local', 'a family dental clinic').every((t) => DESIGN_LABELS[t.id]!.domains.includes('health'))).toBe(true);
     // "SaaS" says only what the kind already did: several designs, not one.
     expect(new Set(landing('saas', 'a SaaS platform for small teams').map((t) => t.id)).size).toBeGreaterThan(2);
     // The dark ones for a named few never dress a plumber.
@@ -78,7 +79,10 @@ describe('the owner’s reference designs as themes (30 Nov)', () => {
     for (const ref of landings) {
       const look = themeLook(ref, lookFor());
       expect(look.bg, ref.id).toBe(ref.palette.page);
-      expect(look.fonts, ref.id).toMatch(/^https:\/\/fonts\.googleapis\.com\/css2\?family=/);
+      expect(look.fonts, ref.id).toMatch(/^https:\/\/(fonts\.googleapis\.com\/css2\?family=|api\.fontshare\.com\/v2\/css\?f\[\]=)/);
+      // Every family the page names is loaded: a Fontshare heading over a Google body needs both stylesheets (15 Dec).
+      const loaded = `${look.fonts} ${look.fontsMore ?? ''}`.toLowerCase().replace(/[^a-z]/g, '');
+      for (const family of [ref.fonts.heading, ref.fonts.body]) expect(loaded, `${ref.id} loads ${family}`).toContain(family.toLowerCase().replace(/[^a-z]/g, ''));
       expect(look.display, ref.id).toBe(`"${ref.fonts.heading}"`);
       for (const ground of [look.bg, look.surface!, look.surface2!]) {
         expect(contrast(look.ink, ground), `${ref.id} ink`).toBeGreaterThanOrEqual(6.9);

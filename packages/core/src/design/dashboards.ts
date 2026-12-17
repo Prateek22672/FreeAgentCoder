@@ -174,9 +174,9 @@ const TILE_LABEL: Partial<Record<DeskIcon, string>> = {
 };
 
 /** The app's parts as the first screen names them, in its own words, with their links. */
-function partsOf(sections: DeskSection[]): { label: string; icon: DeskIcon; to: string }[] {
+export function partsOf(sections: DeskSection[]): { label: string; icon: DeskIcon; to: string }[] {
   return sections.slice(1, 5).map((s) => ({
-    label: s.page === 'Payments' ? 'Still owed' : s.page === 'Customers' || !TILE_LABEL[s.icon] ? s.label : TILE_LABEL[s.icon]!,
+    label: s.owed ? 'Still owed' : s.icon === 'customers' || !TILE_LABEL[s.icon] ? s.label : TILE_LABEL[s.icon]!,
     icon: s.icon,
     to: s.to,
   }));

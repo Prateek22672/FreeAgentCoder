@@ -1,5 +1,7 @@
 import { compactNumber, formatDuration } from '../../shared/format';
-import { MOST_MINUTES, patienceNote, type Progress } from './patience';
+import { patienceNote, type Progress } from './patience';
+import { ChangeTally } from './changes';
+import { parseEstimate } from './taskTime';
 import { RATING_REASONS, type ApprovalView, type AttachmentView, type DiffLineView, type LessonView, type TodoView, type ToWebview, type TurnEndReason } from '../../shared/protocol';
 import { button, fileLink, h, handleContentClick, iconButton, openSettingsEvent, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -83,7 +85,8 @@ const VERBS: Record<string, string> = {
     Check: 'Checking',
 };
 
-function activeText(label: string): string {
+/** What a step is doing, as the status line says it: "Reading src/App.tsx…", "Running npm test". Fyx's island says it too. */
+export function activeText(label: string): string {
     if (label.startsWith('$')) {
         return `Running ${label.slice(1).trim()}`;
     }
@@ -381,7 +384,7 @@ export class Transcript {
                 this.scroll();
                 break;
             case 'choices':
-                this.turn(message.turnId).choices(message.choices);
+                this.turn(message.turnId).choices(message.choices, message.ask);
                 this.scroll();
                 break;
             case 'grill':
@@ -414,6 +417,10 @@ export class Transcript {
                 break;
             case 'learned':
                 // Lessons are learned and applied in the background; the chat stays about the task.
+                break;
+            case 'keyCheck':
+                this.turn(message.turnId).append(keyCheckCard(message));
+                this.scroll();
                 break;
             case 'capacity':
                 this.turn(message.turnId).append(capacityCard(message));
@@ -487,6 +494,8 @@ class TurnView {
     private readonly tools = new Map<string, ToolView>();
     private readonly approvals = new Map<string, HTMLElement>();
     private status?: StatusLine;
+    /** The files changed so far, under the status line while the task works; the list at its end takes over after. */
+    private changes?: LiveChanges;
     private readonly progress: Progress = { done: 0, total: 0 };
     private footer?: HTMLElement;
     private undoButton?: HTMLButtonElement;
@@ -768,12 +777,13 @@ class TurnView {
             card.title.title = message;
             card.title.hidden = false;
         }
-        const estimate = /^Estimate: about (\d+) to (\d+) minutes/.exec(message);
+        // An estimate, said as one ("about 12–25 min"): never a bare "12m" that could read as time gone (taskTime.ts).
+        const estimate = parseEstimate(message);
         if (estimate) {
-            (card.estimate.lastChild as HTMLElement).textContent = `${estimate[1]}–${estimate[2]} min`;
+            (card.estimate.lastChild as HTMLElement).textContent = estimate.short;
             card.estimate.title = message;
             card.estimate.hidden = false;
-            this.progress.big = Number(estimate[2]) > MOST_MINUTES;
+            this.progress.big = estimate.big;
         }
         if (CARD_TIP.test(message)) {card.tips++;}
         else {card.notes++;}
@@ -925,11 +935,20 @@ class TurnView {
         this.tools.get(message.callId)?.end(message);
         this.group?.refresh();
         this.setStatus(THINKING);
+        // A file changed: counted in the list of changes so far, with its diff one press away.
+        if (message.ok && message.display?.type === 'diff' && message.diffId) {
+            this.changes ??= new LiveChanges();
+            this.status?.attach(this.changes.el);
+            this.changes.add(message.display, message.diffId);
+        }
     }
 
     todos(todos: TodoView[]): PlanRoute {
         this.progress.done = todos.filter((t) => t.status === 'completed').length;
         this.progress.total = todos.length;
+        // Its pace counts from the steps done when this part first saw the plan: a Continue carries the plan on, and the
+        // steps of the part before were not done in this part's minutes (taskTime.ts).
+        this.progress.from ??= this.progress.done;
         if (!this.plan) {
             this.plan = new PlanRoute();
             // The rows from before the plan go under "Getting ready"; the task card, cards and warnings stay where they are.
@@ -1051,20 +1070,23 @@ class TurnView {
         }
         this.setup.list.append(h('div', { text: message }));
         this.setup.method = /^Method: ([^.]+)/.exec(message)?.[1] ?? this.setup.method;
-        this.setup.estimate = /^Estimate: (about [^(.]+?)\s*(?:\(|\.|$)/.exec(message)?.[1] ?? this.setup.estimate;
-        // A big build may say up to 25 minutes left as it goes; anything else up to 15 (patience.ts).
-        const high = Number(/^Estimate: about \d+ to (\d+) minutes/.exec(message)?.[1]);
-        if (high) {
-            this.progress.big = high > MOST_MINUTES;
+        const estimate = parseEstimate(message);
+        if (estimate) {
+            this.setup.estimate = estimate.words;
+            // A big build may say up to 25 minutes left as it goes; anything else up to 15 (taskTime.ts).
+            this.progress.big = estimate.big;
         }
         this.setup.label.textContent = [this.setup.method, this.setup.estimate].filter(Boolean).join(' · ') || 'How this task is run';
     }
 
     /** The app this task started is ready now: its link answered, so it gets its buttons. */
     /** Answers to the question just asked: one press sends it, and the row stays to show what was picked. */
-    choices(choices: Msg<'choices'>['choices']): void {
+    choices(choices: Msg<'choices'>['choices'], ask?: string): void {
         this.closeThinking();
         this.closeGroup();
+        if (ask) {
+            this.append(h('div', { class: 'md reply' }, ask));
+        }
         const row = h('div', { class: 'choices' });
         const buttons = choices.map((choice) => {
             const pick = button(
@@ -1164,8 +1186,10 @@ class TurnView {
             card.querySelectorAll('button').forEach((b) => (b.disabled = true));
         }
         this.plan?.el.classList.add('ended');
+        // The changes so far go with the status line: the list at the end (buildFooter) is the full account.
         this.status?.dispose();
         this.status = undefined;
+        this.changes = undefined;
         this.footer?.remove();
         if (message.quiet) {
             this.footer = undefined;
@@ -1439,6 +1463,12 @@ class TurnView {
         if (actions.childElementCount) {
             footer.append(actions);
         }
+        // What to do next, from what the task really did (agent/nextActions.ts): only what the row above does not offer
+        // already (its preview, Continue, Wrap up), one press each, and hidden once anything else starts (styles.css).
+        const next = nextSteps(message.next ?? [], { preview: !!preview, paused });
+        if (next) {
+            footer.append(next);
+        }
         if (message.rate && !paused) {
             footer.append(this.ratingBar());
         }
@@ -1490,6 +1520,9 @@ class TurnView {
         if (!this.status) {
             this.status = new StatusLine(this.startedAt, () => this.progress);
             this.body.append(this.status.el);
+            if (this.changes) {
+                this.status.attach(this.changes.el);
+            }
         }
         this.status.set(text, attention);
     }
@@ -1510,11 +1543,18 @@ class TurnView {
     }
 }
 
+/**
+ * The line under a working task: what it is doing now and the time so far, and after a while a friendly word with the
+ * time left when the plan can back one (patience.ts). How far the plan has got is the plan's to say, in the chat or on
+ * its bar, once: this line does not count steps (the redesign brief, 17 Dec: progress showed in five places at once).
+ * Under it, the files changed so far (LiveChanges).
+ */
 class StatusLine {
     readonly el = h('div', { class: 'status-wrap' });
     private readonly line = h('div', { class: 'status-line' });
     private readonly label = h('span', { class: 'status-text' });
-    private readonly time = h('span', { class: 'status-time' });
+    /** Always the time gone, and said so: "4m 12s so far" (a bare "4m" read as time gone or time left). */
+    private readonly time = h('span', { class: 'status-time', title: 'Time since this task started' });
     /** A friendly word on a long task: what's happening and roughly how long is left. */
     private readonly note = h('div', { class: 'status-note', attrs: { 'aria-live': 'polite' } });
     private readonly timer: number;
@@ -1555,6 +1595,13 @@ class StatusLine {
         this.el.remove();
     }
 
+    /** Something that belongs with the task at work, under its line (the changes so far). */
+    attach(el: HTMLElement): void {
+        if (el.parentElement !== this.el) {
+            this.el.append(el);
+        }
+    }
+
     private showWord(): void {
         this.word = nextWord(this.word);
         // A new word, a new movement: the first wait keeps the mark's own fitting-together.
@@ -1573,12 +1620,54 @@ class StatusLine {
 
     private tick(): void {
         const elapsed = Date.now() - this.startedAt;
-        this.time.textContent = formatDuration(elapsed);
+        this.time.textContent = `${formatDuration(elapsed)} so far`;
         const note = this.line.classList.contains('attention') ? undefined : patienceNote(elapsed, this.progress());
         if ((note ?? '') !== this.note.textContent) {
             this.note.textContent = note ?? '';
         }
         this.note.hidden = !note;
+    }
+}
+
+/**
+ * The files changed so far, while the task works (the redesign brief, 17 Dec: the changes came only at the end): one
+ * folded line, "3 files changed so far +120 −14", that opens to a row a file with Diff, which shows that file's whole
+ * change in this task so far. In the chat's flow under the status line, never over it; Undo stays with the list at the
+ * end, which also has what this one cannot see (files a setup wrote, deletions).
+ */
+class LiveChanges {
+    readonly el = h('details', { class: 'live-changes' });
+    private readonly title = h('span', { class: 'live-changes-title' });
+    private readonly added = h('span', { class: 'add' });
+    private readonly removed = h('span', { class: 'del' });
+    private readonly files = h('div', { class: 'files live-files' });
+    private readonly tally = new ChangeTally();
+    private readonly rows = new Map<string, { el: HTMLElement; stat: HTMLElement }>();
+
+    constructor() {
+        this.el.append(
+            h('summary', { attrs: { title: 'What this task has changed so far. Undo is with the list when it ends.' } }, icon('chevron', 'caret'), icon('pencil'), this.title, h('span', { class: 'stat' }, this.added, this.removed)),
+            this.files,
+        );
+        this.files.addEventListener('click', handleContentClick);
+    }
+
+    add(edit: { path: string; created: boolean; added: number; removed: number }, diffId: string): void {
+        const change = this.tally.add(edit, diffId);
+        let row = this.rows.get(change.path);
+        if (!row) {
+            const stat = h('span', { class: 'stat' });
+            // The row's own record: its diff id follows the latest edit (one diff a file a task, session.ts).
+            const diff = button('Diff', 'ghost small', () => send({ type: 'openDiff', diffId: change.diffId, title: change.path }), undefined, 'Open the change so far in the diff editor');
+            row = { el: h('div', { class: 'file-row' }, icon(change.created ? 'filePlus' : 'pencil'), changedFile(change.path), stat, diff), stat };
+            this.rows.set(change.path, row);
+            this.files.append(row.el);
+        }
+        row.stat.replaceChildren(h('span', { class: 'add', text: `+${change.added}` }), h('span', { class: 'del', text: `−${change.removed}` }));
+        row.el.title = `${change.path}: ${plural(change.edits, 'edit')} so far`;
+        this.title.textContent = this.tally.title;
+        this.added.textContent = `+${this.tally.added}`;
+        this.removed.textContent = `−${this.tally.removed}`;
     }
 }
 
@@ -2079,6 +2168,45 @@ function errorCard(message: Msg<'error'>): HTMLElement {
     return h('div', { class: `card error-card${tone}` }, h('div', { class: 'card-head' }, icon('alert'), h('span', { class: 'card-title', text: title })), body);
 }
 
+/**
+ * Before a new build whose keys look short: what it needs against what the strongest models have left today, as one
+ * bar, a line for each key, and two choices (the owner, 16 Dec: "visual pictorial or simply in an understandable way",
+ * with "It's OK" or "Add keys"). The build waits until Start anyway.
+ */
+function keyCheckCard(message: Msg<'keyCheck'>): HTMLElement {
+    const scale = Math.max(message.need, message.strongLeft, 1);
+    const have = h('i', { class: 'keycheck-have' });
+    have.style.width = `${Math.min(100, (message.strongLeft / scale) * 100)}%`;
+    const need = h('b', { class: 'keycheck-need' });
+    need.style.left = `${Math.min(100, (message.need / scale) * 100)}%`;
+    const bar = h('div', { class: 'keycheck-bar', attrs: { role: 'img', 'aria-label': `About ${message.strongLeft} requests left today on your strongest models; this build needs about ${message.need}` } }, have, need);
+    const at = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const words = (s: Msg<'keyCheck'>['sources'][number]) =>
+        s.left === undefined
+            ? 'no daily limit: carries on, slower'
+            : [`${s.left} left today`, s.spentModels ? `${s.spentModels} of ${s.models} models used up until ${at(s.backAt ?? Date.now())}` : ''].filter(Boolean).join(' · ');
+    const go = button('Start anyway', 'primary small', () => {
+        go.disabled = true;
+        send({ type: 'keyCheckGo' });
+    }, 'play');
+    return h(
+        'div',
+        { class: `card keycheck capacity-warning ${message.level}` },
+        h('div', { class: 'card-head' }, icon('gauge'), h('span', { class: 'card-title', text: message.title })),
+        h(
+            'div',
+            { class: 'card-body' },
+            bar,
+            h('div', { class: 'keycheck-legend' }, h('span', { text: `${message.strongLeft} left today` }), h('span', { text: `this build needs about ${message.need}` })),
+            h('ul', { class: 'keycheck-list' }, ...message.sources.map((s) => h('li', {}, h('span', { class: 'keycheck-name', text: s.name }), h('span', { class: 'keycheck-left', text: words(s) })))),
+            h('p', { text: message.detail }),
+            // The owner, 17 Dec: "more keys, unstoppable".
+            h('p', { class: 'keycheck-tagline', text: 'More keys, unstoppable builds.' }),
+            h('div', { class: 'turn-actions' }, go, button('Add a free key', 'secondary small', () => openSettingsEvent('keys'), 'plus')),
+        ),
+    );
+}
+
 function capacityCard(message: Msg<'capacity'>): HTMLElement {
     return h(
         'div',
@@ -2114,4 +2242,59 @@ function previewButtons(preview: { kind: 'file' | 'url'; target: string }): HTML
         buttons.push(button('Open in browser', 'secondary small', () => send({ type: 'openExternal', url: preview.target }), undefined, preview.target));
     }
     return buttons;
+}
+
+type NextStep = NonNullable<Msg<'turnEnd'>['next']>[number];
+const NEXT_ICONS: Record<NextStep['id'], IconName> = {
+    continue: 'play',
+    retry: 'refresh',
+    'wrap-up': 'check',
+    fix: 'bug',
+    preview: 'eye',
+    test: 'shield',
+    commit: 'commit',
+    deploy: 'cloudUp',
+};
+
+/**
+ * The next steps under a task that ended (the redesign brief's State C): each with why it is offered, from what the task
+ * did. One press does it, the row then shows what was picked and takes no second press, so nothing runs twice.
+ */
+function nextSteps(steps: NextStep[], shown: { preview: boolean; paused: boolean }): HTMLElement | null {
+    const left = steps.filter((step) => !(step.action === 'preview' && shown.preview) && !(shown.paused && (step.action === 'continue' || step.action === 'wrapUp')));
+    if (!left.length) {
+        return null;
+    }
+    const row = h('div', { class: 'next-steps', attrs: { role: 'group', 'aria-label': 'What next' } }, h('span', { class: 'next-head', text: 'What next' }));
+    const buttons = left.map((step) => {
+        const el = h(
+            'button',
+            { class: 'next-step', attrs: { type: 'button' }, title: `${step.label}: ${step.because}` },
+            icon(NEXT_ICONS[step.id] ?? 'spark'),
+            h('span', { class: 'next-label', text: step.label }),
+            h('span', { class: 'next-because', text: step.because }),
+        );
+        el.addEventListener('click', () => {
+            // Looking at the preview can be done again; anything that starts work is pressed once.
+            if (step.action === 'preview' && step.preview) {
+                send({ type: 'openPreview', kind: step.preview.kind, target: step.preview.target });
+                return;
+            }
+            el.classList.add('picked');
+            row.classList.add('chosen');
+            buttons.forEach((b) => (b.disabled = true));
+            if (step.action === 'continue') {
+                send({ type: 'continue' });
+            } else if (step.action === 'wrapUp') {
+                send({ type: 'wrapUp' });
+            } else if (step.action === 'test') {
+                send({ type: 'testProject' });
+            } else if (step.prompt) {
+                send({ type: 'send', text: step.prompt });
+            }
+        });
+        return el;
+    });
+    row.append(...buttons);
+    return row;
 }

@@ -3,6 +3,7 @@ import { looksBinary } from '../workspace/walk';
 import { CURL_JAR_HEADER } from '../util/cookies';
 import { suggestSimilar } from './common';
 import { isKitFile, kitCard } from './kitCard';
+import { testedCard } from './outline';
 import { toolError, type Tool, type ToolContext, type ToolResult } from './types';
 
 const MAX_LINES = 2000;
@@ -101,6 +102,11 @@ async function readFile(args: Args, ctx: ToolContext): Promise<ToolResult> {
   // The kit, unchanged: its parts and props, not its 450 lines (kitCard.ts). A short range by line number is read as asked.
   if ((args.limit === undefined || args.limit > 80) && isKitFile(abs, text)) {
     return { content: kitCard(shown, text), summary: "the kit's parts and props" };
+  }
+  // A tested screen, unchanged: what is in it and where, not its code. Once: asked for whole again after its outline,
+  // the code is what is needed (17 Dec: the outline twice more, then `cat`).
+  if (args.offset === undefined && args.limit === undefined && ctx.files.isTested?.(abs, text) && (ctx.files.outlineOnce?.(abs) ?? true)) {
+    return { content: testedCard(shown, text), summary: 'tested file: its outline' };
   }
 
   const notebook = /\.ipynb$/i.test(abs) ? renderNotebook(text) : null;

@@ -147,6 +147,15 @@ export interface RunOptions {
 /** Said once when a task has read a lot and changed nothing. */
 const FOCUS_CHECK =
   'You have read a lot and changed nothing yet. Stop exploring now. In one sentence say what you will change and why, then change it. If you truly cannot tell what the person wants without guessing, ask them one short question instead and stop.';
+/**
+ * Said when a finished app (create_project wrote it from tested files and its checks passed) is only being looked at.
+ * The chatbot of 16 Dec, finished in its first step, spent 2M tokens and about 100 steps reading, starting and checking
+ * it with nothing changed, carried on each time because a passing check counted as progress.
+ */
+const FINISHED_REPLY =
+  'The app is finished: create_project wrote it from tested files, and its build and tests passed. Nothing in it needs reading, running or checking again: when you finish, FreeAgentCoder opens it, presses its buttons and, where it has sign-in, signs in with a test account itself. If the request asks for something the app does not have, change only that now. Otherwise reply now: what the app has, how to open it, and what the person must add (a key, for example). An app with sign-in: leave its dev server running in the background (npm run dev) for that check.';
+/** Calls on a finished app with nothing changed before it is told to reply, and again at twice as many. */
+const FINISHED_IDLE_AT = 5;
 const LOOKING_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'search_code']);
 const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'create_project', 'edit_document']);
 
@@ -262,6 +271,8 @@ const CHECKING_TOOLS = new Set(['check_page', 'test_app', 'diagnose']);
  */
 export function movesOn(name: string, result: { isError?: boolean; summary?: string }): boolean {
   if (result.isError) return false;
+  // A look answered without looking (a finished app's unchanged screens) did nothing.
+  if (result.summary?.startsWith('not needed')) return false;
   if (PROGRESS_TOOLS.has(name) || BUILDING_TOOLS.has(name)) return true;
   if (!CHECKING_TOOLS.has(name)) return false;
   // diagnose never fails as a call: its summary says what it found.
@@ -399,6 +410,13 @@ export class Agent {
   /** The plan step in progress and how many steps it has taken, over every Continue (see STEP_CHECK). */
   private stepOnTodo?: { content: string; steps: number };
   private readonly stepChecked = new Set<string>();
+  /**
+   * A finished app with nothing changed in it since, over every Continue. On 16 Dec a pet salon came finished, paused
+   * for tokens while being checked, and on Continue the count started again from nothing: it hunted for 2.3M tokens.
+   */
+  private finishedUnchanged = false;
+  /** What create_project said the finished app has, for the reply FreeAgentCoder writes itself (finishedReplyFrom). */
+  private finishedWords = '';
   usage: Usage = { inputTokens: 0, outputTokens: 0 };
   /** Tokens one user turn may use before it pauses. Settable between turns. */
   maxTurnTokens: number;
@@ -678,6 +696,9 @@ export class Agent {
     let timeChecked = false;
     /** Reads and searches so far in a task that has changed nothing; undefined once something changed or it was told. */
     let looked: number | undefined = focusAfterReads === undefined ? undefined : 0;
+    // Calls since a finished app was written with nothing changed in it; undefined when there is none, or once changed.
+    let finishedIdle: number | undefined = this.finishedUnchanged ? 0 : undefined;
+    let finishedTold = 0;
 
     for (let step = 1; ; step++) {
       if (step > maxSteps) {
@@ -723,6 +744,24 @@ export class Agent {
           this.messages.push({ role: 'user', content: stepCheck(doingNow), synthetic: true });
           yield { type: 'notice', message: `One step of the plan had taken ${STEP_CHECK_AT} steps, so the agent was told to close it out and report what works.` };
         }
+      }
+      // Told twice and still only looking: a model that does not take the hint (16 Dec, NVIDIA's model while Gemini's free
+      // quota was used up: told twice, then 500K tokens of reads and checks, twice) is not let run on; the app is the
+      // tested one, so FreeAgentCoder says what it has and ends the task itself.
+      if (finishedIdle !== undefined && finishedTold >= 2 && finishedIdle >= FINISHED_IDLE_AT * 3) {
+        const message: AssistantMessage = { role: 'assistant', content: finishedReplyFrom(this.finishedWords) };
+        this.messages.push(message);
+        yield { type: 'notice', message: 'The app came finished and nothing in it changed after two reminders, so FreeAgentCoder ended the task itself instead of letting it keep checking.' };
+        yield { type: 'text', delta: message.content };
+        yield { type: 'assistant', message };
+        yield { type: 'done', reason: 'completed', steps: step - 1 };
+        return;
+      }
+      if (finishedIdle !== undefined && finishedTold < 2 && finishedIdle >= FINISHED_IDLE_AT * (finishedTold + 1)) {
+        finishedTold++;
+        looked = undefined;
+        this.messages.push({ role: 'user', content: FINISHED_REPLY, synthetic: true });
+        yield { type: 'notice', message: 'The app came finished and nothing in it has changed, so the agent was told to reply instead of checking it again.' };
       }
       if (looked !== undefined && looked >= focusAfterReads!) {
         looked = undefined;
@@ -947,7 +986,18 @@ export class Agent {
         }
         const call = calls[i]!;
         const result = yield* this.execute(call, signal, message.stop === 'max_tokens');
-        if (moved(call, result)) lastProgress = step;
+        const finishedNow = !result.isError && !!result.finished;
+        if (finishedNow) {
+          finishedIdle = 0;
+          this.finishedWords = result.content;
+        }
+        else if (finishedIdle !== undefined) {
+          if (!result.isError && CHANGING_TOOLS.has(call.name)) finishedIdle = undefined;
+          else finishedIdle++;
+        }
+        this.finishedUnchanged = finishedIdle !== undefined;
+        // Around a finished app, only a change moves the task on: a passing build or check of it says nothing new.
+        if (moved(call, result) && (finishedIdle === undefined || finishedNow)) lastProgress = step;
         if (looked !== undefined) {
           if (!result.isError && CHANGING_TOOLS.has(call.name)) looked = undefined;
           else if (LOOKING_TOOLS.has(call.name)) looked++;
@@ -1519,8 +1569,28 @@ export class Agent {
     this.todos = [];
     this.stepOnTodo = undefined;
     this.stepChecked.clear();
+    this.finishedUnchanged = false;
+    this.finishedWords = '';
     this.files.clear();
   }
+}
+
+/**
+ * The reply for a finished app the model would not stop checking: what create_project said it has (its first line,
+ * written for the model, turned to the person) and how to open it, and an honest note that nothing was changed.
+ */
+export function finishedReplyFrom(words: string): string {
+  const lines = words.split('\n').map((line) => line.trim());
+  const has = (lines[0] ?? '')
+    .replace(/^Ready in [^:]+:\s*a finished /i, 'A finished ')
+    .replace(/\s*written from tested files;\s*npm test and npm run build already pass\./i, ', built from tested screens; its tests and build pass.')
+    .trim();
+  const open = lines.find((line) => /\bnpm run dev\b/.test(line) && line.length < 400);
+  return [
+    has ? `The app is ready. ${has}` : 'The app is ready: it came finished from tested files, and its tests and build pass.',
+    open ?? 'Open it with `npm run dev`; FreeAgentCoder opens the preview for you.',
+    'Nothing was changed in this task. If something you asked for is not in the list above, tell me which part and I will add just that.',
+  ].join('\n\n');
 }
 
 /** Arguments with their keys in a fixed order, so the same call written twice compares equal. */

@@ -4,7 +4,7 @@
  * jewellery brief): the words after each "no" were read as wanted. They are taken out before a request is matched to a
  * guide or graded. Only these parts of an app are read this way; "no bugs" or "without errors" are left alone.
  */
-const PART = String.raw`(?:any\s+|a\s+|an\s+|the\s+|real\s+)?(?:back[\s-]?ends?|servers?|databases?|dbs?|auth\w*|log[\s-]?ins?|logins?|sign[\s-]?(?:ins?|ups?)|accounts?|users?|user\s+accounts?|payments?(?:\s+gateways?)?|apis?|full[\s-]?stack)`;
+const PART = String.raw`(?:any\s+|a\s+|an\s+|the\s+|real\s+)?(?:back[\s-]?ends?|servers?|databases?|dbs?|auth\w*|log[\s-]?ins?|logins?|sign[\s-]?(?:ins?|ups?)|accounts?|users?|user\s+accounts?|payments?(?:\s+gateways?)?|apis?|full[\s-]?stack|admin(?:\s+(?:panels?|pages?|areas?|portals?|side|dashboards?|screens?))?|dashboards?)`;
 const NEGATION = String.raw`(?:no|without|skip(?:ping)?|minus|not\s+(?:need|needed|needing|require|required|requiring|using)|(?:do\s+not|don'?t|doesn'?t)\s+(?:need|want|add|include|use|require))`;
 /** "no backend, no database or auth", "without a server and accounts": the list a negation starts. */
 const RULED_OUT = new RegExp(String.raw`\b${NEGATION}\s+${PART}\b(?:\s*(?:,|/|\bor\b|\band\b|\bnor\b)\s*(?:${NEGATION}\s+|no\s+)?${PART}\b)*`, 'gi');

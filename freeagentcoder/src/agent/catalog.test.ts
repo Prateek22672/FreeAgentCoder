@@ -49,3 +49,14 @@ describe('orderWith', () => {
         expect(orderWith(FAST_ORDER, ['gemini', 'groq', 'nvidia'])).toEqual(['gemini', 'groq', 'nvidia', 'mistral', 'openrouter', 'cohere', 'trial']);
     });
 });
+
+describe('the model menu shows what Auto routes to (17 Dec)', () => {
+    it('lists Gemini 4 Hydrogen first for Gemini, and keeps the preset models', async () => {
+        const { menuModels, providerViews } = await import('./catalog');
+        const gemini = providerViews().find((p) => p.id === 'gemini')!;
+        expect(gemini.models[0]).toBe('gemini-4-hydrogen');
+        expect(gemini.models).toEqual(expect.arrayContaining(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']));
+        expect(new Set(gemini.models).size).toBe(gemini.models.length);
+        expect(menuModels('nobody', ['a', 'b'])).toEqual(['a', 'b']);
+    });
+});

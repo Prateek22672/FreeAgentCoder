@@ -5,7 +5,7 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const sources = ['references-2026-11-30.json', 'references-2026-12-12.json', 'references-landings-2026-12-14.json'];
+const sources = ['references-2026-11-30.json', 'references-2026-12-12.json', 'references-landings-2026-12-14.json', 'references-2026-12-15.json'];
 const refs = sources.flatMap((source) => JSON.parse(readFileSync(join(here, source), 'utf8')));
 const ids = refs.map((r) => r.id);
 if (new Set(ids).size !== ids.length) throw new Error('two references share an id');
@@ -36,9 +36,10 @@ const keep = (r) => ({
 const ts = `import type { AppFamilyId } from './appFamilies';
 
 /**
- * Design systems extracted from the references the owner chose: 30 Nov 2026 (26 dashboards, 4 landing pages), 12 Dec (7
- * dashboards) and 14 Dec (12 landing pages from the pictures shared earlier); each entry names its picture. The
- * colours were measured from the pictures' pixels; the fonts are free Google Fonts or Fontshare families matched to what
+ * Design systems extracted from reference designs: the owner's choice on 30 Nov 2026 (26 dashboards, 4 landing pages), 12
+ * Dec (7 dashboards) and 14 Dec (12 landing pages from pictures shared earlier), and on 15 Dec designs collected for the
+ * kinds of product the library had one or none for (clinics, gyms, vets, HR, telecom, hotels, logistics and more). Each
+ * entry names its picture. The colours were measured from the pictures' pixels; the fonts are free Google Fonts or Fontshare families matched to what
  * the pictures show; the type scale is for a 1440 px wide page. A project that wears one gets its colours, fonts, corners
  * and spacing as its theme, and its layout, parts and charts in its design notes; a business's page wears a landing one
  * (referenceScheme.ts says which).

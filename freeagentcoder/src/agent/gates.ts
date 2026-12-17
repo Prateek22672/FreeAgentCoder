@@ -87,6 +87,21 @@ async function missingEnvExample(root: string, finalReply: string): Promise<stri
     return 'Your reply tells the person to add a key to a .env, but there is no .env.example for them to copy. Write a .env.example that lists each variable with a comment saying where to get it (VITE_ names in a Vite app, in .gitignore), then finish.';
 }
 
+/** One command in a run line ("cd client && npm test" is two). */
+const CHECK_PART =
+    /^(?:cd\s+\S.*|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|build|dev|start|lint|preview|typecheck|check|tsc)\b.*|npx\s+(?:tsc\s+--noEmit|vitest|jest|eslint|playwright\s+test)\b.*|(?:curl|wget|ls|dir|cat|head|tail|grep|rg|find|which|where|pwd|echo|type|stat|wc|tree|node\s+(?:-v|--version)|npm\s+(?:-v|--version|ls|list|view)|git\s+(?:status|diff|log|show))\b.*)$/i;
+
+/**
+ * Commands that only build, test, serve or look: they change no source. A task whose commands were all of these and
+ * that wrote no file left the project as the last finished task did, so the checks that one passed are not asked for
+ * again (16 Dec: "now add pricing margins" to a shop kit that already had them changed nothing, and was sent back for
+ * "required checks" it then tried to run as a shell command called diagnose; about 900K tokens more).
+ */
+export function onlyChecks(command: string): boolean {
+    const parts = command.split(/\s*(?:&&|\|\||;|\|)\s*/).map((part) => part.trim()).filter(Boolean);
+    return parts.length > 0 && parts.every((part) => CHECK_PART.test(part) && !/(?:^|\s)>{1,2}\s*\S|\s-(?:delete|exec)\b/.test(part));
+}
+
 /** A message sending the agent back to work, or undefined when it may finish. */
 export async function completionReview(
     playbooks: Playbook[],

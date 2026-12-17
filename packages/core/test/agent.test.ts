@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Agent } from '../src/agent/agent';
+import { Agent, finishedReplyFrom, movesOn } from '../src/agent/agent';
 import { PermissionPolicy, type ApprovalRequest } from '../src/agent/permissions';
 import { ModelRouter } from '../src/providers/router';
 import { fileTools } from '../src/tools/index';
@@ -314,5 +314,82 @@ describe('notes sent while the agent works', () => {
     const { agent } = setup([say('ok')]);
     expect(agent.steer('hello')).toBe(false);
     expect(agent.unreadSteering()).toEqual([]);
+  });
+});
+
+describe('a finished app (16 Dec: a chatbot looked over for 2M tokens with nothing changed)', () => {
+  const made = {
+    name: 'create_project',
+    description: 'test',
+    parameters: { type: 'object', properties: {} },
+    kind: 'write' as const,
+    label: () => 'Set up',
+    async prepare() {
+      return { run: async () => ({ content: 'Ready.', summary: 'set up, builds', finished: true, ran: ['npm test'] }) };
+    },
+  };
+  const start = (script: Step[]) => {
+    const provider = new ScriptedProvider(script);
+    const agent = new Agent({
+      router: new ModelRouter([{ provider, model: 'fake', contextWindow: 200_000 }]),
+      workspace: new MemoryWorkspace({ '/a.txt': 'a\n' }),
+      tools: [...fileTools(), made as never],
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    return { agent, provider };
+  };
+  const told = (provider: ScriptedProvider) => provider.requests.map((r) => JSON.stringify(r.messages).includes('The app is finished'));
+
+  it('is told to reply after five calls that only look at it', async () => {
+    // Different each time: the same call twice is answered as a repeat.
+    const looks = Array.from({ length: 5 }, (_, i) => call('glob', { pattern: `*${i}.txt` }));
+    const { agent, provider } = start([call('create_project', {}), ...looks, say('It is ready.')]);
+    const events = await collect(agent.run('a chatbot with sign-in'));
+    expect(told(provider)).toEqual([false, false, false, false, false, false, true]);
+    expect(events.some((e) => e.type === 'notice' && /came finished/.test(e.message))).toBe(true);
+  });
+
+  it('still counts on Continue, a new run, until something in it changes (16 Dec pet salon: 2.3M tokens after a pause)', async () => {
+    const looks = Array.from({ length: 5 }, (_, i) => call('glob', { pattern: `*${i}.txt` }));
+    const { agent, provider } = start([call('create_project', {}), say('Set up.'), ...looks, say('It is ready.')]);
+    await collect(agent.run('a pet salon desk'));
+    await collect(agent.run('Continue'));
+    expect(told(provider)).toEqual([false, false, false, false, false, false, false, true]);
+    // Forgetting the conversation forgets the finished app too.
+    agent.clear();
+    expect((agent as unknown as { finishedUnchanged: boolean }).finishedUnchanged).toBe(false);
+  });
+
+  it('is ended by FreeAgentCoder when told twice it still only looks (16 Dec: 500K tokens of checks, twice)', async () => {
+    const looks = Array.from({ length: 20 }, (_, i) => call('glob', { pattern: `*${i}.txt` }));
+    const { agent, provider } = start([call('create_project', {}), ...looks, say('never reached')]);
+    const events = await collect(agent.run('a jewellery shop desk'));
+    // Told at 5 and 10 calls, ended at 15: the 16th look is never asked for.
+    expect(provider.requests.length).toBe(16);
+    const done = events.find((e) => e.type === 'done');
+    expect(done).toMatchObject({ type: 'done', reason: 'completed' });
+    const reply = events.filter((e) => e.type === 'assistant').at(-1);
+    expect(reply && reply.type === 'assistant' && reply.message.content).toMatch(/^The app is ready\./);
+    expect(events.some((e) => e.type === 'notice' && /ended the task itself/.test(e.message))).toBe(true);
+  });
+
+  it('writes that reply from what the kit said it has, for the person', () => {
+    const words = 'Ready in the workspace: a finished full-stack shop app (Vite + React) written from tested files; npm test and npm run build already pass. It has a side menu with: Dashboard; Billing.\nScreens: client/src/desk/pages/.\n`npm run dev` here runs both: the API on 4000, the page on 5173.';
+    const reply = finishedReplyFrom(words);
+    expect(reply).toContain('The app is ready. A finished full-stack shop app (Vite + React), built from tested screens; its tests and build pass. It has a side menu with: Dashboard; Billing.');
+    expect(reply).toContain('`npm run dev` here runs both');
+    expect(reply).toContain('Nothing was changed in this task.');
+  });
+
+  it('is left alone once the model changes something in it', async () => {
+    const { agent, provider } = start([call('create_project', {}), call('write_file', { path: 'b.txt', content: 'b' }), ...Array.from({ length: 5 }, (_, i) => call('glob', { pattern: `*${i}.txt` })), say('Done.')]);
+    await collect(agent.run('a chatbot with sign-in, and a b.txt'));
+    expect(told(provider).some(Boolean)).toBe(false);
+  });
+
+  it('counts a look answered without looking as no progress', () => {
+    expect(movesOn('check_page', { summary: 'not needed: tested screens' })).toBe(false);
+    expect(movesOn('check_page', { summary: 'no errors' })).toBe(true);
   });
 });

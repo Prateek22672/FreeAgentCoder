@@ -53,8 +53,17 @@ export const BLUEPRINTS: Blueprint[] = [ASPNET_MVC, API_BACKEND, ...DOMAIN_BLUEP
 
 /** The blueprints that fit, best first; at most two, to keep every step cheap. */
 export function blueprintsFor(text: string): Blueprint[] {
-    return BLUEPRINTS.filter((b) => b.match.test(text)).slice(0, 2);
+    const fits = BLUEPRINTS.filter((b) => b.match.test(text));
+    // "The home page lists posts newest first" is a page of a blog, not a product's landing page: a Next.js blog took the
+    // SaaS layout (a hero, Subscribe, tiles saying "Read Hampi →") for its post list (17 Dec). "Home page" alone counts
+    // only when nothing else says what the site is.
+    const named = /\b(?:landing\s*page|marketing\s+(?:site|page)|saas|startup|product\s+(?:site|page)|waitlist|launch\s+page|playground)\b/i.test(text);
+    const isSomething = fits.some((b) => SITE_KINDS.includes(b.id));
+    return fits.filter((b) => b.id !== 'saas-landing' || named || !isSomething).slice(0, 2);
 }
+
+/** Blueprints that say what a site or app is, so a bare "home page" beside one is that site's first page. */
+const SITE_KINDS = ['dashboard', 'ecommerce', 'portfolio', 'blog-docs', 'realtime-chat', 'mobile-expo', 'browser-game', 'ml-app', 'booking', 'browser-extension', 'cli-tool', 'chat-bot'];
 
 const SPEC_WORDS = /\b(?:requirements?|acceptance|mandatory|must|shall|functional|specification|assignment|evaluation\s+criteria|module|checklist|validation\s+rules?)\b/gi;
 

@@ -8,7 +8,7 @@ Marketplace listing page without shipping inside the `.vsix`.
 | --- | --- |
 | `chat.png` | A task mid-run: the plan checklist, a diff card, and the model chip visible |
 | `keys.png` | Settings → API Keys, with the "stays on your device" note and one active key |
-| `overview.png` | Settings → Overview: prompts left today, project status, feature switches |
+| `overview.png` | Settings → Overview: prompts left today, project status (the feature switches moved to Quality and Agent; retake this picture) |
 | `correction.png` | A reply with the Correction chip, after pointing out a fix with a screenshot |
 | `demo.gif` | *Optional.* 15–20s: type a request → plan appears → file edited → tests pass |
 

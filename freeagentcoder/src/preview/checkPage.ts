@@ -105,6 +105,61 @@ export const OBSERVER_SHIM = `(() => {
   }
   setInterval(() => all.forEach((o) => o.check()), 60);
   window.IntersectionObserver = TimedObserver;
+})();
+// What scrolls the page while it opens, before anyone touches it, with where in the code. On 17 Dec an EMI page ran
+// its sum on load, and the sum ended with "scroll to the results": a visitor landed 694 px down, past the page's own
+// heading, and every screenshot of it was blank. The check reads this when it starts (window.__facChecking).
+(() => {
+  if (typeof window === 'undefined' || !window.Element) return;
+  const calls = [];
+  window.__facOpening = calls;
+  let touched = false;
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((type) => window.addEventListener(type, () => { touched = true; }, { capture: true, once: true }));
+  const where = () => {
+    for (const line of String(new Error().stack || '').split('\\n').slice(3)) {
+      const m = /(?:at (?:([\\w$.<>]+) \\()?)?(?:https?:\\/\\/[^\\/\\s)]+)?(\\/[^\\s?):]+)(?:\\?[^\\s):]*)?:(\\d+):\\d+/.exec(line);
+      if (m && !/node_modules|\\/@vite\\/|\\/@fs\\/|\\/\\.vite\\//.test(m[2])) return (m[1] ? m[1] + ' in ' : '') + m[2].replace(/^\\//, '') + ' near line ' + m[3];
+    }
+    return '';
+  };
+  // How far down the call takes the page. A check's browser draws no frames, so a smooth scroll never moves there:
+  // the distance is worked out from where the element or the asked position is.
+  const far = (label, self, args) => {
+    const view = window.innerHeight;
+    const room = Math.max(0, document.documentElement.scrollHeight - view - window.scrollY);
+    const first = args[0];
+    let down = 0;
+    if (label === 'scrollIntoView' || label === 'focus()') {
+      if (label === 'focus()' && first && first.preventScroll) return 0;
+      const box = self.getBoundingClientRect();
+      if (box.top < 0 || (box.top >= 0 && box.bottom <= view)) return 0;
+      const end = first === false || (first && first.block === 'end');
+      const nearest = label === 'focus()' || (first && first.block === 'nearest');
+      down = end ? box.bottom - view : nearest ? Math.min(box.top, box.bottom - view) : box.top;
+    } else {
+      const asked = first && typeof first === 'object' ? first.top || 0 : Number(args[1]) || 0;
+      down = label === 'window.scrollBy' ? asked : asked - window.scrollY;
+    }
+    return Math.round(Math.max(0, Math.min(down, room)));
+  };
+  const watch = (owner, name, label) => {
+    const original = owner && owner[name];
+    if (typeof original !== 'function') return;
+    owner[name] = function (...args) {
+      if (!touched && !window.__facChecking && calls.length < 5) {
+        let down = 0;
+        try { down = far(label, this, args); } catch (error) { /* not measurable */ }
+        const at = where();
+        calls.push({ text: label + (at ? ' (' + at + ')' : ''), down });
+      }
+      return original.apply(this, args);
+    };
+  };
+  watch(Element.prototype, 'scrollIntoView', 'scrollIntoView');
+  watch(window, 'scrollTo', 'window.scrollTo');
+  watch(window, 'scroll', 'window.scroll');
+  watch(window, 'scrollBy', 'window.scrollBy');
+  watch(HTMLElement.prototype, 'focus', 'focus()');
 })();`;
 
 /**
@@ -574,13 +629,16 @@ export function probeScript(script?: string, appOrigin = ''): string {
       }
       return false;
     };
+    // A box that scrolls a wide table or code sideways is how tables are meant to fit a phone (overflow-x-auto around a
+    // table): on 17 Dec a gym desk spent about 30 steps "fixing" one that was right all along.
+    const scrollsATable = (el) => [...el.querySelectorAll('table, pre')].some((t) => t.offsetWidth >= el.scrollWidth - 16);
     for (const el of document.querySelectorAll('body *')) {
       if (layout.length >= 4) break;
       const style = getComputedStyle(el);
       const over = el.clientWidth > 80 && el.scrollWidth > el.clientWidth + 8 && style.textOverflow !== 'ellipsis';
       if (over && (style.overflowX === 'hidden' || style.overflowX === 'clip')) {
         if (!meantToClip.test(String(el.className)) && cutsText(el)) layout.push(name(el) + ' cuts off its content: ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
-      } else if (over && (style.overflowX === 'auto' || style.overflowX === 'scroll') && !/^(PRE|CODE|TABLE|TEXTAREA)$/.test(el.tagName) && !meantToClip.test(String(el.className))) {
+      } else if (over && (style.overflowX === 'auto' || style.overflowX === 'scroll') && !/^(PRE|CODE|TABLE|TEXTAREA)$/.test(el.tagName) && !meantToClip.test(String(el.className)) && !scrollsATable(el)) {
         layout.push(name(el) + ' scrolls sideways: its content is ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
       }
     }
@@ -844,8 +902,126 @@ export function probeScript(script?: string, appOrigin = ''): string {
       ? Math.round((hidden / (shown + hidden)) * 100) + '% of the page text stays invisible (opacity 0 or visibility hidden) even after scrolling through the page, starting at ' + first + (cause ? ', hidden by ' + cause : '') + '. A reveal animation probably never runs: make content visible by default and let the script only add the animation' + (cause ? ' (change or remove that rule)' : '') + '.'
       : '';
   };
+  // Text drawn in nearly the colour behind it: on the page, but nobody can read it. On 17 Dec a café menu wrote every
+  // dish name in its page colour (text-paper on a paper card) and its chosen tab dark on the dark header; this check
+  // said "no errors" and the menu was handed over that way. The colour behind is read where the words are drawn, from
+  // everything painted there, so words over a photo, a gradient or a blur are left alone: no one colour is behind them.
+  const unreadable = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx || !document.body) return '';
+    const known = new Map();
+    // Any CSS colour (rgb, oklch, color-mix, a name) as [r, g, b, alpha], through the canvas.
+    const rgba = (value) => {
+      if (known.has(value)) return known.get(value);
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      const out = [d[0], d[1], d[2], d[3] / 255];
+      known.set(value, out);
+      return out;
+    };
+    const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+    const lum = (c) => {
+      const ch = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : Math.pow((v / 255 + 0.055) / 1.055, 2.4)));
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    };
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    const PICTURES = ['img', 'video', 'canvas', 'picture', 'iframe', 'svg', 'object', 'embed'];
+    // The one colour painted under a point, or null when a picture, gradient, blend or blur is there.
+    // Only what is under the words counts: a see-through layer over them (a finished fade-out still in the page, a grain
+    // overlay) read as their background made a white table "black on black" on 17 Dec. A ::before or ::after overlay
+    // (a darkening gradient on a photo) cannot be read this way, so the colour is left unknown there.
+    const overlay = (node) => ['::before', '::after'].some((part) => {
+      const look = getComputedStyle(node, part);
+      return look.content !== 'none' && (look.position === 'absolute' || look.position === 'fixed') && (look.backgroundImage !== 'none' || rgba(look.backgroundColor)[3] > 0);
+    });
+    const behind = (x, y, el) => {
+      const layers = [];
+      const stack = document.elementsFromPoint(x, y);
+      const from = stack.indexOf(el);
+      if (from < 0) return null;
+      for (const node of stack.slice(from)) {
+        if (PICTURES.indexOf(node.tagName.toLowerCase()) >= 0) return null;
+        const style = getComputedStyle(node);
+        if (style.backgroundImage !== 'none' || style.mixBlendMode !== 'normal' || (style.backdropFilter && style.backdropFilter !== 'none') || overlay(node)) return null;
+        const colour = rgba(style.backgroundColor);
+        if (colour[3] > 0) layers.push(colour);
+        if (colour[3] >= 0.99) break;
+      }
+      let colour = [255, 255, 255, 1];
+      for (let i = layers.length - 1; i >= 0; i--) colour = over(layers[i], colour);
+      return colour;
+    };
+    const SIZES = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl', '8xl', '9xl', 'left', 'right', 'center', 'justify', 'start', 'end', 'wrap', 'nowrap', 'balance', 'pretty', 'ellipsis', 'clip'];
+    const colourClass = (el) => [...el.classList].find((c) => c.indexOf('text-') === 0 && SIZES.indexOf(c.slice(5)) < 0) || '';
+    const show = (c) => 'rgb(' + c.slice(0, 3).map((v) => Math.round(v)).join(', ') + ')';
+    const root = document.documentElement;
+    const before = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    const seen = new Set();
+    const bad = [];
+    let looked = 0;
+    const height = Math.min(root.scrollHeight, window.innerHeight * 8);
+    for (let y = 0; y < height && bad.length < 30 && looked < 600; y += window.innerHeight) {
+      jump(y);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text && looked < 600; text = walker.nextNode()) {
+        const words = (text.textContent || '').trim();
+        const el = text.parentElement;
+        if (words.length < 2 || !el || seen.has(el)) continue;
+        if (el.closest('[aria-hidden="true"], script, style, noscript, template, select, option, textarea, button:disabled, fieldset:disabled, [aria-disabled="true"]')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const box = [...range.getClientRects()].find((r) => r.width > 2 && r.height > 4 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth);
+        if (!box) continue;
+        seen.add(el);
+        looked++;
+        const style = getComputedStyle(el);
+        if (parseFloat(style.fontSize) >= 80 || style.textShadow !== 'none' || parseFloat(style.webkitTextStrokeWidth || '0') > 0) continue;
+        const ink = rgba(style.webkitTextFillColor || style.color);
+        // A bar fixed or stuck to the window has the page scrolling under it, and usually changes its own colours to
+        // match (a café's nav read as dark on dark half-way through its fade): what is behind it is not one thing.
+        let fade = ink[3], pinned = false;
+        for (let node = el; node && node !== root && !pinned; node = node.parentElement) {
+          const look = getComputedStyle(node);
+          fade *= Number(look.opacity);
+          pinned = look.position === 'fixed' || look.position === 'sticky';
+        }
+        if (pinned || fade < 0.1) continue;
+        const under = behind(box.left + box.width / 2, box.top + box.height / 2, el);
+        if (!under) continue;
+        const shown = over([ink[0], ink[1], ink[2], fade], under);
+        const r = ratio(shown, under);
+        if (r < 1.5) bad.push({ words: words.replace(/\\s+/g, ' ').slice(0, 40), el, ink: shown, under, r });
+      }
+    }
+    jump(0);
+    root.style.scrollBehavior = before;
+    if (!bad.length) return '';
+    const first = bad[0];
+    const set = colourClass(first.el);
+    const others = bad.slice(1, 4).map((b) => '"' + b.words + '"').join(', ');
+    return (window.parent !== window ? 'On a phone, text' : 'Text') + ' nobody can read: "' + first.words + '" (' + name(first.el) + (set ? ', colour from ' + set : '') + ') is ' + show(first.ink) + ' on ' + show(first.under) + ', ' + first.r.toFixed(1) + ' to 1' +
+      (bad.length > 1 ? ', and ' + (bad.length - 1) + ' more like it (' + others + (bad.length > 4 ? ', …' : '') + ')' : '') +
+      '. Give that text a colour that stands out from what is behind it (4.5 to 1 or more), where its colour is set.';
+  };
+  // Where the page was before the check moved it: a page that scrolled itself while opening lands a visitor past its top.
+  const opening = () => {
+    const calls = window.__facOpening || [];
+    const y = Math.max(Math.round(window.scrollY), ...calls.map((call) => call.down));
+    if (y <= 40 || location.hash) return '';
+    const named = calls.filter((call) => call.down > 40).map((call) => call.text);
+    return (window.parent !== window ? 'On a phone, the page' : 'The page') + ' scrolls itself about ' + y + ' px down as it opens, before anyone touches it, so a visitor lands past its top' + (named.length ? ': ' + named.join(', ') : '') + '. Scroll or move the focus only after the person asks (a click or a submit), not when the page loads.';
+  };
   const start = async () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
+    const jumped = opening();
+    window.__facChecking = true;
     await sweep();
     // Headless checks do not run transitions forward: a reveal that fades in would be read frozen at opacity 0.
     // Finish every transition and animation that can finish (an endless marquee cannot, and keeps running).
@@ -854,6 +1030,12 @@ export function probeScript(script?: string, appOrigin = ''): string {
       try { animation.finish(); } catch (error) { /* endless */ }
     }
     const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), code: rawCode(), quality: audit(), starter: starterWords() };
+    if (jumped) data.jumped = jumped;
+    try {
+      data.unreadable = await unreadable();
+    } catch (error) {
+      /* a page the colour reading cannot handle is not called broken */
+    }
     try {
       const value = ${run};
       if (${script ? 'true' : 'false'}) data.result = value === undefined ? 'undefined' : JSON.stringify(value);
@@ -870,19 +1052,21 @@ export function probeScript(script?: string, appOrigin = ''): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; crash?: string; starter?: string; scriptResult?: string; scriptError?: string; thrown?: string[] } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; unreadable?: string; jumped?: string; styles?: string; code?: string; crash?: string; starter?: string; scriptResult?: string; scriptError?: string; thrown?: string[] } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
         return { layout: [], quality: [] };
     }
     const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; crash?: unknown; starter?: unknown; result?: unknown; error?: unknown; thrown?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; unreadable?: unknown; jumped?: unknown; styles?: unknown; code?: unknown; crash?: unknown; starter?: unknown; result?: unknown; error?: unknown; thrown?: unknown };
         const thrown = strings(data.thrown, 4).map((t) => t.slice(0, 320));
         return {
             layout: strings(data.layout, 6),
             quality: strings(data.quality, 6),
             ...(typeof data.hidden === 'string' && data.hidden ? { hidden: data.hidden.slice(0, 500) } : {}),
+            ...(typeof data.unreadable === 'string' && data.unreadable ? { unreadable: data.unreadable.slice(0, 500) } : {}),
+            ...(typeof data.jumped === 'string' && data.jumped ? { jumped: data.jumped.slice(0, 500) } : {}),
             ...(typeof data.styles === 'string' && data.styles ? { styles: data.styles.slice(0, 600) } : {}),
             ...(typeof data.code === 'string' && data.code ? { code: data.code.slice(0, 500) } : {}),
             ...(typeof data.crash === 'string' && data.crash ? { crash: data.crash.slice(0, 600) } : {}),
@@ -982,10 +1166,12 @@ export function readDom(html: string): { title: string; text: string; elements: 
             .replace(/&amp;/g, '&')
             .replace(/\s+/g, ' ')
             .trim();
+    // Scripts first: one that builds HTML in its strings ("<body>", "<title>") was read as the page's body and title
+    // (16 Dec, a script that writes a frame for a browser extension's background).
+    const shown = html.replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1>/gi, ' ');
     // "Crumb &amp; Co" reported as the title read like a fault in the page.
-    const title = read(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '');
-    const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html;
-    const visible = body.replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1>/gi, ' ');
+    const title = read(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(shown)?.[1] ?? '');
+    const visible = /<body[^>]*>([\s\S]*)<\/body>/i.exec(shown)?.[1] ?? shown;
     const elements = (visible.match(/<[a-z][^>]*>/gi) ?? []).length;
     const text = read(visible.replace(/<[^>]+>/g, ' '));
     return { title, text: text.slice(0, 1_200), elements };
@@ -1042,7 +1228,9 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
     ]);
     // An error only the phone run hit (a script that breaks on a narrow screen) is still an error.
     // The same finding with other counts ("12 of 40 uses" against "14 of 40") is said once.
-    const known = (error: string) => desktop.errors.some((seen) => seen === error || seen.slice(0, 40) === error.slice(0, 40));
+    // Unreadable text and a page that scrolls itself are said for the phone only when the desktop did not say them.
+    const kind = (error: string) => error.replace(/^On a phone, (\w)/, (_, first: string) => first.toUpperCase()).slice(0, 20);
+    const known = (error: string) => desktop.errors.some((seen) => seen === error || seen.slice(0, 40) === error.slice(0, 40) || (error.startsWith('On a phone, ') && kind(seen) === kind(error)));
     const errors = [...desktop.errors, ...(phone?.errors ?? []).filter((error) => !known(error))].slice(0, 12);
     return { ...desktop, errors, phoneLayout: phone?.layout ?? [] };
 }
@@ -1150,9 +1338,10 @@ async function loadPage(
                     : 'The page did not load: the browser returned nothing.',
             );
         }
-        const { hidden, styles, code, crash, starter, ...probe } = readProbe(stdout);
-        // An error screen, content a visitor never sees, styles that never apply and code printed as text are as broken as an error.
-        for (const problem of [crash, styles, code, hidden, starter]) {
+        const { hidden, unreadable, jumped, styles, code, crash, starter, ...probe } = readProbe(stdout);
+        // An error screen, content a visitor never sees or cannot read, a page that runs off from its own top, styles
+        // that never apply and code printed as text are as broken as an error.
+        for (const problem of [crash, styles, code, hidden, unreadable, jumped, starter]) {
             if (problem) {
                 consoleOutput.errors.push(problem);
             }
@@ -1218,6 +1407,11 @@ function describeFresh(page: string, report: PageReport): string {
     const thrown = (report.thrown ?? []).filter((t) => !report.scriptError?.includes(t));
     if (report.scriptError !== undefined) {
         lines.push(`Your script threw: ${report.scriptError}`);
+        // Each check is a fresh browser: a script that waits for something an earlier one added never finds it (16 Dec:
+        // a student added in one check was searched for in the next, and the agent went reading the code for the bug).
+        if (/never appeared/.test(report.scriptError)) {
+            lines.push('Each check starts with empty browser storage: what an earlier script added is not there, so add it at the start of this script.');
+        }
     }
     if (thrown.length) {
         lines.push(`While your script used the page, the app's own code threw: ${thrown.join(' | ')}. That is a bug in the app, not in the check: fix that code first.`);

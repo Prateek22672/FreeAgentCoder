@@ -8,6 +8,29 @@ export const round = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 
 const whole = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
+/**
+ * The selling price of an item bought at cost. Its margin is the profit as a share of the selling price ('percent':
+ * cost 900 at 10% sells at 1000), as a share of the cost ('markup') or as a fixed amount ('fixed').
+ */
+export function priceFrom(cost, margin) {
+  const paid = Math.max(0, Number(cost) || 0);
+  const value = Math.max(0, Number(margin?.value) || 0);
+  const price = margin?.type === 'fixed' ? paid + value : margin?.type === 'markup' ? paid * (1 + value / 100) : paid / (1 - Math.min(value, 95) / 100);
+  // A cost in whole money sells at a whole price, as shops mark them.
+  return Number.isInteger(paid) ? Math.round(price) : round(price);
+}
+
+/** Each item's selling price from its own margin, else its category's, else the shop's. With no cost, its price stays. */
+export function repriced(items, byCategory = {}, shop) {
+  return items.map((item) => (item.cost > 0 ? { ...item, price: priceFrom(item.cost, item.margin ?? byCategory[item.category] ?? shop) } : item));
+}
+
+/** What the shop made on an invoice: price over cost, after the discount, less what came back. Never shown to a customer. */
+export function profitOf(invoice, returns = []) {
+  const share = invoice.subtotal > 0 ? (invoice.subtotal - invoice.discount.amount) / invoice.subtotal : 0;
+  return round(invoice.lines.reduce((n, line) => n + (line.cost > 0 ? (line.price * share - line.cost) * (line.qty - returnedQty(returns, invoice.id, line.itemId)) : 0), 0));
+}
+
 /** One line of a bill: its price times its quantity. */
 export function lineAmount(line) {
   return round(Math.max(0, Number(line.price) || 0) * whole(line.qty));
@@ -61,7 +84,7 @@ export function makeInvoice({ number, lines, discount, taxName, taxRate, custome
     number,
     at,
     customer: { name: customer?.name?.trim() ?? '', phone: customer?.phone?.trim() ?? '', email: customer?.email?.trim() ?? '' },
-    lines: lines.map((line) => ({ itemId: line.itemId, name: line.name, price: round(line.price), qty: whole(line.qty), amount: lineAmount(line) })),
+    lines: lines.map((line) => ({ itemId: line.itemId, name: line.name, price: round(line.price), cost: round(line.cost || 0), qty: whole(line.qty), amount: lineAmount(line) })),
     discount: { type: discount?.type ?? 'percent', value: Math.max(0, Number(discount?.value) || 0), amount: sum.discount },
     taxName: taxName ?? 'Tax',
     taxRate: Math.max(0, Number(taxRate) || 0),

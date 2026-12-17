@@ -157,7 +157,8 @@ Describe the change there and click **Work on this in VS Code**. FreeAgentCoder 
 
 ## Overview, savings and health
 
-- **Settings → Overview** shows prompts left today (from the daily limits your providers report and your own average requests per prompt), **how much you saved** by using free keys instead of a paid model (an estimate with its basis shown), your project's stack and status, your last 7 days, and a switch for every feature.
+- **Settings → Overview** shows prompts left today (from the daily limits your providers report and your own average requests per prompt), **how much you saved** by using free keys instead of a paid model (an estimate with its basis shown), your project's stack and status, and your last 7 days.
+- **Settings → Quality** has a switch for each check, helper and learning; **Settings → Agent** holds the token limit per task, what it does without asking and picking a task up again by itself; **Settings → Desktop** has Fyx and the notices you get while in another app.
 - **Settings → Health** lists every job FreeAgentCoder routes to its own models (quick tasks, complex tasks, screenshot reader, scanned-PDF reader, lesson writer) and, for each key and model, whether it's healthy, rate-limited, out of daily quota or failing, with request counts, failures, average response time and the last error.
 
 ## Smart routing across all your keys

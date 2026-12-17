@@ -7,6 +7,25 @@ export class FileReadTracker implements FileTracker {
   private moved = new Map<string, number>();
   /** Files whose content is in the system prompt (a starter's files): always in view. */
   private trusted = new Set<string>();
+  /** Finished files as a tool wrote them, so an unchanged one can be told apart. */
+  private tested = new Map<string, string>();
+
+  markTested(absPath: string, content: string): void {
+    this.tested.set(absPath, content.replace(/\r\n/g, '\n'));
+  }
+
+  isTested(absPath: string, content: string): boolean {
+    return this.tested.get(absPath) === content.replace(/\r\n/g, '\n');
+  }
+
+  /** Files already answered with their outline. */
+  private outlined = new Set<string>();
+
+  outlineOnce(absPath: string): boolean {
+    if (this.outlined.has(absPath)) return false;
+    this.outlined.add(absPath);
+    return true;
+  }
 
   markTrusted(absPath: string): void {
     this.trusted.add(absPath);

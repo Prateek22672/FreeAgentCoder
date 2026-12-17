@@ -1,6 +1,9 @@
+import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import type { Habit, ProjectFacts, ProjectStack } from './suggest';
+import { detectSite } from '@agentic/core/node';
+import type { ProjectNow } from '../agent/nextActions';
+import { checkable, type Habit, type ProjectFacts, type ProjectStack } from './suggest';
 
 /** Files a folder can hold and still be empty for a new project. */
 const EDITOR_FILES = new Set(['.freeagentcoder', '.vscode', '.idea', '.git', '.gitignore', '.gitattributes', 'readme.md', 'license', 'license.md', '.ds_store', 'thumbs.db']);
@@ -32,6 +35,20 @@ function stackOf(pkg: Manifest | undefined): ProjectStack | undefined {
     return undefined;
 }
 
+/** Sites the one-step "put it online" publishes itself. A server app or a browser extension goes another way. */
+const ONE_STEP = new Set(['next', 'build', 'static']);
+
+/** Whether git has something to commit. Undefined when it cannot tell: no git, or it took too long. */
+export function uncommitted(root: string, timeoutMs = 1500): Promise<boolean | undefined> {
+    return new Promise((resolve) => {
+        execFile('git', ['status', '--porcelain'], { cwd: root, timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024 }, (error, stdout) => {
+            // So many changes that the list overflowed: there is something to commit.
+            if (error) {resolve((error as NodeJS.ErrnoException).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? true : undefined);}
+            else {resolve(stdout.trim().length > 0);}
+        });
+    });
+}
+
 /** What the welcome screen needs to know about the open folder. Quick: the root and one level of package files. */
 export async function projectFacts(root: string): Promise<ProjectFacts> {
     const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
@@ -54,6 +71,8 @@ export async function projectFacts(root: string): Promise<ProjectFacts> {
             : lower.has('index.html')
               ? 'static'
               : undefined;
+    const git = lower.has('.git');
+    const [changes, site] = await Promise.all([git ? uncommitted(root) : Promise.resolve(undefined), detectSite(root).catch(() => undefined)]);
     const testScript = pkg?.scripts?.test;
     const tests =
         (!!testScript && !NO_TEST.test(testScript)) ||
@@ -66,8 +85,20 @@ export async function projectFacts(root: string): Promise<ProjectFacts> {
         scripts,
         stack,
         tests,
-        git: lower.has('.git'),
+        git,
+        changes,
+        hostable: !!site && ONE_STEP.has(site.kind),
     };
+}
+
+/**
+ * The project as it is when a task ends, for the next steps offered under it (agent/nextActions.ts): whether git has
+ * something to commit now, whether the one-step publish can put it online, and whether it has checks to run. The same
+ * facts as the home screen's, so the two never disagree.
+ */
+export async function factsNow(root: string): Promise<ProjectNow> {
+    const facts = await projectFacts(root);
+    return { git: facts.git, changes: facts.changes, hostable: facts.hostable, checks: checkable(facts) };
 }
 
 /** What a project is built with, in the order the header shows it: framework, language, server, data, services. */

@@ -45,6 +45,9 @@ export function injectInto(html: string, script: string, early?: string): string
     const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
     const at = opening ? opening.index + opening[0].length : doctype ? doctype[0].length : 0;
     const out = early ? html.slice(0, at) + tag(early) + html.slice(at) : html;
+    if (!script) {
+        return out;
+    }
     const end = out.toLowerCase().lastIndexOf('</body>');
     return end === -1 ? out + tag(script) : out.slice(0, end) + tag(script) + out.slice(end);
 }

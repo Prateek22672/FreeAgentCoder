@@ -4,6 +4,8 @@ import { changeDue, lineAmount, totals } from '../billing.js';
 import { desk, useDesk } from '../store.js';
 import { money } from '../format.js';
 import { Icon } from '../icons.jsx';
+import Chips from '../Chips.jsx';
+import Receipt from '../Receipt.jsx';
 
 const NO_CUSTOMER = { name: '', phone: '', email: '' };
 const NO_DISCOUNT = { type: 'percent', value: '' };
@@ -12,6 +14,7 @@ const NO_DISCOUNT = { type: 'percent', value: '' };
 export default function Billing() {
   const { items } = useDesk();
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
   const [lines, setLines] = useState([]);
   const [discount, setDiscount] = useState(NO_DISCOUNT);
   const [customer, setCustomer] = useState(NO_CUSTOMER);
@@ -24,7 +27,7 @@ export default function Billing() {
   const cash = payment === 'Cash';
   const change = cash && received !== '' ? changeDue(sum.total, received) : null;
   const wanted = query.trim().toLowerCase();
-  const shown = items.filter((item) => `${item.name} ${item.category}`.toLowerCase().includes(wanted));
+  const shown = items.filter((item) => (!category || item.category === category) && `${item.name} ${item.category}`.toLowerCase().includes(wanted));
 
   const begin = () => {
     setSaved(null);
@@ -35,7 +38,7 @@ export default function Billing() {
     setLines((all) =>
       all.some((line) => line.itemId === item.id)
         ? all.map((line) => (line.itemId === item.id ? { ...line, qty: Math.min(Number(line.qty) + 1, item.stock) } : line))
-        : [...all, { itemId: item.id, name: item.name, price: item.price, qty: 1 }],
+        : [...all, { itemId: item.id, name: item.name, price: item.price, cost: item.cost, qty: 1 }],
     );
   };
   const edit = (itemId, key, value) => {
@@ -73,12 +76,7 @@ export default function Billing() {
         </div>
       </header>
 
-      {saved && (
-        <div className="note" role="status">
-          Saved invoice <strong>{saved.number}</strong> for {money(saved.total)}
-          {saved.change > 0 ? `, change ${money(saved.change)}` : ''}. <a href="#/invoices">See invoices</a>
-        </div>
-      )}
+      {saved && <Receipt key={saved.id} invoice={saved} />}
 
       <div className="split desk-billing">
         <section className="card stack" aria-label="Bill">
@@ -224,6 +222,7 @@ export default function Billing() {
         <aside className="card stack" aria-label="Items">
           <h2>Items</h2>
           <input type="search" aria-label="Search items" placeholder="Search items" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Chips items={items} chosen={category} onChoose={setCategory} />
           {shown.length === 0 ? (
             <p className="empty">{items.length ? 'No item matches that search.' : 'No items yet. Add them in Inventory.'}</p>
           ) : (

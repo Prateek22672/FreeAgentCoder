@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DESIGN_LABELS, DOMAINS, MOODS, coverage, designMemory, readBrief, rememberDesign, setDesignMemory } from '../src/design/director';
+import { DESIGN_LABELS, DOMAINS, MOODS, coverage, designMemory, hueFamily, readBrief, rememberDesign, setDesignMemory } from '../src/design/director';
 import { REFERENCE_THEMES } from '../src/design/referenceThemes';
-import { landingThemeFor, themeFor } from '../src/design/referenceScheme';
+import { dashboardThemeFor, landingThemeFor, themeFor } from '../src/design/referenceScheme';
 import { pickAppFamily } from '../src/design/appFamilies';
 import { landingKind } from '../src/design/sections';
 
@@ -17,6 +17,8 @@ const page = (description: string, name: string): string | undefined => {
   return kind ? landingThemeFor(kind, text, `${name}|${description}`)?.id : undefined;
 };
 const picks = (pick: (name: string) => string | undefined) => NAMES.map(pick);
+const labelled = (id: string | undefined, domain: string): boolean => !!id && (DESIGN_LABELS[id]?.domains as string[] | undefined)?.includes(domain) === true;
+const modeOf = (id: string | undefined) => REFERENCE_THEMES.find((r) => r.id === id)?.mode;
 
 afterEach(() => setDesignMemory(undefined));
 
@@ -34,13 +36,18 @@ describe('every reference design is labelled (15 Dec: the picker reads labels, n
   });
 
   it('has a landing design and a dashboard for the kinds of product people ask for most', () => {
+    // 15 Dec: 44 designs were collected for the kinds that had one or none (a dental, gym or vet page always wore the same
+    // design; HR, telecom and project tools had no page, restaurants and hotels no dashboard). Two each, so a pick can vary.
     const landings = coverage(REFERENCE_THEMES, 'landing');
-    for (const domain of ['food', 'health', 'beauty', 'fitness', 'finance', 'software', 'hospitality', 'legal', 'property', 'education', 'nonprofit', 'fashion', 'events', 'commerce', 'pet', 'wellness'] as const) {
-      expect(landings[domain].length, `no landing design for ${domain}`).toBeGreaterThan(0);
+    for (const domain of DOMAINS.filter((d) => d !== 'general')) {
+      expect(landings[domain].length, `fewer than two landing designs for ${domain}`).toBeGreaterThanOrEqual(2);
     }
     const boards = coverage(REFERENCE_THEMES, 'dashboard');
-    for (const domain of ['health', 'finance', 'crypto', 'commerce', 'sales', 'education', 'projects', 'marketing', 'energy', 'security', 'fitness', 'pet'] as const) {
+    for (const domain of DOMAINS.filter((d) => d !== 'general')) {
       expect(boards[domain].length, `no dashboard for ${domain}`).toBeGreaterThan(0);
+    }
+    for (const domain of ['food', 'logistics', 'property', 'hospitality', 'health', 'finance', 'commerce', 'sales', 'education', 'projects', 'events'] as const) {
+      expect(boards[domain].length, `fewer than two dashboards for ${domain}`).toBeGreaterThanOrEqual(2);
     }
   });
 });
@@ -67,23 +74,22 @@ describe('reading a brief', () => {
 
 describe('the pick fits what the brief is about (a gold set)', () => {
   it('gives each kind of business a design made for it, never one made for something else', () => {
-    // Paired with what the old picker did: a dental page and a gym page both came out as the cyan payments design.
-    expect(picks((n) => page('A website for a family dental clinic', n))).toSatisfy((ids: (string | undefined)[]) => ids.every((id) => id === 'payments-white-cyan'));
-    expect(new Set(picks((n) => page('A website for a gym and fitness training', n)))).toEqual(new Set(['bi-black-neon-green']));
-    expect(new Set(picks((n) => page('A website for a tattoo studio', n)))).toEqual(new Set(['fashion-charcoal-arches']));
+    // Paired with what the old picker did: a dental page and a gym page both came out as the cyan payments design. The
+    // library grows (15 Dec: designs collected for clinics, gyms, vets...), so the checks read the labels, not names.
+    const dental = picks((n) => page('A website for a family dental clinic', n));
+    for (const id of dental) expect(labelled(id, 'health'), `dental page wore ${id}`).toBe(true);
+    expect(new Set(dental).size, 'a dental page has more than one design to wear').toBeGreaterThan(1);
+    for (const id of picks((n) => page('A website for a gym and fitness training', n))) expect(labelled(id, 'fitness'), `gym page wore ${id}`).toBe(true);
+    for (const id of picks((n) => page('A website for a tattoo studio', n))) expect(modeOf(id), `tattoo page wore ${id}`).toBe('dark');
     // 15 Dec: the tattoo page wore the right look but an agency's words ("Brands people remember"), because "studio" read
     // as an agency. A tattoo, dance or pilates studio is a local business; a design studio is still an agency.
     expect(landingKind('A website for a tattoo studio')).toBe('local');
     expect(landingKind('A website for a dance studio')).toBe('local');
     expect(landingKind('A website for a dog grooming salon')).toBe('local');
     expect(landingKind('A website for our design studio')).toBe('agency');
-    const law = new Set(picks((n) => page('A website for a law firm', n)));
-    for (const id of law) expect(['finance-mono-electric-blue', 'logistics-teal-cream', 'software-white-black-pill']).toContain(id);
-    const bakery = new Set(picks((n) => page('A website for an artisan bakery', n)));
-    // The oat-and-olive serif design is made for restaurants and wine, and suits an artisan bakery as well.
-    for (const id of bakery) expect(id).toMatch(/^crumb-bakery|^wine-oat-olive-serif$/);
-    const salon = new Set(picks((n) => page('A website for a hair and beauty salon', n)));
-    for (const id of salon) expect(['home-warm-beige', 'payments-white-cyan', 'wine-oat-olive-serif']).toContain(id);
+    for (const id of picks((n) => page('A website for a law firm', n))) expect(labelled(id, 'legal'), `law page wore ${id}`).toBe(true);
+    for (const id of picks((n) => page('A website for an artisan bakery', n))) expect(labelled(id, 'food'), `bakery page wore ${id}`).toBe(true);
+    for (const id of picks((n) => page('A website for a hair and beauty salon', n))) expect(labelled(id, 'beauty'), `salon page wore ${id}`).toBe(true);
   });
 
   it('does not dress a trade in the dark designs or a business in a design for another kind of business', () => {
@@ -93,7 +99,7 @@ describe('the pick fits what the brief is about (a gold set)', () => {
     for (const description of ['A pet grooming salon booking app', 'A tutor tracks students and fees', 'A recipe keeper']) {
       for (const id of picks((n) => app(description, n))) expect(id, description).not.toMatch(/crypto|zenwallet|zetcrypto|alexatel|exon|icarepro|intelly/);
     }
-    for (const id of picks((n) => app('Clinic appointments, doctors and patients', n))) expect(['intelly-clinic-pastel-tiles', 'icarepro-hospital-chips', 'orbix-health-lime-orange']).toContain(id);
+    for (const id of picks((n) => app('Clinic appointments, doctors and patients', n))) expect(labelled(id, 'health'), `clinic app wore ${id}`).toBe(true);
   });
 
   it('gives every business a design: no kind of site is left without one', () => {
@@ -152,5 +158,26 @@ describe('what a person was just given is held back', () => {
     expect(designMemory()).toBeUndefined();
     rememberDesign('dash', 'x|y', 'profile-mint-pastel');
     expect(designMemory()).toBeUndefined();
+  });
+});
+
+describe('colours rotate too, not only designs (16 Dec: three shops in three designs, all blue)', () => {
+  it('names colour families as a person would', () => {
+    expect(['#067ff5', '#1f76f9', '#2578ff'].map(hueFamily)).toEqual(['blue', 'blue', 'blue']);
+    expect(hueFamily('#d4ff3a')).toBe('yellow');
+    expect(hueFamily('#7c3aed')).toBe('purple');
+    expect(hueFamily('#111111')).toBe('neutral');
+  });
+
+  it('gives the next build another colour than the last two when a good fit in one exists', () => {
+    setDesignMemory({ recent: [], picks: {} });
+    const brief = 'A jewellery shop desk: inventory, billing with GST, a dashboard of sales and stock';
+    const colours = NAMES.slice(0, 6).map((name) => {
+      const ref = dashboardThemeFor(`${name}. ${brief}`, `${name}|${brief}`);
+      rememberDesign('upgrade', `${name}|${brief}`, ref.id);
+      return hueFamily(ref.palette.accent);
+    });
+    for (let i = 1; i < colours.length; i++) expect(colours[i], `build ${i + 1}: ${colours.join(', ')}`).not.toBe(colours[i - 1]);
+    expect(new Set(colours).size).toBeGreaterThanOrEqual(3);
   });
 });

@@ -3,6 +3,27 @@
 The owner's bar for what FreeAgentCoder builds. Open **index.html** here in a browser to see every picture beside what
 was extracted from it.
 
+## 15 Dec 2026: 44 designs collected for the kinds of product the library had one or none for
+
+The picker (`packages/core/src/design/director.ts`) chooses by what a product is about and how it should feel, but with one
+design for health, fitness or pets every dental, gym or vet page looked the same, and HR, telecom and project tools had
+no page at all, restaurants and hotels no dashboard. So 27 landing pages (`landings-2026-12-15/`) and 17 dashboards
+(`dashboards-2026-12-15/`) were collected: real design-led sites captured full-page, Mobbin screens and Dribbble shots,
+each judged by eye against the 49 already here and the bar above (one clear accent, real craft, no pop-ups, not a
+lookalike). The library is 93 designs; every kind of product has at least two landing designs and one dashboard.
+
+- `references-2026-12-15.json`: the extractions, in the same shape as the other batches, plus `label` (the domains and
+  moods the picker reads, also in `DESIGN_LABELS`), `use` for landings (the page kinds, openings, touches and pieces, also
+  in `LANDING_USE` in referenceScheme.ts) and `source` (where the picture came from). Only abstract design facts are
+  kept: no text, logos or photos of a source go into anything generated.
+- The pictures' file names start with the collecting batch's letter (P, A to G).
+- Colours were measured from the pixels and snapped to the exact shade the picture uses, as before; a page that shows
+  no success or error colour gets a readable green and red, listed in `estimated`.
+- Labels were checked against the picks: a design is labelled only for products a designer would honestly use it for
+  (a pet grooming design is not offered to a preschool, a smart-ring page not to a hair salon).
+- Kinds still thin, for the next batch: fitness, fashion and pet dashboards (one or two each), and a second dark
+  design for local businesses.
+
 ## 12 Dec 2026: 7 more dashboards, saved and colour-measured, NOT yet extracted
 
 `dashboards-2026-12-12/` (01 to 07), shared by the owner as the look they want Fyx's dashboard and FreeAgentCoder's

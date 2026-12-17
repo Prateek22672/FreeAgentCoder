@@ -34,6 +34,7 @@ export { devServers, expectedPort, knownServers, listeners, stopPid, type Listen
 export { diagnose, diagnoseTool, parseBuild, parseTsc, typeCheck, type DiagnoseOptions, type Problem } from './diagnose';
 export { bootCheck, bootCommand, crashOf, isServerPart, mountedLists, startHint, type ApiContract, type ApiContractResult } from './bootCheck';
 export { securityScan } from './securityScan';
+export { detectSite, hostsFor, HOSTS, lastPublished, preparePublish, publish, type Host, type Plan, type Site } from './hosting';
 export { missingIds, pageIdNote } from './pageIds';
 export { addResource, addResourceTool, madeScriptIn, pluralOf, resourceProblems, type FieldSpec, type ResourceArgs } from './resource';
 export { addRecords, addRecordsTool, recordsProblems, RECORDS_TS, type RecordField, type RecordsArgs } from './records';

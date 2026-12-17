@@ -82,7 +82,8 @@ describe.skipIf(!built)('the task card', () => {
             };
         })()`);
         expect(view.title).toBe('Create a mobile-friendly single-page React demo for a 1-gram jewellery shop: inventory, cart, a GST invoice as a PDF sent on WhatsApp, and pricing with margins.');
-        expect(view.facts).toEqual(['Web app', 'thinks harder', '12–25 min', 'Gemini 3.7 Flash']);
+        // The estimate says it is one ("about"), never a bare "12–25 min" that could read as time gone.
+        expect(view.facts).toEqual(['Web app', 'thinks harder', 'about 12–25 min', 'Gemini 3.7 Flash']);
         expect(view.summary).toBe('Details and 2 tips');
         expect(view.switched).toBe(true);
         // No setup rows, no switch row, no chips in the header: the card holds them.

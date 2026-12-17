@@ -78,13 +78,23 @@ export function providerLabel(id: string): string {
 /** Needs billing to use from an app, whatever the provider's console offers: shown as paid, never as a free tier. */
 const BILLED_PROVIDERS = new Set(['mistral']);
 
+/**
+ * The models the menu offers for a provider: the ones Auto routes to, big work's first, then the provider's own list.
+ * On 17 Dec the owner saw only 3.8 Flash, 3.7 Flash and 3.5 Flash-Lite there and asked why Gemini 4 Hydrogen was not
+ * used, when Auto already leads with it: the menu showed the core preset's list, not the routing.
+ */
+export function menuModels(id: string, preset: string[]): string[] {
+    const tiers = TIER_MODELS[id];
+    return [...new Set([...(tiers?.deep ?? []), ...(tiers?.fast ?? []), ...preset])];
+}
+
 export function providerViews(version = '0.0.0'): ProviderView[] {
     return KEY_PROVIDERS.map((id) => PRESETS[id]).filter((p) => p !== undefined).map((p) => ({
         id: p.id,
         label: providerLabel(p.id),
         free: p.free,
         tag: BILLED_PROVIDERS.has(p.id) ? ('paid' as const) : p.free ? ('free' as const) : ('paid' as const),
-        models: p.models,
+        models: menuModels(p.id, p.models),
         defaultModel: p.defaultModel,
         signupUrl: p.signupUrl,
         getKeyUrl: p.signupUrl ? getKeyUrl(p.id, version) : '',

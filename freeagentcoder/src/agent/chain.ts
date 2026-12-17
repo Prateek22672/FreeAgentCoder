@@ -241,11 +241,24 @@ export class ChainBuilder {
     private readonly cache = new Map<string, RouterEntry>();
     /** How each configured trial address is doing, shared by every model and key that uses it, for the session. */
     private readonly places = new Map<string, PlaceHealth>();
+    /** Which key and model each entry calls, for setting one aside when that key's day is spent. */
+    private readonly owners = new WeakMap<RouterEntry, { keyId: string; provider: string; model: string }>();
 
     constructor(private readonly hooks: ChainHooks) {}
 
     build(steps: RouteStep<RoutableKey>[]): RouterEntry[] {
-        return steps.flatMap((step) => step.keys.map((key) => this.entry(key, step.model)));
+        return steps.flatMap((step) =>
+            step.keys.map((key) => {
+                const entry = this.entry(key, step.model);
+                this.owners.set(entry, { keyId: key.id, provider: key.provider, model: step.model });
+                return entry;
+            }),
+        );
+    }
+
+    /** The key and model an entry calls, when this builder made it. */
+    ownerOf(entry: RouterEntry): { keyId: string; provider: string; model: string } | undefined {
+        return this.owners.get(entry);
     }
 
     forget(keyId: string): void {
@@ -410,7 +423,7 @@ export function needsBilling(error: ProviderError): boolean {
 export function billingMessage(provider: string, name: string): string {
     switch (provider) {
         case 'mistral':
-            return 'Mistral accepted this key but will not answer with it: the account has no active plan. In console.mistral.ai, choose the free Experiment plan (it asks to verify a phone number), or use a free Gemini, Groq or OpenRouter key instead.';
+            return "Mistral accepted this key but will not answer with it: the account has no credit. Mistral's free plan no longer includes the API, so add credit in console.mistral.ai, or use a free Gemini, NVIDIA, Groq or OpenRouter key instead.";
         case 'openrouter':
             return 'OpenRouter accepted this key but refused a request for lack of credit. Free models (ending in :free) need no credit; if this keeps happening, check the key has no spending limit of $0 set.';
         default:

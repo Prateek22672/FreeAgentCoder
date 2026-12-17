@@ -36,6 +36,24 @@ export function sectionLines(reply: string, name: 'Changes' | 'Verification'): s
 
 const firstCode = (line: string) => /`([^`]+)`/.exec(line)?.[1]?.trim();
 
+/**
+ * The files a short form names: `assets/icon-16/32/48/128.png` is icon-16.png to icon-128.png, and `src/{a,b}.js` is two
+ * files. Read as one path, an honest summary was sent back for it (16 Dec, browser extension) and the model re-read
+ * five whole files, about 150K tokens, to find nothing wrong.
+ */
+export function namedFiles(file: string): string[] {
+    const brace = /\{([^{}]+)\}/.exec(file);
+    if (brace) {
+        return brace[1]!.split(',').flatMap((part) => namedFiles(file.replace(brace[0], part.trim())));
+    }
+    const sizes = /^(.*?)(\d+)((?:\/\d+)+)(\.[a-z0-9]{1,6})$/i.exec(file);
+    if (sizes) {
+        const [, head, first, rest, ext] = sizes;
+        return [first!, ...rest!.split('/').filter(Boolean)].map((n) => `${head}${n}${ext}`);
+    }
+    return [file];
+}
+
 /** A command as written, for comparing: no "npx", no "cd folder &&", one space between words. */
 const plain = (command: string) =>
     command
@@ -53,15 +71,20 @@ function sameCommand(run: string, claimed: string): boolean {
 }
 
 /** What a summary says that the task did not do; empty when it matches. */
-export async function summaryMismatches(reply: string, runs: CommandRun[], exists: (file: string) => Promise<boolean>): Promise<string[]> {
+export async function summaryMismatches(reply: string, runs: CommandRun[], exists: (file: string) => Promise<boolean>, used: ReadonlySet<string> = new Set()): Promise<string[]> {
     const wrong: string[] = [];
     for (const line of sectionLines(reply, 'Changes')) {
         const file = firstCode(line);
         // A path, not a command or a name: a slash or an extension, and no spaces.
-        if (!file || /\s/.test(file) || !/[\\/]|\.[a-z0-9]{1,6}$/i.test(file) || /\b(?:removed|deleted|renamed|moved)\b/i.test(line)) {
+        // A pattern (`src/*.js`) names no one file, so it is not looked for.
+        if (!file || /\s|\*/.test(file) || !/[\\/]|\.[a-z0-9]{1,6}$/i.test(file) || /\b(?:removed|deleted|renamed|moved)\b/i.test(line)) {
             continue;
         }
-        if (!(await exists(file))) {
+        if (await exists(file)) {
+            continue;
+        }
+        const named = namedFiles(file);
+        if (named.length < 2 || !(await Promise.all(named.map(exists))).every(Boolean)) {
             wrong.push(`It lists \`${file}\` under Changes, but there is no such file in the project.`);
         }
     }
@@ -71,6 +94,11 @@ export async function summaryMismatches(reply: string, runs: CommandRun[], exist
         }
         const claimed = firstCode(line);
         if (!claimed || claimed.length < 3) {
+            continue;
+        }
+        // One of the agent's own tools (check_page, test_app) is not a command: it counts when it ran in this task. Both
+        // 16 Dec runs were sent back for "✓ check_page", which had run, and spent about five more steps on it.
+        if (used.has(claimed.replace(/[\s(].*$/, ''))) {
             continue;
         }
         const matching = runs.filter((run) => !run.background && sameCommand(run.command, claimed));
@@ -88,6 +116,6 @@ export function summaryFeedback(wrong: string[]): string {
     return [
         'Your summary does not match what happened in this task:',
         ...wrong.map((line) => `- ${line}`),
-        'Run what you meant to check now, or correct the summary so it states only what really happened (say plainly what was not checked).',
+        'Run what you meant to check now, or correct the summary so it states only what really happened (say plainly what was not checked). Only these lines are in question: the rest of the summary stands, so do not re-read files to confirm it.',
     ].join('\n');
 }

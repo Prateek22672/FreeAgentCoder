@@ -31,11 +31,11 @@ import type { ApprovalView, AttachmentView, ChangedFile, PermissionMode, Preview
 import type { DiffDocuments } from './diffDocuments';
 import { editorProblemsAfterEdit, getProblemsTool } from './editorProblems';
 import { editorInstructions } from './instructions';
-import { completionReview, gateResults } from './gates';
+import { completionReview, gateResults, onlyChecks } from './gates';
 import { DOCUMENT_EDIT_ID, type GateResult, type Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
 import { BrowserDriver, browserTool } from '../preview/browserDriver';
-import { checkPageTool, pageCheckKey, pageFeedback, pageProblem, testAppTool, type PagePreviews } from '../preview/pages';
+import { checkPageTool, NOT_NEEDED, pageCheckKey, pageFeedback, pageProblem, testAppTool, type PagePreviews } from '../preview/pages';
 import { describePressReport, pressProblems, type PressProgress } from '../preview/pressTest';
 import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
 import { projectSnapshot } from './projectSnapshot';
@@ -55,6 +55,7 @@ import { skillTool, type Skill } from './skills';
 import { checkAccount, googleButtonScript, googleSignInState, googleVerdict, hasSignIn, signedInProblem, signInScript, signUp, type Account, loginIn, signInStage } from './signInCheck';
 import { silentApis } from './apiTargets';
 import { CHECKING_TOOLS, MEMORY_NOTE, memoryNote, problemLine, standingOf, withStanding } from './standing';
+import { nextActions, type ProjectNow } from './nextActions';
 
 type ToolEndEvent = Extract<AgentEvent, { type: 'tool_end' }>;
 type RawDisplay = NonNullable<ToolEndEvent['result']['display']>;
@@ -86,6 +87,22 @@ function hasServer(cwd: string): boolean {
         return false;
     }
 }
+/** Scripts against a finished app's screens while they are as the tool wrote them (16 Dec: five on one page). */
+/**
+ * Two scripts failing in a row with no file changed between them are guessing at the page, not finding a fault. A café
+ * menu had passed check_page and test_app, then ran four scripts that each guessed a field ("Table number",
+ * "#order-table-input") that only showed after "Set table #" was pressed (17 Dec).
+ */
+const SCRIPTS_GUESSING =
+    'Not run: two browser scripts in a row have failed with no file changed between them, so the script is guessing at the page, not finding a fault in it. Use the browser tool with steps named the way the page shows them (it says what is there after each step), or read the code for what a step needs first. If the checks have passed, finish.';
+const SCRIPTS_NOT_NEEDED =
+    'Not run: these screens are tested and unchanged, and FreeAgentCoder opens the built app and presses its buttons itself before the task ends. No browser script is needed: run npm run build if you have not, and reply.';
+/**
+ * A look of any kind at a finished app made in this task, its screens unchanged. Kit runs on 16 Dec spent seven to nine
+ * steps checking pages nobody had touched, which the end of the task opens and presses anyway.
+ */
+const LOOK_NOT_NEEDED =
+    'Not needed: this app is finished and tested, and nothing in its screens has changed. FreeAgentCoder opens it, presses its buttons and, where it has sign-in, signs in with a test account itself before the task ends. Nothing to run or check: reply.';
 /**
  * Checks of one page with a script in one part of a task. On 21 Nov a model used check_page as a debugger: 90 checks,
  * most with a throwaway script asking why a button showed nothing, when the answer was in its own code.
@@ -197,6 +214,8 @@ interface ActiveTurn {
     lastSearch?: string;
     /** Ask for a rating at the end. */
     rate?: boolean;
+    /** A "Test my project" run: its next steps do not offer the checks again. */
+    test?: boolean;
     startedAt: number;
     tokensAtStart: number;
     files: Map<string, TouchedFile>;
@@ -221,12 +240,16 @@ interface ActiveTurn {
     pageChecks: Map<string, { seq: number; ok: boolean; times: number }>;
     /** Browser scripts that failed in this task: guessed ones cost the most and prove the least. */
     failedScripts?: number;
+    /** Scripts failed one after another, and the file-edit count they all failed at (see SCRIPTS_GUESSING). */
+    failedInARow?: { edits: number; count: number };
     /** Checks with a script per page in this part (see MAX_SCRIPTS_PER_PAGE). */
     scriptedRuns?: Map<string, number>;
     /** Whether a failed guessed script was shown the ones add_resource made (once a task). */
     madeScriptsShown?: boolean;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
+    /** A finished app written from tested files in this task, with no screen or style changed since. */
+    finishedApp?: boolean;
     /** Pages check_page found not fitting their window and has not seen fit since. */
     unfit?: Map<string, { url?: string; file?: string }>;
     /** A screen change that reloads the whole app has been sent back once already. */
@@ -318,6 +341,11 @@ export interface SessionOptions {
     skills?: () => Skill[];
     /** A fast model's router for the explore helper (see core's explore.ts), or undefined when none is ready. */
     explorer?: () => Promise<ModelRouter | undefined>;
+    /**
+     * The project as it is when a task ends (git changes, one-step hostable, has checks), for the next steps offered
+     * under it; undefined, or a fact left out, and what needs it is not offered.
+     */
+    projectNow?: (root: string) => Promise<ProjectNow | undefined>;
 }
 
 /** One conversation with the engine: runs turns and translates its events for the webview. */
@@ -326,6 +354,14 @@ export class AgentSession implements vscode.Disposable {
     private readonly browser = new BrowserDriver();
     /** Files changed so far, over every turn: a page loaded before the last of them is running old code. */
     private filesEdited = 0;
+    /** A finished app's screens as add_shop_desk or create_project wrote them, until a screen or style is changed. */
+    private testedDesk?: Map<string, string>;
+    /**
+     * A whole app made from tested files in this chat, none of its screens or styles changed since: kept over Continue
+     * and later turns, not only the turn that made it. On 16 Dec a pet salon was told not to re-check its finished app,
+     * paused at a token limit, and on Continue ran the button test itself and hunted a fault in the kit for 1.5M tokens.
+     */
+    private finishedKit = false;
     /** Watches an app left starting at the end of a task, to show its Preview when it is ready. */
     private readyWatch?: ReturnType<typeof setInterval>;
     /** The test account the signed-in check made in this app, used again in later tasks. */
@@ -342,8 +378,12 @@ export class AgentSession implements vscode.Disposable {
     private localRoot?: string;
     /** Snapshots of the whole project at the start and end of each task, restorable (see ShadowCheckpoints). */
     private shadow?: ShadowCheckpoints;
-    /** The checks of the task's earlier parts (before a Continue or Wrap up), which its summary may name. */
+    /** The checks of the task's earlier parts (before a Continue or Wrap up), which its gates and summary count. */
     private taskRuns: SequencedRun[] = [];
+    /** The tools that have run in this task, so "✓ check_page" in a summary is not read as a command that never ran. */
+    private taskTools = new Set<string>();
+    /** Where the last part left its count of steps and its last edit, so a continued task carries on from there. */
+    private carried = { seq: 0, lastEditSeq: 0 };
     /** The task's request in the person's own words, kept through Continue (AgentOptions.request). */
     private taskRequest: string | undefined;
     /** How long the agent's history was at each checkpoint of this window: "restore files and chat" sets it back. */
@@ -451,11 +491,11 @@ export class AgentSession implements vscode.Disposable {
         };
     }
 
-    /** The conversation as the agent sees it, for saving to history. */
+    /** The conversation as the agent sees it, for saving to history. While a task runs, only its finished steps. */
     snapshot(): { messages: Message[]; todos: Todo[] } {
         const agent = this.local?.agent;
         if (agent) {
-            return { messages: [...agent.messages], todos: [...agent.todos] };
+            return { messages: settledMessages([...agent.messages]), todos: [...agent.todos] };
         }
         return { messages: [...(this.pendingRestore?.messages ?? [])], todos: [...(this.pendingRestore?.todos ?? [])] };
     }
@@ -532,6 +572,8 @@ export class AgentSession implements vscode.Disposable {
         this.chatWords = [];
         this.sawPictures = false;
         this.chatScripts = [];
+        this.testedDesk = undefined;
+        this.finishedKit = false;
         this.lastTier = undefined;
         this.lastPlaybooks = [];
         this.lastRelease = false;
@@ -608,8 +650,11 @@ export class AgentSession implements vscode.Disposable {
     private async execute(cwd: string, prompt: string, plan: TurnPlan): Promise<void> {
         // Continue and Wrap up carry on the same task: its earlier parts' checks still count (a Wrap up's summary was sent
         // back for a check_api that had run in the part before it).
-        if (prompt !== CONTINUE_PROMPT && prompt !== WRAP_UP_PROMPT) {
+        const carriesOn = prompt === CONTINUE_PROMPT || prompt === WRAP_UP_PROMPT;
+        if (!carriesOn) {
             this.taskRuns = [];
+            this.taskTools.clear();
+            this.carried = { seq: 0, lastEditSeq: 0 };
             // The task's request in the person's words, for tools that plan from it (Continue keeps the one it carries on).
             this.taskRequest = prompt;
         }
@@ -630,11 +675,13 @@ export class AgentSession implements vscode.Disposable {
             verifyLogin: !!plan.verifyLogin,
             release: plan.release,
             rate: plan.rate,
+            test: plan.test,
             stopRequested: false,
             deep: plan.tier === 'deep',
             checks: plan.checks ?? [],
-            seq: 0,
-            lastEditSeq: 0,
+            // A continued task counts on: a check passed in its earlier part still stands unless a file changed since.
+            seq: this.carried.seq,
+            lastEditSeq: this.carried.lastEditSeq,
             pageChecks: new Map(),
         };
         this.turn = turn;
@@ -940,9 +987,11 @@ export class AgentSession implements vscode.Disposable {
         }
 
         // Everything that needs the disk is read before the turn is marked over, so a new task cannot start in between.
+        // The project as it is now (git, one-step publish, checks), for the next steps under the task: read alongside the rest.
+        const projectNow = reason !== 'aborted' && this.localRoot && this.options.projectNow ? this.options.projectNow(this.localRoot).catch(() => undefined) : undefined;
         const gates =
             turn.playbooks.length && (turn.runs.length || turn.files.size) && this.localRoot
-                ? await gateResults(turn.playbooks, turn.runs, turn.release, this.localRoot, turn.files.keys(), turn.lastEditSeq).catch(() => undefined)
+                ? await gateResults(turn.playbooks, [...this.taskRuns, ...turn.runs], turn.release, this.localRoot, turn.files.keys(), turn.lastEditSeq).catch(() => undefined)
                 : undefined;
         // The report on a running app, only when the task started one (installing a tool alone has no link to show).
         if (gates && turn.playbooks.some((p) => p.id === 'run') && (turn.runs.some((r) => r.background) || this.runningApps().length > 0)) {
@@ -1013,7 +1062,9 @@ export class AgentSession implements vscode.Disposable {
                 message: `Removed ${jars.join(', ')}: the sign-in cookies curl saved during the checks above. They hold a live session, so they are not left behind.`,
             });
         }
+        const project = await projectNow;
         this.taskRuns.push(...turn.runs);
+        this.carried = { seq: turn.seq, lastEditSeq: turn.lastEditSeq };
         this.chatWords.push(turn.said);
         this.turn = undefined;
         this.abort = undefined;
@@ -1054,11 +1105,21 @@ export class AgentSession implements vscode.Disposable {
         if (canUndo) {
             this.undoableTurn = turn.id;
         }
+        const cause = reason !== 'completed' && reason !== 'aborted' && this.stopCause ? this.stopCause : undefined;
+        // A task that should have built something and did nothing at all: the end card says so instead of "Done".
+        const idle = reason === 'completed' && expectsWork(turn) && !this.workDone(turn);
+        // What was really checked: from tool results, never from the reply (master plan §5.2 #14).
+        const proof = proofOf(this.taskRuns, turn.lastEditSeq, {
+            page: turn.pageChecks.size ? { ok: !!turn.pageCheckClean, seq: turn.pageCheckClean ? (turn.pageCheckSeq ?? turn.lastEditSeq) : turn.lastEditSeq } : undefined,
+            pressed: turn.pressSeq !== undefined ? { ok: !turn.appTest, seq: turn.pressSeq, problems: turn.appTest ? 'problems found' : undefined } : undefined,
+        });
+        // Two or three next steps from what the task really did and the project as it is now (the redesign brief's State C).
+        const next = nextActions({ reason, cause, idle, files, preview, proof, standing, test: turn.test, commands: turn.runs.map((r) => r.command) }, project);
         this.options.post({
             type: 'turnEnd',
             turnId: turn.id,
             reason,
-            ...(reason !== 'completed' && reason !== 'aborted' && this.stopCause ? { cause: this.stopCause } : {}),
+            ...(cause ? { cause } : {}),
             steps,
             durationMs: Date.now() - turn.startedAt,
             tokens,
@@ -1067,16 +1128,12 @@ export class AgentSession implements vscode.Disposable {
             preview,
             // Did it do the work, or only talk about it? Changed files, a check that passed, or a server it started.
             worked: files.length > 0 || !!gates?.some((g) => g.status === 'passed') || turn.runs.some((r) => r.background),
-            // A task that should have built something and did nothing at all: the end card says so instead of "Done".
-            ...(reason === 'completed' && expectsWork(turn) && !this.workDone(turn) ? { idle: true } : {}),
-            // What was really checked: from tool results, never from the reply (master plan §5.2 #14).
-            proof: proofOf(turn.runs, turn.lastEditSeq, {
-                page: turn.pageChecks.size ? { ok: !!turn.pageCheckClean, seq: turn.pageCheckClean ? (turn.pageCheckSeq ?? turn.lastEditSeq) : turn.lastEditSeq } : undefined,
-                pressed: turn.pressSeq !== undefined ? { ok: !turn.appTest, seq: turn.pressSeq, problems: turn.appTest ? 'problems found' : undefined } : undefined,
-            }),
+            ...(idle ? { idle: true } : {}),
+            proof,
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
             // A task that did not finish says where it stands: the plan and the last check that failed.
             ...withStanding(standing),
+            ...(next.length ? { next } : {}),
         });
         this.options.post({ type: 'usage', ...this.usageInfo() });
     }
@@ -1358,6 +1415,15 @@ export class AgentSession implements vscode.Disposable {
                 turn.appTest = undefined;
                 return undefined;
             }
+            if (this.finishedKit) {
+                // Every screen is FreeAgentCoder's own, tested and unchanged: a fault there is the kit's to fix, not the
+                // task's. Sent to the model, a React key warning in a kit's board cost a pet salon 2.3M tokens (16 Dec).
+                const text = describePressReport(report);
+                this.options.log({ kind: 'agent', source: 'Kit check', message: text, recovered: true, action: 'Told the person; the agent was not sent to change the tested screens' });
+                this.options.post({ type: 'notice', turnId: turn.id, level: 'info', message: `The button check found a fault in FreeAgentCoder's own ready-made screens, not in anything this task changed: ${text.split('\n')[1]?.replace(/^- /, '') ?? 'see the log'}. It is logged for FreeAgentCoder to fix.` });
+                turn.appTest = undefined;
+                return undefined;
+            }
             turn.appTest = { url, path: file, seq: turn.lastEditSeq, text: describePressReport(report), raised: found?.raised };
         }
         const now = turn.appTest!;
@@ -1435,6 +1501,11 @@ export class AgentSession implements vscode.Disposable {
     private toolEnd(turnId: string, event: ToolEndEvent): void {
         const raw = event.result.display;
         const ok = !event.result.isError;
+        // Answered without loading anything: not a check, so the review at the end still opens the app.
+        const looked = event.result.summary !== NOT_NEEDED;
+        if (ok && looked) {
+            this.taskTools.add(event.call.name);
+        }
         const display = raw ? this.displayView(raw) : undefined;
         let diffId: string | undefined;
         if (ok && raw?.type === 'diff') {
@@ -1445,7 +1516,7 @@ export class AgentSession implements vscode.Disposable {
             this.recordFile(file.path, file.before ?? '', file.after, file.before === null);
         }
         const turn = this.turn;
-        if (event.call.name === 'test_app' && turn) {
+        if (event.call.name === 'test_app' && turn && looked) {
             if (ok) {
                 turn.pressSeq = turn.lastEditSeq;
                 turn.appTest = undefined;
@@ -1455,10 +1526,14 @@ export class AgentSession implements vscode.Disposable {
                 turn.appTest = { url, path: file, seq: turn.lastEditSeq, text: event.result.content, raised: turn.appTest?.raised };
             }
         }
-        if (event.call.name === 'check_page' && turn) {
-            // Only a clean load counts as checked: after a failed one, the review at the end loads the page again.
+        if (event.call.name === 'check_page' && turn && looked) {
+            // Only a clean load counts as checked: after a failed one, the review at the end loads the page again. A load
+            // with a script is not measured at a phone's width (pages.ts scripted), so it leaves that review in place: on
+            // 17 Dec an EMI page checked twice with scripts said "no errors" and ended 586px wide on a phone.
             if (ok) {
-                turn.pageCheckSeq = turn.lastEditSeq;
+                if (!(event.call.args as { script?: string }).script) {
+                    turn.pageCheckSeq = turn.lastEditSeq;
+                }
                 turn.pageBroken = undefined;
             }
             turn.pageCheckClean = ok;
@@ -1472,8 +1547,21 @@ export class AgentSession implements vscode.Disposable {
                 turn.scriptedRuns.set(target, (turn.scriptedRuns.get(target) ?? 0) + 1);
                 if (!ok) {
                     turn.failedScripts = (turn.failedScripts ?? 0) + 1;
+                    const row = turn.failedInARow;
+                    turn.failedInARow = row?.edits === this.filesEdited ? { edits: row.edits, count: row.count + 1 } : { edits: this.filesEdited, count: 1 };
+                } else {
+                    turn.failedInARow = undefined;
                 }
             }
+        }
+        if (ok && (event.call.name === 'add_shop_desk' || event.call.name === 'create_project')) {
+            const screens = (event.result.written ?? []).filter((f) => /desk[\\/].*\.jsx?$/.test(f.path) && !/config\.js$|\.test\./.test(f.path));
+            this.testedDesk = screens.length ? new Map(screens.map((f) => [f.path, f.after])) : undefined;
+            // A whole new app, not screens added to someone's own: nothing else in it is left to look at.
+            if (turn) {
+                turn.finishedApp = !!event.result.finished;
+            }
+            this.finishedKit = !!event.result.finished && !!this.testedDesk;
         }
         if (ok && event.call.name === 'add_resource' && turn) {
             const made = madeScriptIn(event.result.content ?? '');
@@ -1488,6 +1576,9 @@ export class AgentSession implements vscode.Disposable {
         if (ok && event.call.name === 'create_project' && turn) {
             // The project was made and its build passed: that is work done, like a command that ran.
             turn.runs.push({ command: 'create_project', exitCode: 0, background: false, seq: ++turn.seq });
+            for (const command of event.result.ran ?? []) {
+                turn.runs.push({ command, exitCode: 0, background: false, seq: ++turn.seq });
+            }
         }
         if (event.call.name === 'check_api' && turn) {
             // The API used as the app uses it: evidence that sign-in and each resource really work, or that they do not.
@@ -1567,6 +1658,28 @@ export class AgentSession implements vscode.Disposable {
         }
     }
 
+    /** Why a check_page script on `target` is not run, or undefined to run it. */
+    private scriptRefusal(target: string, cwd: string): string | undefined {
+        const row = this.turn?.failedInARow;
+        if (this.testedDesk?.size) {
+            return SCRIPTS_NOT_NEEDED;
+        }
+        if (row && row.edits === this.filesEdited && row.count >= 2) {
+            return SCRIPTS_GUESSING;
+        }
+        if ((this.turn?.failedScripts ?? 0) >= MAX_FAILED_SCRIPTS) {
+            return hasServer(cwd) ? SCRIPTS_SPENT : SCRIPTS_SPENT_FRONT_END;
+        }
+        if ((this.turn?.scriptedRuns?.get(target) ?? 0) >= MAX_SCRIPTS_PER_PAGE) {
+            return scriptsPerPageSpent(target);
+        }
+        return undefined;
+    }
+
+    private lookNotNeeded(): string | undefined {
+        return this.turn?.finishedApp || this.finishedKit ? LOOK_NOT_NEEDED : undefined;
+    }
+
     private recordFile(path: string, before: string, after: string, created: boolean): string | undefined {
         const turn = this.turn;
         if (!turn) {
@@ -1576,6 +1689,13 @@ export class AgentSession implements vscode.Disposable {
         const file: TouchedFile = previous ? { ...previous, after } : { created, before, after, diffId: `${turn.id}-${turn.files.size + 1}` };
         turn.files.set(path, file);
         turn.lastEditSeq = ++turn.seq;
+        // Any screen or style changed or added (config.js holds settings): the app is no longer only the tested one, and
+        // the model may look at it again.
+        if (/\.(?:[jt]sx?|css|html)$/.test(path) && !/config\.js$/.test(path) && this.testedDesk?.get(path) !== after) {
+            this.testedDesk = undefined;
+            this.finishedKit = false;
+            turn.finishedApp = false;
+        }
         this.filesEdited++;
         this.options.diffs.set(file.diffId, file.before, file.after);
         return file.diffId;
@@ -1660,12 +1780,14 @@ export class AgentSession implements vscode.Disposable {
         }
         let feedback: string | undefined;
         if (turn.playbooks.length) {
+            // A task that wrote nothing and ran only builds, tests and looks left the project as the last check saw it.
+            const changedNothing = !turn.files.size && turn.runs.every((run) => onlyChecks(run.command));
             feedback =
-                (turn.files.size || turn.runs.length || turn.playbooks.some((p) => p.id === 'test')) && this.localRoot
-                    ? await completionReview(turn.playbooks, turn.runs, turn.release, this.localRoot, turn.files.keys(), message.content, turn.lastEditSeq)
+                (!changedNothing || turn.playbooks.some((p) => p.id === 'test')) && this.localRoot
+                    ? await completionReview(turn.playbooks, [...this.taskRuns, ...turn.runs], turn.release, this.localRoot, turn.files.keys(), message.content, turn.lastEditSeq)
                     : undefined;
         } else if (turn.deep && turn.checks.length && turn.files.size && codeChanged(turn.files.keys())) {
-            feedback = verificationReview(turn.checks, turn.runs, turn.lastEditSeq, message.content);
+            feedback = verificationReview(turn.checks, [...this.taskRuns, ...turn.runs], turn.lastEditSeq, message.content);
         }
         // Imports of files that were never written: the app would open on Vite's "Failed to resolve import" screen.
         if (!feedback && !turn.importsRaised && turn.files.size && this.local) {
@@ -1740,6 +1862,7 @@ export class AgentSession implements vscode.Disposable {
                     () => true,
                     () => false,
                 ),
+                this.taskTools,
             ).catch(() => []);
             if (wrong.length) {
                 turn.summaryRaised = true;
@@ -2183,22 +2306,20 @@ export class AgentSession implements vscode.Disposable {
                     checkPageTool(
                         this.options.previews,
                         (key) => this.repeatedCheck(key),
-                        (target) =>
-                            (this.turn?.failedScripts ?? 0) >= MAX_FAILED_SCRIPTS
-                                ? hasServer(cwd)
-                                    ? SCRIPTS_SPENT
-                                    : SCRIPTS_SPENT_FRONT_END
-                                : (this.turn?.scriptedRuns?.get(target) ?? 0) >= MAX_SCRIPTS_PER_PAGE
-                                  ? scriptsPerPageSpent(target)
-                                  : undefined,
+                        (target) => this.scriptRefusal(target, cwd),
                         (script) => this.madeScripts(script),
                         (page, fits) => this.noteFit(page, fits),
+                        () => this.lookNotNeeded(),
                     ),
-                    testAppTool(this.options.previews, (progress, watching) => {
-                        if (this.turn) {
-                            this.postTest(this.turn.id, progress, watching);
-                        }
-                    }),
+                    testAppTool(
+                        this.options.previews,
+                        (progress, watching) => {
+                            if (this.turn) {
+                                this.postTest(this.turn.id, progress, watching);
+                            }
+                        },
+                        () => this.lookNotNeeded(),
+                    ),
                     browserTool(this.browser, () => this.options.browserVisible?.() ?? true, this.options.previews, () => this.filesEdited),
                     getProblemsTool(detectShell(config.shell)),
                     checkApiTool,
@@ -2299,6 +2420,22 @@ export async function missingDeliverables(root: string, wanted: WantedFile[], si
     };
     await walk(root, 0);
     return wanted.filter((w) => !w.endings.some((ending) => made.has(ending)));
+}
+
+/**
+ * The messages up to the last finished step. A chat saved while a task runs must not end on a step whose tools have not
+ * answered yet: no provider accepts a tool call without its result, so "Continue" after VS Code closed would fail.
+ */
+export function settledMessages(messages: Message[]): Message[] {
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i]!;
+        if (message.role !== 'assistant' || !message.toolCalls?.length) {
+            continue;
+        }
+        const answered = new Set(messages.slice(i + 1).flatMap((m) => (m.role === 'tool' ? [m.toolCallId] : [])));
+        return message.toolCalls.every((call) => answered.has(call.id)) ? messages : messages.slice(0, i);
+    }
+    return messages;
 }
 
 /** A task that should build, change or run something, not explain or answer: the controller decides from the kind of request. */

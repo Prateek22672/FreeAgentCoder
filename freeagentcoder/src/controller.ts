@@ -1,5 +1,6 @@
 import { asksAboutThisComputer, asksForSomethingNew, CHAT_SYSTEM, isAQuestion, isGeneralQuestion, isSmallTalk, machineNote, QUESTION_SYSTEM } from './agent/intent';
 import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
+import { HostingChat, type HostingHost } from './agent/hostingChat';
 import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding, asksForLogin } from './agent/understand';
 import { answers, apiTargets } from './agent/apiTargets';
 import { drivesABrowser, onlyADeck, toolsFor, wantsAnalysis, wantsBrowser, wantsGitHub, wantsZip } from './agent/toolsets';
@@ -43,8 +44,8 @@ import { logGuardError } from './guard/guardLog';
 import { inSafeMode } from './guard/safeMode';
 import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, startFyxWithVSCode, type PillOffer } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
-import { Habits, projectFacts, projectLine } from './welcome/facts';
-import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
+import { factsNow, Habits, projectFacts, projectLine } from './welcome/facts';
+import { checkable, welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { afterTask, FIRST_RUN_KEY, firstRunView, isNewHere, type FirstRunState } from './welcome/firstRun';
 import { TOUR_COMMAND } from './welcome/tour';
 import { LearnedCommands, sharedChore } from './fyx/learned';
@@ -74,15 +75,19 @@ import { enabledSpecialists, RemoteConfig } from './agent/remoteConfig';
 import { chooseSpecialist, specialistById, specialistSection } from './agent/specialists';
 import { complete, describeImages, digestDocument, DOCUMENT_REVIEW_PROMPT, readPdfWithGemini } from './attachments/reader';
 import { HistoryStore, newChatId } from './history/historyStore';
+import { closeUnfinished } from './history/unfinished';
 import { KeyStore } from './keys/keyStore';
 import { parseQuotaHeaders } from './keys/quota';
 import { ErrorLog, redact } from './logs/errorLog';
 import { lessonsBlock, MemoryStore, type Lesson } from './memory/memoryStore';
 import { featureViews, isFeatureId, loadFeatures, saveFeatures, type Features } from './settings/features';
+import { checkConfigChange, configViews } from './settings/config';
 import { compactNumber, errorMessage, formatDuration } from './shared/format';
 import { AUTO_MODEL, type AttachmentInput, type ServerView, type UpdateView, type FromWebview, type HealthEntry, type HealthStatus, type HealthView, type HistoryMode, type KeySource, type KeyStatus, type KeyView, type LearningView, type LessonView, type OverviewView, type PermissionMode, type ProjectStatus, type PromptsLeft, type RoleHealth, type RouteView, type SettingsView, type Tier, type ToWebview, type PlansView } from './shared/protocol';
 import { adviseKeys, estimatePromptsLeft, providerCapacity } from './usage/advisor';
 import { capacityMessage, capacityRisk, estimateSavings, isDailyLimit, requestsNeeded, type TaskShape } from './usage/forecast';
+import { dailyResetAt } from './usage/resets';
+import { BUILD_REQUESTS, checkBuildKeys, GEMINI_FREE_PER_MODEL, keySetOf, type BuildCheck, type Supply } from './usage/buildCheck';
 import { PagePreviews } from './preview/pages';
 import { UsageStore } from './usage/usageStore';
 import { besideChat } from './webview/columns';
@@ -308,6 +313,9 @@ export class Controller implements vscode.Disposable {
     private lastError?: { turnId: string; details: string };
     /** Short messages answered here, for their turns' ids. */
     private quickTurns = 0;
+    /** A new build held by the key check (buildKeyCheck) until Start anyway. */
+    private heldBuild?: { text: string; attachments: AttachmentInput[]; correction: boolean };
+    private hostingChat?: HostingChat;
     /** Set while Fyx is doing a task, so it is counted as Fyx's and not as a model's. */
     private fyxTurn?: { kind: string; saved: number; prompt: string; learned: boolean };
     /** The request and the commands the agent ran this turn, so Fyx can learn one-command chores. */
@@ -316,6 +324,8 @@ export class Controller implements vscode.Disposable {
     private chainId = 0;
     /** How the last task ended, for the step-by-step builder. */
     private lastEndReason?: string;
+    /** When a running task's chat was last saved (saveWhileRunning). */
+    private lastRunningSave = 0;
     private learnedCommands?: LearnedCommands;
     private fleet: FleetSender;
     /** The guard's watch on the tasks: a stall said once, and what they left running (guard/guard.ts). */
@@ -474,6 +484,8 @@ export class Controller implements vscode.Disposable {
             browserVisible: () => !this.release,
             checkPages: () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('checkPages', true),
             reviewDocument: (pdf, name, signal) => this.reviewDocument(pdf, name, signal),
+            // The next steps under a task need the project as it is now; a release check's runs are left as they were.
+            projectNow: (root) => (this.release ? Promise.resolve(undefined) : factsNow(root)),
         });
 
         this.disposables.push(
@@ -490,6 +502,12 @@ export class Controller implements vscode.Disposable {
             this.keys.onDidChange(() => this.scheduleSettings()),
             this.usage.onDidChange(() => this.scheduleSettings()),
             this.memory.onDidChange(() => this.scheduleSettings()),
+            // A setting changed in VS Code's own settings page shows in the panel too.
+            vscode.workspace.onDidChangeConfiguration((event) => {
+                if (event.affectsConfiguration('freeagentcoder')) {
+                    this.scheduleSettings();
+                }
+            }),
             this.errorLog.onDidChange(() => this.scheduleLogs()),
             vscode.workspace.onDidChangeWorkspaceFolders(() => {
                 this.session.resetWorkspace();
@@ -683,6 +701,17 @@ export class Controller implements vscode.Disposable {
                 return;
             case 'send':
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);
+            case 'keyCheckGo': {
+                const held = this.heldBuild;
+                this.heldBuild = undefined;
+                if (!held) {
+                    this.toast('Send your request again to start it.', 'info');
+                    return;
+                }
+                // "It's OK" holds for these keys: added or removed keys are checked again.
+                await this.context.globalState.update(KEY_CHECK_OK, keySetOf(this.activeKeyIds()));
+                return this.send(held.text, held.attachments, held.correction, { keysChecked: true });
+            }
             case 'continue':
                 return this.send(CONTINUE_PROMPT, [], false);
             case 'wrapUp':
@@ -697,6 +726,7 @@ export class Controller implements vscode.Disposable {
                 return this.sendPlans();
             case 'stop':
                 this.stoppedByUser = true;
+                this.hostingChat?.stop();
                 this.session.stop();
                 return;
             case 'queue': {
@@ -787,6 +817,25 @@ export class Controller implements vscode.Disposable {
                 }
                 this.features = { ...this.features, [message.id]: message.on === true };
                 await saveFeatures(this.context.globalState, this.features);
+                this.scheduleSettings(true);
+                return;
+            case 'setConfig': {
+                // Only the settings on settings/config.ts's list, each with a value of its kind; anything else is ignored.
+                const change = checkConfigChange(message.key, message.value);
+                if (!change) {
+                    return;
+                }
+                try {
+                    await vscode.workspace.getConfiguration('freeagentcoder').update(change.key, change.value, vscode.ConfigurationTarget.Global);
+                } catch (error) {
+                    this.toast(`That setting could not be saved: ${errorMessage(error)}`, 'error');
+                }
+                this.scheduleSettings(true);
+                return;
+            }
+            case 'setKeepGoing':
+                // From now on; the task running now keeps the answer it was given.
+                await this.context.globalState.update(KEEP_GOING, message.on === true ? 'always' : undefined);
                 this.scheduleSettings(true);
                 return;
             case 'addLesson': {
@@ -1061,7 +1110,7 @@ export class Controller implements vscode.Disposable {
         }
     }
 
-    private async send(sentText: string, sentAttachments: AttachmentInput[], explicitCorrection: boolean, options: { test?: boolean } = {}): Promise<void> {
+    private async send(sentText: string, sentAttachments: AttachmentInput[], explicitCorrection: boolean, options: { test?: boolean; keysChecked?: boolean } = {}): Promise<void> {
         const test = options.test === true;
         const chain = ++this.chainId;
         // A paste with nothing typed beside it is the request itself (14 Nov: two people pasted a brief for an app; it
@@ -1084,6 +1133,10 @@ export class Controller implements vscode.Disposable {
             this.queued.push(typed);
             this.postQueue();
             if (attachments.length) {this.toast('Your message waits for this task to finish; attach its files again then.', 'info');}
+            return;
+        }
+        if (this.hostingChat?.running) {
+            this.toast('Still publishing. One moment.', 'info');
             return;
         }
         this.stoppedByUser = false;
@@ -1109,6 +1162,17 @@ export class Controller implements vscode.Disposable {
             return;
         }
 
+        // "Host it" and its buttons are answered from code: no model, and nothing online without a yes.
+        let toAgent: string | undefined;
+        if (!test && !explicitCorrection && !attachments.length && !this.release) {
+            const hosted = await this.hosting.handle(typed, cwd);
+            if (hosted === true) {
+                this.pendingAsk = undefined;
+                return;
+            }
+            toAgent = hosted ? hosted.prompt : undefined;
+        }
+
         // A greeting or thanks is answered here at once (a model took 18 to 25 seconds to say hello back); a yes or no to
         // what the agent just asked becomes the request it stands for.
         let answered: Answer | undefined;
@@ -1124,6 +1188,7 @@ export class Controller implements vscode.Disposable {
             answered = quick ? undefined : answer;
             prompt = answered?.prompt ?? quick?.request ?? typed;
         }
+        prompt = toAgent ?? prompt;
         // "plan first: …": what is planned is the rest of the message; the plan is written, nothing else changes.
         const planned = test ? undefined : planRequest(typed);
         if (planned) {
@@ -1338,6 +1403,7 @@ export class Controller implements vscode.Disposable {
             return;
         }
         this.router.replaceChain(entries);
+        this.setAsideSpent();
 
         const followUp = isFollowUp(prompt);
         const carryChecks = followUp || correction;
@@ -1614,8 +1680,8 @@ export class Controller implements vscode.Disposable {
             if (hasImages && !readers.localImages && !readers.images) {
                 notes.push(
                     this.features.readAttachments
-                        ? 'None of your active keys has a model that reads images, and reading them on this computer is off, so text-only models will only see the file names. Add a free Gemini key, or turn on "Read images on this computer" in Settings → Overview.'
-                        : 'Reading attachments is off, so screenshots go only to models that can see images. Turn it on in Settings → Overview.',
+                        ? 'None of your active keys has a model that reads images, and reading them on this computer is off, so text-only models will only see the file names. Add a free Gemini key, or turn on "Read images on this computer" in Settings → Quality.'
+                        : 'Reading attachments is off, so screenshots go only to models that can see images. Turn it on in Settings → Quality.',
                 );
             } else if (hasImages && !readers.images) {
                 notes.push(
@@ -1651,6 +1717,17 @@ export class Controller implements vscode.Disposable {
         }
         // Either reading is enough: the model's ("build" = make something new) catches a brief the keywords misread.
         const newBuild = asksForSomethingNew(prompt) || understood?.kind === 'build';
+        // A new build on keys that look short is held, with what it needs against what each key has left, until the
+        // person chooses (the owner, 16 Dec: know before, not 10 minutes in). Asked once for a set of keys.
+        // A measured run has no one to press a button, so it is never held.
+        if (newBuild && !test && !planned && !correction && !followUp && !options.keysChecked && !this.release) {
+            const check = this.buildKeyCheck();
+            if (check && check.level !== 'ok' && this.context.globalState.get<string>(KEY_CHECK_OK) !== check.keySet) {
+                this.heldBuild = { text: sentText, attachments: sentAttachments, correction: explicitCorrection };
+                await this.keyCheckTurn(typed, check);
+                return;
+            }
+        }
         // The step-by-step builder (an opt-in): a new full-stack app as contract, backend, API check, frontend, connect.
         const stepByStep =
             !test &&
@@ -1747,6 +1824,10 @@ export class Controller implements vscode.Disposable {
         if (planned && existsSync(path.join(cwd, PLAN_FILE)) && this.session.lastTurnId) {
             // The plan is there to read (and change) in the project; one press builds it.
             this.post({ type: 'choices', turnId: this.session.lastTurnId, choices: [{ label: 'Build this', detail: `Builds what ${PLAN_FILE} says, as it is now`, prompt: BUILD_PLAN }] });
+        }
+        // A finished change to a site: ask, once a project, whether to put it online.
+        if (!test && !planned && !this.release && this.lastEndReason === 'completed' && this.turnWatch.edits > 0 && this.session.lastTurnId) {
+            await this.hosting.offer(cwd, this.session.lastTurnId).catch(() => undefined);
         }
         this.sendQueued();
     }
@@ -1859,6 +1940,29 @@ export class Controller implements vscode.Disposable {
      * A short message answered here at once: no model, no tokens, and not part of what the agent remembers, the
      * chat's title or its saving on its own (a chat of only "hi" is not kept).
      */
+    /** Hosting's own turns and buttons (agent/hostingChat.ts). */
+    private get hosting(): HostingChat {
+        const NEVER = 'freeagentcoder.noHosting';
+        const off = () => this.context.workspaceState.get<string[]>(NEVER, []);
+        const host: HostingHost = {
+            turn: async (prompt, work) => {
+                const turnId = `turn-${Date.now().toString(36)}-host${++this.quickTurns}`;
+                const at = Date.now();
+                this.post({ type: 'turnStart', turnId, prompt, tier: 'fast', tierReason: 'Done on this computer, with no AI model', pinned: false, playbooks: [], at, quiet: true });
+                try {
+                    await work({ say: (content) => this.post({ type: 'assistant', turnId, content }), choices: (choices) => this.post({ type: 'choices', turnId, choices }) });
+                } finally {
+                    this.post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: Date.now() - at, tokens: 0, files: [], canUndo: false, quiet: true });
+                    await this.saveChat();
+                }
+            },
+            offer: (turnId, ask, choices) => this.post({ type: 'choices', turnId, ask, choices }),
+            optedOut: (dir) => off().includes(dir),
+            optOut: (dir) => void this.context.workspaceState.update(NEVER, [...new Set([...off(), dir])]),
+        };
+        return (this.hostingChat ??= new HostingChat(host));
+    }
+
     private async replyAtOnce(prompt: string, reply: string, choices?: Choice[], asked?: { prompt: string; grill: Grill }): Promise<void> {
         const turnId = `turn-${Date.now().toString(36)}-quick${++this.quickTurns}`;
         const at = Date.now();
@@ -2544,6 +2648,72 @@ export class Controller implements vscode.Disposable {
         }
     }
 
+    /**
+     * Every model in the chain whose key has spent its day on it is set aside until that day comes back (kept in the
+     * usage store, so this holds after a restart): a task starts on a model that can answer, not by trying each spent one.
+     */
+    private setAsideSpent(): void {
+        const spent = this.usage.spentNow();
+        for (const entry of this.router.chain) {
+            const owner = this.chain.ownerOf(entry);
+            const until = owner && (spent[`${owner.keyId}|${entry.model}`] ?? spent[`${owner.keyId}|${owner.model}`]);
+            if (until) {
+                this.router.setAside(entry, until);
+            }
+        }
+    }
+
+    /** The keys that can be used now, for the key check's "asked once for these keys". */
+    private activeKeyIds(): string[] {
+        return (this.lastSettings?.keys ?? []).filter((k) => k.enabled && k.status !== 'invalid').map((k) => k.id);
+    }
+
+    /**
+     * Whether this task's models have room for a new build (usage/buildCheck.ts): each Gemini model counted on its own
+     * day's free requests, spent ones at none until they come back, and providers with no daily limit as able to carry on.
+     */
+    private buildKeyCheck(): (BuildCheck & { keySet: string }) | undefined {
+        const views = this.lastSettings?.keys ?? [];
+        const now = Date.now();
+        const spent = this.usage.spentNow(now);
+        const learned = this.usage.learnedDailyLimits();
+        const supply: Supply[] = [];
+        for (const entry of this.router.chain) {
+            const owner = this.chain.ownerOf(entry);
+            if (!owner) {
+                continue;
+            }
+            const backAt = spent[`${owner.keyId}|${entry.model}`] ?? spent[`${owner.keyId}|${owner.model}`];
+            const left = owner.provider === 'gemini' ? Math.max(0, (learned[owner.keyId] ?? GEMINI_FREE_PER_MODEL) - this.usage.modelUsedToday(owner.keyId, entry.model, now)) : undefined;
+            supply.push({
+                key: views.find((k) => k.id === owner.keyId)?.label ?? entry.label ?? owner.provider,
+                provider: owner.provider,
+                model: entry.model,
+                left,
+                backAt,
+                fallback: entry.fallback || owner.provider === 'groq',
+            });
+        }
+        if (!supply.length) {
+            return undefined;
+        }
+        const active = this.activeKeyIds();
+        return { ...checkBuildKeys({ need: BUILD_REQUESTS, supply, keys: active.length || new Set(supply.map((s) => s.key)).size, now }), keySet: keySetOf(active) };
+    }
+
+    /** The held build's check, in the chat: the request, then what it needs against what is left, with the two choices. */
+    private async keyCheckTurn(prompt: string, check: BuildCheck): Promise<void> {
+        if (check.level === 'ok') {
+            return;
+        }
+        const turnId = `turn-${Date.now().toString(36)}-keys${++this.quickTurns}`;
+        const at = Date.now();
+        this.post({ type: 'turnStart', turnId, prompt, tier: 'fast', tierReason: 'Checked on this computer before starting, with no AI model', pinned: false, playbooks: [], at, quiet: true });
+        this.post({ type: 'keyCheck', turnId, level: check.level, title: check.title, detail: check.detail, need: check.need, strongLeft: check.strongLeft, sources: check.sources });
+        this.post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: Date.now() - at, tokens: 0, files: [], canUndo: false, quiet: true });
+        await this.saveChat();
+    }
+
     /** A warning, before work starts, when today's remaining limits may not cover a task of this size. */
     private forecast(shape: TaskShape): TurnPlan['capacity'] {
         const left = this.lastSettings?.overview.promptsLeft;
@@ -2827,13 +2997,19 @@ export class Controller implements vscode.Disposable {
         this.usage.recordCall(key.id, result.model, { ok: result.ok, latencyMs: result.latencyMs, error: detail });
         if (result.ok) {
             this.usage.recordSpeed(key.provider, { ms: result.latencyMs, inputTokens: result.usage?.inputTokens ?? 0 });
+            this.usage.countModelCall(key.id, key.provider, result.model);
         }
         if (!error || !detail) {
             return;
         }
         const auth = isAuthFailure(error);
-        const daily = error.kind === 'rate_limit' && isDailyLimit(error.message);
+        const daily = error.kind === 'rate_limit' && (error.scope === 'day' || isDailyLimit(error.message));
         this.lastFailure = `${key.provider}:${daily ? 'daily-limit' : error.kind.replace(/_/g, '-')}`;
+        if (daily) {
+            // Kept until the quota really comes back, across restarts, so no task starts by trying it again.
+            this.usage.markSpent(key.id, result.model, dailyResetAt(key.provider, Date.now(), error.retryAfterMs));
+            this.setAsideSpent();
+        }
         this.usage.setLastError(key.id, detail);
         this.errorLog.add({
             kind: 'provider',
@@ -3094,6 +3270,18 @@ export class Controller implements vscode.Disposable {
         }
     }
 
+    /**
+     * Saved while a task runs, at most once a minute, up to its last finished step. A chat used to be saved only when its
+     * task ended, so closing VS Code in the middle of a build left nothing to continue from (17 Dec).
+     */
+    private saveWhileRunning(): void {
+        if (this.historyMode !== 'on' || Date.now() - this.lastRunningSave < 60_000) {
+            return;
+        }
+        this.lastRunningSave = Date.now();
+        void this.saveChat();
+    }
+
     private async saveChat(): Promise<void> {
         // Kept, and named, from its first real request: a chat of only "hi" is not, and "hi" never names one.
         const first = this.transcript.find((m) => m.type === 'turnStart' && !m.quiet);
@@ -3113,7 +3301,8 @@ export class Controller implements vscode.Disposable {
                 turns: this.transcript.filter((m) => m.type === 'turnStart' && !m.quiet).length,
                 messages,
                 todos,
-                transcript: this.transcript,
+                // The next steps under a task are true when it ends, not when the chat is opened again days later.
+                transcript: this.transcript.map((m) => (m.type === 'turnEnd' && m.next ? { ...m, next: undefined } : m)),
             });
             await this.postHistory();
         } catch (error) {
@@ -3149,7 +3338,7 @@ export class Controller implements vscode.Disposable {
         this.chatId = record.id;
         this.chatCreatedAt = record.createdAt;
         this.chatName = record.renamed ? record.title : undefined;
-        this.transcript = record.transcript ?? [];
+        this.transcript = closeUnfinished(record.transcript ?? []);
         this.learning = undefined;
         this.sink?.post({ type: 'reset' });
         for (const event of this.transcript) {
@@ -3544,11 +3733,10 @@ export class Controller implements vscode.Disposable {
         const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         const project = root ? await projectFacts(root).catch(() => undefined) : undefined;
         const habits = this.habits.list();
-        const canTest =
-            !!project &&
-            !project.empty &&
-            usable.length > 0 &&
-            (project.tests || ['build', 'test', 'lint', 'typecheck'].some((s) => project.scripts.includes(s)) || ['python', 'flutter', 'dotnet'].includes(project.stack ?? ''));
+        // "Test my project" runs on the free trial too: it went missing for everyone without a key of their own, though it
+        // works for them (the redesign brief, 17 Dec). It needs checks to run and a model to explain what fails.
+        const trialOn = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('freeTrial', true) && !this.usage.invalidReason(TRIAL_PROVIDER);
+        const canTest = checkable(project) && (usable.length > 0 || trialOn);
         const line = root && project && !project.empty ? await projectLine(root).catch(() => undefined) : undefined;
         const items = welcomeSuggestions({ project, habits, now, fyx: this.fyxEnabled(), canTest, workspace: root });
         // The last few chats, this project's first; the one offered as "Pick up" is not listed twice.
@@ -3588,6 +3776,8 @@ export class Controller implements vscode.Disposable {
             overview: await this.overview(promptsLeft, views),
             health: this.healthView(usable, now),
             about: { version: String(this.context.extension.packageJSON.version ?? ''), built: BUILT_AT, vscode: vscode.version },
+            config: configViews((key) => vscode.workspace.getConfiguration('freeagentcoder').get(key)),
+            keepGoing: this.context.globalState.get<string>(KEEP_GOING) === 'always',
         };
         this.lastSettings = settings;
         return settings;
@@ -3865,6 +4055,9 @@ export class Controller implements vscode.Disposable {
         if (TRANSCRIPT_TYPES.has(message.type)) {
             this.remember(message);
         }
+        if (message.type === 'toolEnd' && !this.release) {
+            this.saveWhileRunning();
+        }
         this.sink?.post(message);
         // A reply given here is no task: no habits, outcomes, timings or learning from it.
         if (message.type === 'turnEnd' && !message.quiet) {
@@ -3959,6 +4152,8 @@ const PASTE_AS_REQUEST = 12_000;
 const FYX_TEASER_DAYS_SEEN = 'freeagentcoder.fyxTeaserDays';
 const BONUS_CLAIMED = 'freeagentcoder.bonusClaimed';
 const BUSY_MODELS = 'freeagentcoder.busyModels';
+/** The key set a person said "Start anyway" for: the key check does not ask again until keys are added or removed. */
+const KEY_CHECK_OK = 'freeagentcoder.keyCheckOk';
 /** The main code files sent with an explain request: about 3K tokens in all, 1K at most per file. */
 const MAIN_FILES_CHARS = 12_000;
 const MAIN_FILE_CHARS = 4_000;

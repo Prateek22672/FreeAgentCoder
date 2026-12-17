@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classifyTask, isFollowUp } from './catalog';
-import { completionReview, filesNear, gateResults, projectNames } from './gates';
+import { completionReview, filesNear, gateResults, onlyChecks, projectNames } from './gates';
 import { buildBrief, choosePlaybooks, evaluateGates, playbookById, reviewMessage, runChecks } from './playbooks';
 
 let root: string;
@@ -308,5 +308,36 @@ describe('the web app playbook', () => {
         expect(brief).toContain('--template react-ts --no-interactive --no-immediate');
         expect(brief).toContain('createBrowserRouter');
         expect(brief).toContain('create-next-app@latest <folder> --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes');
+    });
+});
+
+describe('a task that changed nothing (16 Dec: "now add margins" to a kit that had them was sent back for checks)', () => {
+    it('counts builds, tests, servers and looks as changing nothing', () => {
+        for (const command of [
+            'cd client && npm test',
+            'cd server && npm run build',
+            'npm run dev',
+            'npx tsc --noEmit',
+            'curl -s http://localhost:5173/ | head -20',
+            'curl -s -X POST http://localhost:4000/api/auth/login -H "Content-Type: application/json" -d \'{"email":"a@b.c"}\' -c cookies.txt',
+            'git status',
+        ]) {
+            expect(onlyChecks(command), command).toBe(true);
+        }
+    });
+
+    it('counts installs, scaffolds, scripts and writes as changes', () => {
+        for (const command of [
+            'npm install zod',
+            'cd client && npm i',
+            'npm create vite@latest app -- --template react',
+            'npx prisma migrate dev',
+            'node scripts/seed.js',
+            'echo hi > notes.txt',
+            'find . -name "*.log" -delete',
+            'git checkout main',
+        ]) {
+            expect(onlyChecks(command), command).toBe(false);
+        }
     });
 });

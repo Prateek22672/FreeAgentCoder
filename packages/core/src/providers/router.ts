@@ -15,8 +15,9 @@ import type { ChatRequest, Provider, StreamEvent } from './types';
  *   after repeated failures). Short rate limits and server hiccups are only
  *   waited out in place when no other model can answer.
  * - A model that is busy at its provider (no reply in time, "high demand") is
- *   set aside for every key that calls it, for ten minutes and longer if it
+ *   set aside for every key that calls it, for three minutes and longer if it
  *   stays busy, and is only tried again before then when nothing else is left.
+ *   The task goes back to it when it can answer, up to three times a task.
  * - Requests too big for a provider's free tier are routed around it.
  * - A retired model id is replaced from the provider's live model list.
  * - A refusal is final: we never shop a declined request to another provider.
@@ -162,11 +163,22 @@ const DAY_PARK_MS = 3 * 3_600_000;
 const SHORT_WAIT_MS = 20_000;
 /** Thinking this long without starting its answer, while another model could take over: the next model carries on. */
 const THINK_LIMIT_MS = 100_000;
-/** How long a busy model is set aside; doubles while it stays busy. */
-const OVERLOAD_PARK_MS = 10 * 60_000;
+/**
+ * How long a busy model is set aside; doubles while it stays busy. Short, because a busy spell at Gemini mostly
+ * passes in a minute or two, and what the task does meanwhile costs far more than trying again: on 17 Dec four of
+ * eight builds were left on a fallback for most of their steps after Gemini was busy once (a pharmacy desk: 173
+ * steps, 4.6M tokens). Trying a model that is still busy costs 20 to 50 seconds.
+ */
+const OVERLOAD_PARK_MS = 3 * 60_000;
 /** How long an overloaded provider's other models rest after two of them were busy in a row. */
-const PROVIDER_OVERLOAD_PARK_MS = 5 * 60_000;
+const PROVIDER_OVERLOAD_PARK_MS = 2 * 60_000;
 const MAX_OVERLOAD_PARK_MS = 30 * 60_000;
+/**
+ * How many times one task goes back to the model it left only because it was busy. More than once (17 Dec: Gemini
+ * was busy a second time and the rest of a 2M-token build ran on the fallback), but not without end: each change of
+ * model reads the whole task afresh.
+ */
+const MAX_RETURNS = 3;
 
 /**
  * How long a model may take to send anything while another model could take
@@ -246,9 +258,10 @@ export class ModelRouter {
   private onCall?: (record: CallRecord) => void;
   /** The model that answered this task's last step. */
   private lastGood?: RouterEntry;
-  /** The model this task left only because it was busy; it goes back to it once (see stream). */
+  /** The model this task left only because it was busy; it goes back to it when it can answer (see stream). */
   private leftBusy?: RouterEntry;
-  private wentBack = false;
+  /** How often this task has gone back to it. */
+  private returns = 0;
 
   constructor(entries: RouterEntry[], opts: RouterOptions = {}) {
     this.entries = [...entries];
@@ -317,11 +330,19 @@ export class ModelRouter {
     return this.primary ? refOf(this.primary) : '(none)';
   }
 
+  /**
+   * Set a model aside until a time the caller knows: a key's day of requests spent, kept across restarts, so a task
+   * never starts by trying it (16 Dec: five spent Gemini models were tried in turn at the start of every run).
+   */
+  setAside(entry: RouterEntry, until: number): void {
+    if (until > this.now()) this.cooldownUntil.set(entry, Math.max(this.cooldownUntil.get(entry) ?? 0, until));
+  }
+
   /** A new task: it starts on the best model again, not on the one the last task ended on. */
   newTask(): void {
     this.lastGood = undefined;
     this.leftBusy = undefined;
-    this.wentBack = false;
+    this.returns = 0;
   }
 
   /** Move a model to the front (the /model command). */
@@ -366,11 +387,11 @@ export class ModelRouter {
     const failures: { ref: string; error: ProviderError }[] = [];
     // Ready models first, weak fallbacks after strong ones; cooling models last, waiting for the soonest.
     // A step fixing a repeated error instead waits for a strong model that is cooling before any fallback.
-    // Back to the model the task left only because it was busy, once, when it can answer again: on 14 Nov Gemini was
-    // busy for a minute and a whole build stayed on a model that made one call a step (138 steps, 3.06M tokens, where
-    // the same scenario on Gemini took 25 steps and 445K). Only once a task, and never after a failure or a limit, so a
-    // task does not go back and forth (0.6.7: each model reads the whole task afresh).
-    const back = !req.otherModel && !this.wentBack && this.leftBusy && this.leftBusy !== this.lastGood && fitting.includes(this.leftBusy) && !this.resting(this.leftBusy) ? this.leftBusy : undefined;
+    // Back to the model the task left only because it was busy, when it can answer again: on 14 Nov Gemini was busy
+    // for a minute and a whole build stayed on a model that made one call a step (138 steps, 3.06M tokens, where the
+    // same scenario on Gemini took 25 steps and 445K). At most MAX_RETURNS times a task, and never after a failure or
+    // a limit, so a task does not go back and forth without end (0.6.7: each model reads the whole task afresh).
+    const back = !req.otherModel && this.returns < MAX_RETURNS && this.leftBusy && this.leftBusy !== this.lastGood && fitting.includes(this.leftBusy) && !this.resting(this.leftBusy) ? this.leftBusy : undefined;
     // The model that answered the last step goes first while it can answer (a step needing a strong model leaves a fallback).
     const stays = (e: RouterEntry) => (back ? e === back : !req.otherModel && e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback));
     // A second opinion comes from another provider when one can answer: the same model would repeat its own mistake.
@@ -425,7 +446,7 @@ export class ModelRouter {
 
       const hasAlternative = order.slice(i + 1).some((e) => !this.resting(e));
       if (entry === back) {
-        this.wentBack = true;
+        this.returns++;
         this.leftBusy = undefined;
         yield { type: 'notice', message: `${nameOf(entry)} can answer again, so the task goes back to it.` };
       }

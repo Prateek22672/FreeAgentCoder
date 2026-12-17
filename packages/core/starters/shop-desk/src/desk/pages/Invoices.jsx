@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DESK } from '../config.js';
 import { useDesk } from '../store.js';
 import { money, when } from '../format.js';
-import { emailInvoice, emailReady, whatsappLink } from '../share.js';
+import { downloadPdf, emailInvoice, emailReady, whatsappLink } from '../share.js';
 import { Icon } from '../icons.jsx';
 
 function InvoiceView({ invoice, returns, onClose }) {
@@ -13,6 +13,12 @@ function InvoiceView({ invoice, returns, onClose }) {
         <div className="head">
           <div>
             <h2>{DESK.name}</h2>
+            {[DESK.details?.address, DESK.details?.phone].some(Boolean) && <p>{[DESK.details.address, DESK.details.phone].filter(Boolean).join(' · ')}</p>}
+            {DESK.details?.taxId && (
+              <p>
+                {invoice.taxName === 'GST' ? 'GSTIN' : 'Tax ID'}: {DESK.details.taxId}
+              </p>
+            )}
             <p>
               Invoice {invoice.number} · {when(invoice.at)}
             </p>
@@ -81,6 +87,10 @@ function InvoiceView({ invoice, returns, onClose }) {
           </p>
         ))}
         <div className="actions">
+          <button type="button" onClick={() => downloadPdf(invoice)}>
+            <Icon name="download" size={16} />
+            PDF
+          </button>
           <button type="button" onClick={() => window.print()}>
             <Icon name="print" size={16} />
             Print
@@ -185,6 +195,10 @@ export default function Invoices() {
                         <button type="button" onClick={() => setOpen(inv.id)}>
                           <Icon name="invoice" size={16} />
                           View
+                        </button>
+                        <button type="button" onClick={() => downloadPdf(inv)}>
+                          <Icon name="download" size={16} />
+                          PDF
                         </button>
                         {DESK.whatsapp && (
                           <a className="btn" href={whatsappLink(inv)} target="_blank" rel="noreferrer">

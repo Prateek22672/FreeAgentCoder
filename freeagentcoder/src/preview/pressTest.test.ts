@@ -27,6 +27,7 @@ const HOME = `<!doctype html><title>Shop</title><body>
 <button onclick="window.open('https://wa.me/919876543210', '_blank')">WhatsApp Priya</button>
 <button onclick="const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['a,b'], { type: 'text/csv' })); a.download = 'activity.csv'; a.click();">Export CSV</button>
 <button onclick="if (window.chosen) document.getElementById('out').textContent = ''">Clear Filters</button>
+<button onclick="window.print()">Print bill</button>
 <p id="out"></p></body>`;
 const ABOUT = `<!doctype html><title>About</title><body><a href="/">Home</a><button onclick="this.textContent = 'thanks'">Say thanks</button></body>`;
 // A small app with sign-in: a landing page whose Sign in is a plain link, a form that signs in (a cookie) and moves on
@@ -171,6 +172,10 @@ describe('the agentic test, in a real browser', async () => {
         expect(pressProblems(report).map((p) => p.label)).not.toContain('Clear Filters');
     });
 
+    it.skipIf(!browser)('counts Print as working, though a test browser never shows the print window (the shop kit, 16 Dec)', () => {
+        expect(result('Print bill')?.outcome).toBe('worked');
+    });
+
     it.skipIf(!browser)('counts honestly as it goes, and ends with all of them', () => {
         const last = seen.at(-1)!;
         expect(last.state).toBe('done');
@@ -213,6 +218,31 @@ describe('the agentic test, in a real browser', async () => {
     }, 60_000);
 });
 
+describe('a sign-up form whose button says Create (16 Dec: "answered 409" on a working chatbot)', () => {
+    it('is left unfilled: an account is never made up', async () => {
+        const browser = await findBrowser();
+        if (!browser) {
+            return;
+        }
+        const page = `<!doctype html><title>Sign up</title><form onsubmit="fetch('/api/signup', { method: 'POST' }); return false"><input required type="email" name="email"><input required type="password" name="pw"><button>Create account</button></form>`;
+        const asked: string[] = [];
+        const server = createServer((request, response) => {
+            asked.push(request.url ?? '');
+            response.statusCode = request.url === '/api/signup' ? 409 : 200;
+            response.setHeader('content-type', 'text/html');
+            response.end(page);
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const report = await pressEverything(browser, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {});
+            expect(report.results.find((r) => r.label === 'Create account')?.outcome).toBe('needs-input');
+            expect(asked).not.toContain('/api/signup');
+        } finally {
+            server.close();
+        }
+    }, 90_000);
+});
+
 describe('links to a place on the page', () => {
     it('finds them fine when the site scrolls smoothly, and names one that goes nowhere', async () => {
         const browser = await findBrowser();
@@ -231,6 +261,51 @@ describe('links to a place on the page', () => {
             const outcome = Object.fromEntries(report.results.map((r) => [r.label, r.outcome]));
             expect(outcome).toMatchObject({ One: 'worked', Two: 'worked', 'One again': 'worked', 'Two again': 'worked', Gone: 'dead' });
             expect(report.results.find((r) => r.label === 'Gone')?.detail).toContain('#gone');
+        } finally {
+            server.close();
+        }
+    }, 90_000);
+
+    it('leaves the page\'s own <html> as it came, so React finds no attribute it did not render (17 Dec: a Next.js blog)', async () => {
+        const browser = await findBrowser();
+        if (!browser) {
+            return;
+        }
+        // As React's hydration sees it: <html> must still be what the server sent when the page's scripts run.
+        const page = `<!doctype html><html lang="en"><title>Blog</title><style>html { scroll-behavior: smooth }</style><script>document.addEventListener('DOMContentLoaded', () => { if (document.documentElement.hasAttribute('style')) console.error('html has a style the server never sent'); });</script><a href="#end">Read on</a><p style="height:1600px">words</p><h2 id="end">End</h2></html>`;
+        const server = createServer((_request, response) => {
+            response.setHeader('content-type', 'text/html');
+            response.end(page);
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const report = await pressEverything(browser, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {});
+            expect(report.pageErrors).toEqual([]);
+            expect(Object.fromEntries(report.results.map((r) => [r.label, r.outcome]))).toMatchObject({ 'Read on': 'worked' });
+        } finally {
+            server.close();
+        }
+    }, 90_000);
+});
+
+describe('a tab already chosen (17 Dec: a café menu was told its "Coffee & Tea" tab did nothing, "fixed" it and broke all three)', () => {
+    it('is the chosen one when marked with aria-current or aria-checked, and the others still work', async () => {
+        const browser = await findBrowser();
+        if (!browser) {
+            return;
+        }
+        // As React does: nothing is written when the tab pressed is the one already chosen.
+        const pick = (name: string) => `if (this.hasAttribute('aria-current')) return; document.querySelectorAll('nav button').forEach((b) => b.toggleAttribute('aria-current', b.textContent === '${name}')); document.getElementById('list').textContent = '${name} dishes'`;
+        const page = `<!doctype html><title>Menu</title><nav><button aria-current="page" onclick="${pick('Coffee')}">Coffee</button><button onclick="${pick('Tiffin')}">Tiffin</button></nav><div role="radiogroup"><button role="radio" aria-checked="true">Veg</button></div><p id="list">Coffee dishes</p>`;
+        const server = createServer((_request, response) => {
+            response.setHeader('content-type', 'text/html');
+            response.end(page);
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const report = await pressEverything(browser, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {});
+            const outcome = Object.fromEntries(report.results.map((r) => [r.label, r.outcome]));
+            expect(outcome).toMatchObject({ Coffee: 'at-limit', Tiffin: 'worked', Veg: 'at-limit' });
         } finally {
             server.close();
         }

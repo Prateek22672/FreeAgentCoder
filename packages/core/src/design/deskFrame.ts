@@ -22,6 +22,8 @@ export interface DeskSection {
   icon: DeskIcon;
   /** One line under the page's title: what the page is for. */
   sub: string;
+  /** Money paid and still owed (fees, memberships), as apart from a shop's bills. */
+  owed?: true;
 }
 
 /** The parts a brief can name, in the order a desk shows them, each with the words that name it. */
@@ -34,7 +36,7 @@ const PARTS: { words: RegExp; section: Omit<DeskSection, 'page'> & { page: strin
   // names them (Students, Patients, Members) in deskSections.
   { words: /\b(?:customers?|clients?|patients?|members?|students?)\s+(?:list|lists|records?|register|database|directory|details|profiles?|management|accounts?)\b|\b(?:manage|list of|register of|records of)\s+(?:customers|clients|patients|members|students)\b|\b(?:students|patients|members)\b|\bcrm\b/i, section: { page: 'Customers', to: '/customers', label: 'Customers', icon: 'customers', sub: 'The people you serve, and what they have had.' } },
   // Money owed and paid, apart from a shop's bills: a tutor's monthly fees, a gym's memberships, who still owes.
-  { words: /\b(?:fees?|dues?|owes?|unpaid|subscriptions?|memberships?|collections?)\b/i, section: { page: 'Payments', to: '/payments', label: 'Payments', icon: 'billing', sub: 'Who has paid, and who still owes.' } },
+  { words: /\b(?:fees?|dues?|owes?|unpaid|subscriptions?|memberships?|collections?)\b/i, section: { page: 'Payments', to: '/payments', label: 'Payments', icon: 'billing', sub: 'Who has paid, and who still owes.', owed: true } },
   { words: /\b(?:pricing|prices?|margins?|discounts?|profit)\b/i, section: { page: 'Pricing', to: '/pricing', label: 'Pricing', icon: 'pricing', sub: 'Margins, discounts and the price that goes on the bill.' } },
   { words: /\b(?:logs?|history|activity|ledger|audit|reports?)\b/i, section: { page: 'Activity', to: '/activity', label: 'Activity', icon: 'activity', sub: 'What happened, newest first.' } },
   { words: /\bsettings?\b/i, section: { page: 'Settings', to: '/settings', label: 'Settings', icon: 'settings', sub: 'The details the rest of the app uses.' } },
@@ -53,8 +55,15 @@ export function deskSections(text: string): DeskSection[] {
   const parts = named.length ? named.slice(0, 4) : [{ page: 'Records', to: '/records', label: 'Records', icon: 'records' as const, sub: 'Everything you keep, in one list.' }];
   // The people in the brief's own word: a tutor keeps Students, a clinic Patients, a gym Members (the right words per kind).
   const people = /\b(students|patients|members|clients)\b/i.exec(text)?.[1];
-  const worded = parts.map((part) => (part.page === 'Customers' && people ? { ...part, label: people[0]!.toUpperCase() + people.slice(1).toLowerCase(), sub: `Your ${people.toLowerCase()}, and what each has had.` } : part));
-  return [{ page: 'Home', to: '/', label: 'Dashboard', icon: 'dashboard', sub: 'The day at a glance.' }, ...worded];
+  // The file, the address and the name on screen are one word: a part labelled Students in Customers.tsx, or a
+  // "Dashboard" in Home.tsx, made a run write its own Students and Dashboard pages beside them (16 Dec).
+  const named_as = (part: DeskSection, word: string): DeskSection => ({ ...part, page: word, to: `/${word.toLowerCase()}`, label: word });
+  const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1).toLowerCase();
+  const worded = parts.map((part) => {
+    if (part.page === 'Customers' && people) return { ...named_as(part, capital(people)), sub: `Your ${people.toLowerCase()}, and what each has had.` };
+    return part.owed && /\bfees\b/i.test(text) ? named_as(part, 'Fees') : part;
+  });
+  return [{ page: 'Dashboard', to: '/', label: 'Dashboard', icon: 'dashboard', sub: 'The day at a glance.' }, ...worded];
 }
 
 /** The small line under the name in the top bar, after the kind of business when the brief says it. */
@@ -286,32 +295,18 @@ export type DeskNav = 'sidebar' | 'rail' | 'top' | 'pill';
  * - top: a light top bar with a hairline under it, the parts as quiet links, the current one tinted.
  * - pill: the same bar, the parts in a rounded group with the current one filled.
  */
-/** The frames that suit each family, its own first. */
-const NAVS_FOR: Record<string, DeskNav[]> = {
-  desk: ['sidebar', 'top'],
-  'soft-saas': ['sidebar', 'pill'],
-  'editorial-luxe': ['top', 'sidebar'],
-  airy: ['pill', 'sidebar'],
-  night: ['sidebar', 'top'],
-  'warm-playful': ['pill', 'sidebar'],
-  corporate: ['top', 'sidebar'],
-};
+/** A menu across the top, asked for in so many words ("top bar", "tabs at the top", "no sidebar"). */
+const TOP_ASKED = /\b(?:top (?:bar|nav(?:igation)?(?: ?bar)?|menu(?! (?:items?|dish(?:es)?|picks?|sellers?))|tabs)|(?:nav(?:igation)?(?: ?bar)?|menu|tabs) (?:at|on|across) (?:the )?top|horizontal (?:nav(?:igation)?(?: ?bar)?|menu|tabs)|(?:no|without(?: a)?) side ?bar)\b/i;
+const TOP_REFUSED = /\b(?:no|not|without(?: a)?) (?:a )?top (?:bar|nav|menu|tabs)/i;
 
 /**
- * This project's frame: one that suits its family, from its name, and not the one the last app got (the owner, 28 Nov:
- * "the dashboard could be more like a side bar as well", after a second tuition app came with the same pill bar).
+ * The menu of an app someone works in: a side panel with names, and beside it the page of the one that is lit (the
+ * owner, 16 Dec: "mostly priotize a dashboard like left sidebar and labels"). A bar on top, or a slim icon rail, only
+ * when the person asks for it; a design's own picture no longer decides where the menu goes.
  */
-export function pickNav(family: string, own: DeskNav, seed: string, recent: string[] = []): DeskNav {
-  const options = NAVS_FOR[family] ?? [own];
-  let hash = 2166136261;
-  for (const ch of seed.toLowerCase()) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
-  // Mixed, so every bit depends on every letter (the lowest bit alone gave six names one frame).
-  hash = (hash ^ (hash >>> 16)) >>> 0;
-  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
-  hash = (hash ^ (hash >>> 13)) >>> 0;
-  const start = hash % options.length;
-  const order = options.map((_, i) => options[(start + i) % options.length]!);
-  return order.find((nav) => nav !== recent[0]) ?? order[0]!;
+export function pickNav(request: string): DeskNav {
+  if (TOP_ASKED.test(request) && !TOP_REFUSED.test(request)) return /\bpill/i.test(request) ? 'pill' : 'top';
+  return /\bicon(?:-only)? (?:rail|side ?bar|menu)\b/i.test(request) ? 'rail' : 'sidebar';
 }
 
 export function deskLayoutTsx(nav: DeskNav = 'sidebar'): string {
@@ -492,7 +487,7 @@ export const DESK_LAYOUT_TSX = deskLayoutTsx('sidebar');
 /** src/pages/Home.tsx: the dashboard, laid out as the reference's: four tiles, a chart beside a list. */
 export function deskHomeTsx(sections: DeskSection[]): string {
   // Each tile in its part's own words: a tutor's desk counts Students and what is Still owed, not Customers and sales.
-  const tileLabel = (s: DeskSection) => (s.page === 'Payments' ? 'Still owed' : s.page === 'Customers' ? s.label : TILE_LABEL[s.icon]);
+  const tileLabel = (s: DeskSection) => (s.owed ? 'Still owed' : s.icon === 'customers' ? s.label : TILE_LABEL[s.icon]);
   const tiles = sections
     .slice(1, 5)
     .map((s) => `  { label: ${JSON.stringify(tileLabel(s))}, icon: ${JSON.stringify(s.icon)} as const },`);

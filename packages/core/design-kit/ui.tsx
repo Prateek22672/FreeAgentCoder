@@ -61,10 +61,44 @@ export function PillNav({ brand, links = [], cta }: { brand: ReactNode; links?: 
  * clear at the top and frosted once the page scrolls; `tab` hangs from the top
  * edge of the first section (put it inside a position:relative hero). The link
  * of the section on screen is marked. On phones a menu button opens
- * MenuOverlay. While the bar is clear, a section under it marked
- * data-nav="dark" turns its text light and one marked data-nav="light" turns
- * it dark, so it reads over a light hero on a dark site and the other way round.
+ * MenuOverlay. While the bar is clear, its text turns light over a dark
+ * section and dark over a light one, by what is painted there, so it reads over
+ * a light hero on a dark site and the other way round. Over a photo, where the
+ * paint cannot tell, a section marked data-nav="dark" or "light" decides.
  */
+const shadeCache = new Map<string, number[]>();
+let pen: CanvasRenderingContext2D | null | undefined;
+const rgba = (value: string) => {
+  pen ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!pen) return [0, 0, 0, 0];
+  if (!shadeCache.has(value)) {
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillStyle = 'rgba(0, 0, 0, 0)';
+    pen.fillStyle = value;
+    pen.fillRect(0, 0, 1, 1);
+    shadeCache.set(value, [...pen.getImageData(0, 0, 1, 1).data]);
+  }
+  return shadeCache.get(value)!;
+};
+
+/**
+ * 'dark' or 'light': what is really painted under a point, skipping one element (the nav itself); '' for a photo or
+ * nothing painted. A hero labelled data-nav="light" that was dark made a weather page's nav dark on dark (17 Dec), so a
+ * label counts only where the paint cannot tell.
+ */
+function toneAt(x: number, y: number, skip: Element | null): string {
+  for (const el of document.elementsFromPoint(x, y)) {
+    if (skip?.contains(el)) continue;
+    if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME)$/.test(el.tagName)) return '';
+    const look = getComputedStyle(el);
+    if (/url\(/.test(look.backgroundImage)) return '';
+    const stops = look.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)/g) ?? [];
+    const shades = [look.backgroundColor, ...stops].map(rgba).filter((c) => c[3] > 128).map(([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255).sort((a, b) => a - b);
+    if (shades.length) return shades[shades.length >> 1] < 0.5 ? 'dark' : 'light';
+  }
+  return '';
+}
+
 export function SiteNav({
   variant = 'bar',
   brand,
@@ -84,17 +118,19 @@ export function SiteNav({
   const [over, setOver] = useState<string | undefined>();
   const [active, setActive] = useState('');
   const [open, setOpen] = useState(false);
+  const bar = useRef<HTMLElement>(null);
   useEffect(() => {
     let raf = 0;
     const check = () => {
       raf = 0;
       setSolid(window.scrollY > solidAfter);
-      // The topmost marked section under the bar's middle line: stacked sections overlap, the last one drawn wins.
+      // What is painted under the bar's middle line; where that cannot tell (a photo), the topmost marked section:
+      // stacked sections overlap, the last one drawn wins.
       const under = [...document.querySelectorAll<HTMLElement>('[data-nav]')].filter((el) => {
         const r = el.getBoundingClientRect();
         return r.top <= 40 && r.bottom >= 40;
       });
-      setOver(under.at(-1)?.dataset.nav);
+      setOver(toneAt(window.innerWidth / 2, 40, bar.current) || under.at(-1)?.dataset.nav);
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(check);
@@ -121,7 +157,7 @@ export function SiteNav({
     return () => io.disconnect();
   }, [links]);
   return (
-    <header className={`k-site-nav k-site-nav-${variant}${solid ? ' solid' : over === 'dark' ? ' over-dark' : over === 'light' ? ' over-light' : ''}`}>
+    <header ref={bar} className={`k-site-nav k-site-nav-${variant}${solid ? ' solid' : over === 'dark' ? ' over-dark' : over === 'light' ? ' over-light' : ''}`}>
       <a className="k-site-brand" href="#top">{brand}</a>
       <nav className="k-site-links" aria-label="Main">
         {links.map((link) => (

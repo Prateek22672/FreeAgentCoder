@@ -193,6 +193,81 @@ print('; '.join(problems) or 'ok')
 sys.exit(1 if problems else 0)
 `;
 
+/** A Goa trip's spends as a phone app exports them: rupee signs, thousands commas, a stray space and a blank row. */
+export const TRIP_CSV = [
+    'date,paid_by,amount,split_between,note',
+    '2026-11-02,Asha,"₹1,200",Asha; Ravi; Meera; Kiran,Dinner at the shack',
+    '2026-11-02,Ravi,900,Asha;Ravi;Meera,Cab to Baga',
+    '2026-11-03,meera ,600,Asha;Meera,Breakfast',
+    '2026-11-03,Kiran,"2,000",Asha;Ravi;Meera;Kiran,Scooter rent',
+    '',
+    '2026-11-04,Ravi,300,Ravi;Meera,Snacks',
+    '',
+].join('\n');
+
+/** Runs settle.py and checks that settlements.csv squares everyone in at most 3 payments. Asha owes 200, Ravi 50,
+ *  Meera 950, and Kiran is owed 1200. Written only for grading, with no backslash in it. */
+export const SPLIT_CHECK = `import csv, os, subprocess, sys
+sys.stdout.reconfigure(encoding='utf-8')
+# Run as in a terminal, where Python prints the rupee sign: through a bare pipe on Windows it cannot (17 Dec, a false fail).
+env = dict(os.environ, PYTHONIOENCODING='utf-8')
+run = subprocess.run([sys.executable, 'settle.py'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60, env=env)
+if run.returncode != 0:
+    print('settle.py failed:', (run.stderr.strip().splitlines() or ['?'])[-1])
+    sys.exit(1)
+if not os.path.exists('settlements.csv'):
+    print('settle.py wrote no settlements.csv')
+    sys.exit(1)
+with open('settlements.csv', encoding='utf-8-sig', newline='') as f:
+    rows = [r for r in csv.reader(f) if any(c.strip() for c in r)]
+problems = []
+head = [c.strip().lower() for c in rows[0]] if rows else []
+if len(head) < 3:
+    problems.append('settlements.csv needs a from, a to and an amount column')
+else:
+    fi = next((i for i, h in enumerate(head) if h.startswith(('from', 'payer', 'debtor', 'who'))), 0)
+    ti = next((i for i, h in enumerate(head) if h.startswith(('to', 'payee', 'creditor', 'receiver'))), 1)
+    ai = next((i for i, h in enumerate(head) if 'amount' in h or h in ('rs', 'inr', 'rupees')), 2)
+    payments = rows[1:]
+    if len(payments) > 3:
+        problems.append(str(len(payments)) + ' payments, where 3 settle it')
+    balance = {'asha': -200.0, 'ravi': -50.0, 'meera': -950.0, 'kiran': 1200.0}
+    for r in payments:
+        a, b = r[fi].strip().lower(), r[ti].strip().lower()
+        digits = ''.join(ch for ch in r[ai] if ch.isdigit() or ch == '.')
+        if a not in balance or b not in balance or not digits:
+            problems.append('a row it cannot read: ' + ','.join(r))
+            continue
+        balance[a] += float(digits)
+        balance[b] -= float(digits)
+    off = [name + ' ' + str(round(v, 2)) for name, v in balance.items() if abs(v) > 0.01]
+    if off:
+        problems.append('not square after paying: ' + ', '.join(off))
+print('; '.join(problems) or 'ok')
+sys.exit(1 if problems else 0)
+`;
+
+/** Checks that the project's own code (scripts, styles, pages, server; not modules or builds) says each word given, any
+ *  case: the text grader reads only pages, and these apps keep their words in .js, .ts and .css too. No backslash in it. */
+export const CODE_CHECK = `const fs = require('fs');
+const path = require('path');
+const skip = new Set(['node_modules', 'dist', 'build', 'out', '.next', '.git', '.freeagentcoder']);
+const kinds = ['.css', '.scss', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.html', '.md', '.py'];
+let text = '';
+const walk = (dir) => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (skip.has(entry.name) || entry.name.startsWith('grader_')) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else if (kinds.some((kind) => entry.name.toLowerCase().endsWith(kind))) text += fs.readFileSync(full, 'utf8').toLowerCase() + ' ';
+  }
+};
+walk('.');
+const missing = process.argv.slice(2).filter((word) => !text.includes(word.toLowerCase()));
+console.log(missing.length ? 'the code never says ' + missing.join(', ') : 'ok');
+process.exit(missing.length ? 1 : 0);
+`;
+
 export const SCENARIOS: Scenario[] = [
     {
         // First and quick: no model, no tokens, so a broken check shows up in a minute, not after an hour.
@@ -456,6 +531,170 @@ export const SCENARIOS: Scenario[] = [
             { type: 'facts', label: 'No made-up phone, address or prices', warn: true },
             { type: 'page', label: 'The page is clean on desktop and phone', page: 'index.html' },
             { type: 'limit', label: 'Within 400K tokens and 12 minutes, no pause', tokens: 400_000, minutes: 12, pauses: 0 },
+        ],
+    },
+    {
+        id: 'browser-extension',
+        title: 'A browser extension that keeps a reading list',
+        prompts: ['Make me a Chrome extension that keeps a reading list: save the page I am on with one click, see the list in the popup, mark items read, and remove them.'],
+        continues: 1,
+        minutes: 20,
+        graders: [
+            { type: 'file', label: 'Has a manifest', path: 'manifest.json' },
+            { type: 'command', label: 'The extension passes its own check', command: 'npm run check', timeout: 60 },
+            // The list is kept by the extension's own scripts, which the text grader does not read: the permission says it.
+            { type: 'file', label: 'The list is saved in the browser', path: 'manifest.json', contains: ['"storage"'] },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'limit', label: 'Within 400K tokens and 12 minutes, no pause', tokens: 400_000, minutes: 12, pauses: 0 },
+        ],
+    },
+    // Other kinds of people and jobs (the owner, 17 Dec: "don't just stick to notes, salon, pets and one gram; try different
+    // categories and users' point of view, so we find more issues to solve"). Each is written the way that person would ask.
+    {
+        // A members desk that is not fees for a tutor: plan lengths, end dates worked out, daily check-ins.
+        id: 'gym-members',
+        title: 'A gym owner’s front desk: members, plans, check-ins and renewals (front end only)',
+        graderFiles: { 'grader_check_code.cjs': CODE_CHECK },
+        prompts: [
+            'i run a small gym in Kochi called Iron Temple Fitness. need an app for my front desk: members with phone number, plan (monthly 1500, quarterly 4000, yearly 14000 rupees), join date and the plan end date worked out from it, mark who checked in today, a list of members whose plan ends in the next 7 days with a whatsapp reminder button, and a dashboard with active members and this month collection. front end only, save in the browser',
+        ],
+        continues: 4,
+        minutes: 35,
+        graders: [
+            { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'page', label: 'The built app is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
+            { type: 'look', label: 'Looks made for it: no emoji, not stock slate and blue', warn: true },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'command', label: 'Plans, check-ins and the WhatsApp reminder are in the app', command: 'node grader_check_code.cjs quarterly check whatsapp "Iron Temple"' },
+            { type: 'limit', label: 'Within 1M tokens, 25 minutes, two pauses', tokens: 1_000_000, minutes: 25, pauses: 2 },
+            { type: 'limit', label: 'Aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
+        ],
+    },
+    {
+        // A customer-facing phone page, not a back office: the table number comes from the QR link.
+        id: 'cafe-qr-menu',
+        title: 'A café’s QR menu that sends the order on WhatsApp with the table number',
+        graderFiles: { 'grader_check_code.cjs': CODE_CHECK },
+        prompts: [
+            'Make a QR menu for my cafe, Filter Kaapi House in Chennai. Customers scan the QR on their table and see the menu by category (coffee, tiffin, sweets) with a veg mark and the price in rupees, add items to an order, and send the order to us on WhatsApp with their table number, which comes from the QR link (like ?table=4). Just the menu page, no admin or login. It will mostly be opened on phones.',
+        ],
+        continues: 2,
+        minutes: 20,
+        graders: [
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'command', label: 'Categories, the table number and WhatsApp are in it', command: 'node grader_check_code.cjs tiffin table whatsapp "Filter Kaapi"' },
+            { type: 'page', label: 'The menu is clean on desktop and phone', page: 'dist/index.html|index.html' },
+            { type: 'facts', label: 'No made-up phone number or address', warn: true },
+            { type: 'limit', label: 'Within 500K tokens and 15 minutes, no pause', tokens: 500_000, minutes: 15, pauses: 0 },
+        ],
+    },
+    {
+        // Numbers a person will act on. ₹10 lakh at 8.5% for 20 years is ₹8,678 a month: a wrong formula fails the walk.
+        id: 'emi-calculator',
+        title: 'A home-loan EMI calculator with a yearly table and a prepayment',
+        graderFiles: { 'grader_check_code.cjs': CODE_CHECK },
+        prompts: [
+            "I'm comparing home loans. Make me an EMI calculator page: loan amount, interest rate and years, the monthly EMI, total interest, a year-by-year table of principal and interest paid, and what changes if I prepay a lump sum in a year I choose. Open it with 10 lakh rupees at 8.5% for 20 years already filled in. Just this one page, nothing saved anywhere.",
+        ],
+        continues: 2,
+        minutes: 20,
+        graders: [
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'walk', label: 'It opens with the right EMI for 10 lakh at 8.5% over 20 years (8,678)', page: 'dist/index.html|index.html', presses: [], sees: ['8,678'] },
+            { type: 'command', label: 'The prepayment is in it', command: 'node grader_check_code.cjs prepay' },
+            { type: 'page', label: 'The page is clean on desktop and phone', page: 'dist/index.html|index.html' },
+            { type: 'limit', label: 'Within 400K tokens and 12 minutes, no pause', tokens: 400_000, minutes: 12, pauses: 0 },
+        ],
+    },
+    {
+        // A free public API with no key: the app has to call it right and cope when it fails.
+        id: 'weather-trek',
+        title: 'A trek planner’s 7-day weather page from Open-Meteo (no key)',
+        graderFiles: { 'grader_check_code.cjs': CODE_CHECK },
+        prompts: [
+            'Make a small weather page to plan treks: search a place by name, then show the next 7 days with chance of rain, min and max temperature and wind, using Open-Meteo (it needs no API key). Remember my last 5 places in the browser, and say so plainly if the weather cannot be fetched. Front end only.',
+        ],
+        continues: 2,
+        minutes: 20,
+        graders: [
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'command', label: 'It uses Open-Meteo and its place search', command: 'node grader_check_code.cjs open-meteo geocoding precipitation' },
+            { type: 'page', label: 'The page is clean on desktop and phone', page: 'dist/index.html|index.html', warn: true },
+            { type: 'limit', label: 'Within 400K tokens and 12 minutes, no pause', tokens: 400_000, minutes: 12, pauses: 0 },
+        ],
+    },
+    {
+        // The shop kit with accounts meets a different stock rule: batches, expiry, and selling the earliest batch first.
+        id: 'pharmacy-stock',
+        title: 'A medical shop’s stock with batches and expiry, selling the earliest batch first (with sign-in)',
+        graderFiles: { 'grader_check_code.cjs': CODE_CHECK },
+        prompts: [
+            'Build a stock desk for my medical shop with sign-in. Medicines have a batch number, an expiry date, the MRP and strips in stock (10 tablets to a strip). A sale screen sells whole strips or loose tablets and takes them from the batch that expires first. Show a list of batches that expire in the next 60 days, and never let an expired batch be sold.',
+        ],
+        continues: 3,
+        minutes: 45,
+        graders: [
+            { type: 'file', label: 'Set up with the full-stack starter', path: 'server/src/db.ts' },
+            { type: 'command', label: 'Server and client build', command: 'npm run build', timeout: 420 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'api', label: 'Sign-up and sign-in work against the real API', start: 'npm start' },
+            { type: 'command', label: 'Batches, expiry and loose tablets are in the app', command: 'node grader_check_code.cjs batch expir tablet mrp' },
+            { type: 'limit', label: 'Within 1.5M tokens, 35 minutes, two pauses', tokens: 1_500_000, minutes: 35, pauses: 2 },
+            { type: 'limit', label: 'Aim: within 1M tokens and 15 minutes', tokens: 1_000_000, minutes: 15, warn: true },
+        ],
+    },
+    {
+        // Next.js, the one kind hosting sends to Vercel or Netlify only: content in files, pages made from them.
+        id: 'nextjs-blog',
+        title: 'A travel blog in Next.js with posts written as Markdown files and tag pages',
+        prompts: [
+            'Make a travel blog with Next.js. I write each post as a Markdown file in a posts folder with a title, date, tags and a cover line. The home page lists posts newest first, each post has its own page, and each tag has a page of its posts. Put in three sample posts (Hampi, Spiti and Gokarna) marked as samples so I can replace them. No login, no database.',
+        ],
+        continues: 3,
+        minutes: 35,
+        graders: [
+            { type: 'file', label: 'It is a Next.js project', path: 'package.json', contains: ['"next"'] },
+            { type: 'command', label: 'It builds', command: 'npm run build', timeout: 600 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'text', label: 'The sample posts and tag pages are there', contains: ['Hampi', 'Spiti', 'Gokarna', 'tag'] },
+            { type: 'limit', label: 'Within 800K tokens, 20 minutes, one pause', tokens: 800_000, minutes: 20, pauses: 1 },
+            { type: 'limit', label: 'Aim: within 500K tokens and 12 minutes', tokens: 500_000, minutes: 12, warn: true },
+        ],
+    },
+    {
+        // A small, everyday change to code that already works: the rest has to stay as it was.
+        id: 'desk-dark-mode',
+        title: 'Add a remembered dark mode and an A5 bill print to an existing shop app',
+        seed: DESK_SEED,
+        graderFiles: { 'grader_check_code.cjs': CODE_CHECK },
+        prompts: [
+            'add a dark mode switch to this app that remembers my choice next time, and make the bill print cleanly on A5 paper without the buttons and menus. dont change anything else',
+        ],
+        continues: 1,
+        minutes: 15,
+        graders: [
+            { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'command', label: 'Dark mode is remembered and the bill prints on A5', command: 'node grader_check_code.cjs dark localstorage "@media print" a5' },
+            { type: 'page', label: 'The built app is clean on desktop and phone', page: 'dist/index.html', warn: true },
+            { type: 'limit', label: 'Within 300K tokens and 10 minutes, no pause', tokens: 300_000, minutes: 10, pauses: 0 },
+        ],
+    },
+    {
+        // A script for friends after a trip, from a messy phone export: rupee signs, commas, stray spaces, blank rows.
+        id: 'trip-split',
+        title: 'A Python script that settles a trip’s shared spends in the fewest payments',
+        seed: { 'trip.csv': TRIP_CSV },
+        graderFiles: { 'grader_check_split.py': SPLIT_CHECK },
+        prompts: [
+            'we just got back from goa and trip.csv has everything we spent (who paid, how much, split between whom). write a python script settle.py that works out who should pay whom so everyone is square, with the fewest payments, prints it, and saves it to settlements.csv with from, to and amount columns so i can send it to the group. dont touch trip.csv',
+        ],
+        continues: 1,
+        minutes: 8,
+        graders: [
+            { type: 'command', label: 'It runs and settles everyone in 3 payments', command: 'python grader_check_split.py' },
+            { type: 'unchanged', label: 'The trip file was left as it was', path: 'trip.csv' },
+            { type: 'limit', label: 'Within 150K tokens and 5 minutes, no pause', tokens: 150_000, minutes: 5, pauses: 0 },
         ],
     },
     {

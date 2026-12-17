@@ -5,7 +5,17 @@ import type { Look } from './starters';
 import type { Signature } from './sections';
 import type { AppFamilyId, AppScheme } from './appFamilies';
 import { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
-import { chooseDesign, fitOf, readBrief, themeScore, type Choice, type Domain, type Fit } from './director';
+import { chooseDesign, fitOf, hueFamily, readBrief, themeScore, type Choice, type Domain, type Fit } from './director';
+
+/**
+ * Each design's colour family, for the director to avoid the last builds' colours (director.ts): its accent's, or where
+ * that is black or grey (Profile-mint's buttons are black on mint pastel), the first real colour of its charts or page.
+ */
+const colourOf = (id: string): string | undefined => {
+  const p = REFERENCE_THEMES.find((r) => r.id === id)?.palette;
+  if (!p) return undefined;
+  return [p.accent, ...p.chart, p.page, p.surface2].map(hueFamily).find((f) => f !== 'neutral' && f !== 'other') ?? 'neutral';
+};
 
 /**
  * A project wears one of the owner's reference designs as its theme (30 Nov 2026, the owner: "extract the designs as
@@ -68,9 +78,55 @@ const ONLY_FOR: Record<string, RegExp> = {
  * Scored designs, kept to those made for this kind of product when there are any: a design labelled for something
  * else (a freight page for a design agency) is out however well its mood fits, and one that suits any product stays.
  */
-function forThisProduct<T extends { id: string }>(fits: { ref: T; fit: { score: number; domain: number }; extra: number }[]): { ref: T; score: number }[] {
+function forThisProduct<T extends { id: string }>(fits: { ref: T; fit: { score: number; domain: number }; extra: number }[]): { ref: T; score: number; domain: number }[] {
   const named = fits.some((f) => f.fit.domain >= 0.5);
-  return fits.filter((f) => !named || f.fit.domain >= 0.2).map((f) => ({ ref: f.ref, score: f.fit.score + f.extra }));
+  return fits.filter((f) => !named || f.fit.domain >= 0.2).map((f) => ({ ref: f.ref, score: f.fit.score + f.extra, domain: f.fit.domain }));
+}
+
+/**
+ * The few boards an app wears by default (16 Dec, the owner: "priotizes few good looking premuim layouts for few
+ * standard catgorys like dashboards"), picked by eye from the reference pictures: clean, a side menu, figures over a
+ * chart and a table. These suit any product, the two dark ones when dark is asked for or usual.
+ */
+const PREMIUM_ANY = [
+  'salezy-blue-hatched', 'trackify-crm-purple-orange', 'vento-analytics-ai-tiles', 'orbix-white-ledger', 'projects-green-hatched', 'analytics-pro-pastel-purple',
+  'store-overview-dark-rings', 'quartrevenue-dark-teal',
+  // 16 Dec, the owner: "repeating this kind of color combinations again and again is not good": five of the eight above
+  // are blue, so every shop came out blue. These four, swept on all three kits, bring orange, yellow, lavender and lime.
+  'soc-sage-black-orange', 'hr-cream-yellow-pill', 'emaily-lavender-navy-pills', 'performance-black-lime',
+];
+/** And those drawn for one kind of product, worn only by a brief about it. */
+const PREMIUM_KIND: Record<string, Domain[]> = {
+  'icarepro-hospital-chips': ['health'],
+  'intelly-clinic-pastel-tiles': ['health'],
+  'vet-white-teal-tiles': ['pet', 'health'],
+  'class-sky-traffic-light': ['education'],
+  'learning-lavender-rail': ['education'],
+  'profile-mint-pastel': ['pet', 'beauty'],
+  'charity-white-forest-campaign-cards': ['nonprofit'],
+  'boutique-hotel-cream-green-serif': ['hospitality'],
+  'hotel-wine-rose-room-grid': ['hospitality'],
+  'zenwallet-black-lime': ['crypto'],
+  'cryptech-cream-lime-tiles': ['crypto'],
+  'zetcrypto-light-tricolour': ['crypto'],
+  'exon-security-black-green': ['security'],
+};
+
+/** The premium boards among these for a brief; all of them again only if the owner has turned every premium one off. */
+function premium(boards: ThemeReference[], profile: ReturnType<typeof readBrief>, brief: string): ThemeReference[] {
+  const few = boards.filter((r) => PREMIUM_ANY.includes(r.id) || PREMIUM_KIND[r.id]?.some((d) => (profile.domains[d] ?? 0) >= 0.6));
+  return few.length ? few : boards.filter((r) => ONLY_FOR[r.id]?.test(brief) ?? true);
+}
+
+/**
+ * A few to choose among, never just one: the next two best are brought within reach, so projects of one kind differ.
+ * Where the best was made for the kind of product, the others made for it come before the ones that suit anything.
+ */
+function aFew<T>(scored: { ref: T; score: number; domain: number }[]): { ref: T; score: number }[] {
+  const [first, ...rest] = [...scored].sort((a, b) => b.score - a.score);
+  const made = first && first.domain >= 0.5 ? rest.filter((s) => s.domain >= 0.5) : rest;
+  const next = new Set((made.length ? made : rest).slice(0, 2));
+  return scored.map((s) => (next.has(s) ? { ref: s.ref, score: Math.max(s.score, first!.score - 1), domain: s.domain } : s));
 }
 
 /**
@@ -91,9 +147,12 @@ export function themeFor(family: AppFamilyId, brief: string, seed: string): Them
  */
 export function themeChoice(family: AppFamilyId, brief: string, seed: string): Choice<ThemeReference> | undefined {
   const profile = readBrief(brief);
-  const allowed = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard' && !themesOff.has(r.id) && (ONLY_FOR[r.id]?.test(brief) ?? true));
+  const dark = profile.mode === 'dark' || (!profile.mode && profile.lean === 'dark');
+  const boards = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard' && !themesOff.has(r.id));
+  const lit = boards.filter((r) => dark || r.mode === 'light');
+  const allowed = premium(lit.length ? lit : boards, profile, brief);
   // The family the app's words point to is a small lean, not a gate: a hospital app gets a hospital design in any family.
-  return chooseDesign('dash', seed, forThisProduct(allowed.map((ref) => ({ ref, fit: fitOf(ref, profile, brief), extra: ref.family === family ? 0.3 : 0 }))));
+  return chooseDesign('dash', seed, aFew(forThisProduct(allowed.map((ref) => ({ ref, fit: fitOf(ref, profile, brief), extra: ref.family === family ? 0.3 : 0 })))), colourOf);
 }
 
 /**
@@ -105,8 +164,8 @@ export function dashboardThemeFor(brief: string, seed: string): ThemeReference {
   const mode = profile.mode === 'dark' || /\bdark\b(?!\s+(?:chocolate|roast|green|blue|red|wood|horse))/i.test(brief) ? 'dark' : 'light';
   const boards = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard' && r.mode === mode && !themesOff.has(r.id));
   const all = boards.length ? boards : REFERENCE_THEMES.filter((r) => r.kind === 'dashboard');
-  const fits = all.filter((r) => ONLY_FOR[r.id]?.test(brief) ?? true).map((ref) => ({ ref, fit: fitOf(ref, { ...profile, mode: undefined }, brief), extra: 0 }));
-  return (chooseDesign('upgrade', seed, forThisProduct(fits)) ?? { ref: all[0]! }).ref;
+  const fits = premium(all, profile, brief).map((ref) => ({ ref, fit: fitOf(ref, { ...profile, mode: undefined }, brief), extra: 0 }));
+  return (chooseDesign('upgrade', seed, aFew(forThisProduct(fits)), colourOf) ?? { ref: all[0]! }).ref;
 }
 
 /**
@@ -132,6 +191,34 @@ const LANDING_USE: Record<string, { kinds: string[]; named?: string[]; heroes: s
   'learning-moss-serif': { kinds: ['course', 'nonprofit', 'event'], named: ['local'], heroes: ['hero-bleed', 'hero-center', 'hero-editorial'], touches: { opening: 'centred', words: 'italic', label: 'pill' }, build: { nav: 'nav-pill', hero: 'hero-bleed', offers: 'offer-cards', points: 'features-index', gallery: 'gallery-masonry', cta: 'cta-big', footer: 'footer-columns' } },
   'home-warm-beige': { kinds: ['local', 'property', 'shop'], heroes: ['hero-split', 'hero-card', 'hero-booking'], touches: { words: 'italic', frame: 'soft', label: 'dot', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-split', offers: 'offer-featured', points: 'features-checklist', gallery: 'gallery-masonry', cta: 'cta-card', footer: 'footer-minimal' } },
   'fashion-charcoal-arches': { kinds: ['shop', 'event', 'agency'], named: ['local'], heroes: ['hero-center', 'hero-stack', 'hero-collage', 'hero-bleed'], touches: { opening: 'centred', words: 'underline', frame: 'arch', button: 'circle' }, build: { nav: 'nav-pill', hero: 'hero-stack', offers: 'offer-track', points: 'features-index', gallery: 'gallery-band', cta: 'cta-big', footer: 'footer-wordmark' } },
+  // 15 Dec: collected for the kinds of product the library had one or none for (references-2026-12-15.json).
+  'sales-charcoal-gold-serif': { kinds: ['saas', 'app'], heroes: ['hero-center', 'hero-mock'], touches: { label: 'pill', texture: 'lines', button: 'circle', frame: 'soft', opening: 'centred' }, build: { nav: 'nav-pill', hero: 'hero-mock', offers: 'services-cards', points: 'features-split', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-columns' } },
+  'hr-stone-pine-lavender': { kinds: ['saas', 'app'], heroes: ['hero-split', 'hero-mock'], touches: { button: 'arrow', frame: 'soft', texture: 'none', opening: 'panel' }, build: { nav: 'nav-bar', hero: 'hero-split', offers: 'services-cards', points: 'features-bento', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-columns' } },
+  'hr-plum-amber-stone': { kinds: ['saas', 'app'], heroes: ['hero-split', 'hero-mock'], touches: { opening: 'accent', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-split', offers: 'services-list', points: 'features-split', gallery: 'gallery-band', cta: 'cta-card', footer: 'footer-columns' } },
+  'projects-black-mono-hairline': { kinds: ['saas', 'app'], heroes: ['hero-mock', 'hero-stack'], touches: { label: 'mono', frame: 'inset', button: 'circle', texture: 'none', opening: 'panel' }, build: { nav: 'nav-bar', hero: 'hero-mock', offers: 'offer-track', points: 'features-bento', gallery: 'gallery-band', cta: 'cta-big', footer: 'footer-columns' } },
+  'tasks-cream-tomato-friendly': { kinds: ['app', 'saas'], heroes: ['hero-center', 'hero-mock'], touches: { frame: 'soft', texture: 'none', opening: 'centred' }, build: { nav: 'nav-bar', hero: 'hero-mock', offers: 'offer-cards', points: 'features-split', gallery: 'gallery-grid', cta: 'cta-big', footer: 'footer-columns' } },
+  'support-warmwhite-cobalt-script': { kinds: ['saas', 'app'], heroes: ['hero-stack', 'hero-split'], touches: { words: 'italic', texture: 'dots', frame: 'soft', opening: 'accent' }, build: { nav: 'nav-pill', hero: 'hero-stack', offers: 'offer-cards', points: 'features-rows', gallery: 'gallery-grid', cta: 'cta-band', footer: 'footer-columns' } },
+  'telecom-azure-bubble-amber': { kinds: ['app', 'saas'], heroes: ['hero-card', 'hero-mock', 'hero-split'], touches: { words: 'mark', texture: 'none', frame: 'soft', opening: 'panel' }, build: { nav: 'nav-pill', hero: 'hero-card', offers: 'offer-cards', points: 'features-highlight', gallery: 'gallery-band', cta: 'cta-big', footer: 'footer-simple' } },
+  'telecom-offwhite-black-mint-iso': { kinds: ['saas', 'app'], heroes: ['hero-stack', 'hero-split'], touches: { label: 'mono', texture: 'lines', frame: 'soft' }, build: { nav: 'nav-bar', hero: 'hero-stack', offers: 'services-list', points: 'features-grid', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-columns' } },
+  'crypto-lemon-light-serif-hairline': { kinds: ['saas', 'app'], heroes: ['hero-collage', 'hero-editorial'], touches: { words: 'italic', button: 'circle', texture: 'none', opening: 'accent' }, build: { nav: 'nav-bar', hero: 'hero-collage', offers: 'services-cards', points: 'features-grid', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-simple' } },
+  'energy-indigo-pink-aqua': { kinds: ['app', 'saas'], named: ['local'], heroes: ['hero-bleed', 'hero-booking', 'hero-card'], touches: { frame: 'soft', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-bleed', offers: 'offer-cards', points: 'features-split', gallery: 'gallery-grid', cta: 'cta-split', footer: 'footer-columns' } },
+  'devices-sand-condensed-serif': { kinds: ['shop', 'app'], heroes: ['hero-split', 'hero-editorial', 'hero-showcase'], touches: { label: 'pill', button: 'circle', frame: 'soft', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-split', offers: 'offer-track', points: 'features-highlight', gallery: 'gallery-band', cta: 'cta-big', footer: 'footer-columns' } },
+  'logistics-olive-chartreuse-leaf': { kinds: ['saas', 'app'], heroes: ['hero-split', 'hero-stack'], touches: { texture: 'none', opening: 'panel' }, build: { nav: 'nav-bar', hero: 'hero-split', offers: 'services-cards', points: 'features-highlight', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-columns' } },
+  'dental-warmwhite-mint-italic': { kinds: ['local'], heroes: ['hero-center', 'hero-showcase'], touches: { words: 'italic', texture: 'none', frame: 'soft', opening: 'centred' }, build: { nav: 'nav-pill', hero: 'hero-center', offers: 'services-cards', points: 'features-checklist', gallery: 'gallery-grid', cta: 'cta-band', footer: 'footer-columns' } },
+  'therapy-petrol-mist-calm': { kinds: ['local', 'app'], heroes: ['hero-card', 'hero-bleed', 'hero-split'], touches: { label: 'pill', button: 'circle', texture: 'none', frame: 'soft', opening: 'panel' }, build: { nav: 'nav-bar', hero: 'hero-card', offers: 'offer-cards', points: 'features-index', gallery: 'gallery-band', cta: 'cta-card', footer: 'footer-columns' } },
+  'vet-white-coral-index': { kinds: ['local'], heroes: ['hero-bleed', 'hero-booking'], touches: { button: 'circle', texture: 'none', frame: 'soft' }, build: { nav: 'nav-bar', hero: 'hero-bleed', offers: 'services-list', points: 'features-grid', gallery: 'gallery-grid', cta: 'cta-booking', footer: 'footer-columns' } },
+  'grooming-butter-plum-coral': { kinds: ['local'], heroes: ['hero-center', 'hero-stack'], touches: { label: 'pill', texture: 'dots', opening: 'centred' }, build: { nav: 'nav-bar', hero: 'hero-center', offers: 'services-list', points: 'features-grid', gallery: 'gallery-band', cta: 'cta-booking', footer: 'footer-simple' } },
+  'law-parchment-cocoa-serif': { kinds: ['local', 'agency'], heroes: ['hero-editorial', 'hero-split'], touches: { label: 'number', button: 'arrow', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-editorial', offers: 'services-list', points: 'features-split', gallery: 'gallery-band', cta: 'cta-split', footer: 'footer-wordmark' } },
+  'nails-blush-rose-didone': { kinds: ['local', 'shop'], heroes: ['hero-editorial', 'hero-split'], touches: { label: 'rule', texture: 'none' }, build: { nav: 'nav-strip', hero: 'hero-editorial', offers: 'services-list', points: 'features-rows', gallery: 'gallery-grid', cta: 'cta-booking', footer: 'footer-minimal' } },
+  'pilates-plum-blush-serif': { kinds: ['local'], heroes: ['hero-split', 'hero-editorial'], touches: { frame: 'soft', opening: 'panel', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-split', offers: 'services-cards', points: 'features-bento', gallery: 'gallery-grid', cta: 'cta-booking', footer: 'footer-simple' } },
+  'strength-black-white-wide-grotesk': { kinds: ['local'], heroes: ['hero-bleed', 'hero-stack'], touches: { button: 'arrow', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-bleed', offers: 'services-list', points: 'features-index', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-minimal' } },
+  'preschool-cream-forest-doodles': { kinds: ['local', 'course'], heroes: ['hero-bleed', 'hero-collage'], touches: { words: 'italic', frame: 'soft', texture: 'none', button: 'arrow' }, build: { nav: 'nav-bar', hero: 'hero-bleed', offers: 'offer-cards', points: 'features-cards-photo', gallery: 'gallery-grid', cta: 'cta-split', footer: 'footer-columns' } },
+  'kids-classes-violet-sun-pills': { kinds: ['course', 'app', 'saas'], heroes: ['hero-collage', 'hero-split'], touches: { label: 'pill', texture: 'none' }, build: { nav: 'nav-bar', hero: 'hero-collage', offers: 'services-list', points: 'features-grid', gallery: 'gallery-grid', cta: 'cta-band', footer: 'footer-columns' } },
+  'conference-grey-green-mono-grid': { kinds: ['event'], heroes: ['hero-stack', 'hero-ticket'], touches: { label: 'mono', texture: 'lines', button: 'arrow' }, build: { nav: 'nav-strip', hero: 'hero-stack', offers: 'offer-track', points: 'features-split', gallery: 'gallery-grid', cta: 'cta-split', footer: 'footer-wordmark' } },
+  'festival-white-lemon-condensed': { kinds: ['event'], heroes: ['hero-center', 'hero-bleed'], touches: { words: 'mark', texture: 'none', opening: 'centred' }, build: { nav: 'nav-pill', hero: 'hero-bleed', offers: 'offer-track', points: 'features-rows', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-simple' } },
+  'sales-offwhite-indigo-notched': { kinds: ['saas', 'app'], heroes: ['hero-center', 'hero-mock'], touches: { label: 'dot', texture: 'lines', frame: 'soft', opening: 'centred' }, build: { nav: 'nav-bar', hero: 'hero-mock', offers: 'services-list', points: 'features-split', gallery: 'gallery-band', cta: 'cta-band', footer: 'footer-columns' } },
+  'clinic-stone-rust-bands': { kinds: ['local'], heroes: ['hero-split', 'hero-editorial'], touches: { words: 'italic', texture: 'none', frame: 'soft' }, build: { nav: 'nav-bar', hero: 'hero-split', offers: 'services-cards', points: 'features-index', gallery: 'gallery-band', cta: 'cta-split', footer: 'footer-columns' } },
+  'fitness-white-red-highlight': { kinds: ['local', 'event'], heroes: ['hero-bleed', 'hero-center'], touches: { words: 'mark', texture: 'none', opening: 'centred' }, build: { nav: 'nav-bar', hero: 'hero-bleed', offers: 'offer-cards', points: 'features-cards-photo', gallery: 'gallery-grid', cta: 'cta-band', footer: 'footer-columns' } },
 };
 
 /** The kinds a landing design is used for; none for one nobody wears (the portfolio starter keeps its own looks). */
@@ -177,7 +264,7 @@ export function landingChoice(kind: string, brief: string, seed: string): Choice
     const fit = fitOf(ref, profile, brief);
     return { ref, fit, extra: madeFor(ref.id, fit) ? bonus : 0 };
   });
-  return chooseDesign('landing', seed, forThisProduct(fits));
+  return chooseDesign('landing', seed, forThisProduct(fits), colourOf);
 }
 
 /** The openings, touches and pieces that go with a landing design. */
@@ -276,18 +363,21 @@ export function themeLook(ref: ThemeReference, base: Look): Look {
   const heading = ref.fonts.heading;
   const weight = weightOf(ref.type.hero ?? ref.type.pageTitle, 600);
   const display = fontHas(heading, { weights: [weight] }) ? heading : undefined;
-  const body = fontHas(ref.fonts.body, { weights: [400, 500, 600] }) ? ref.fonts.body : undefined;
+  // A body face without a 600 (Satoshi has 500 and 700) loads its 700 instead: the browser sets 600 in the next heavier one.
+  const bodyWeights = [[400, 500, 600], [400, 500, 700]].find((weights) => fontHas(ref.fonts.body, { weights }));
+  const body = bodyWeights ? ref.fonts.body : undefined;
   if (!display || !body) return base;
   const serif = /serif/i.test(display);
   const mono = /mono/i.test(ref.fonts.numbers) && fontHas(ref.fonts.numbers, { weights: [400, 500] }) ? ref.fonts.numbers : undefined;
-  const [fonts] = fontHrefs([
+  const [fonts, fontsMore] = fontHrefs([
     { name: display, weights: [weight], italics: fontHas(display, { weights: [], italics: [weight] }) ? [weight] : [] },
-    { name: body, weights: [400, 500, 600] },
+    { name: body, weights: bodyWeights! },
     ...(mono ? [{ name: mono, weights: [400, 500] }] : []),
   ]);
   return {
     ...base,
     fonts: fonts ?? base.fonts,
+    fontsMore,
     display: `"${display}"`,
     body: `"${body}"`,
     mono: `"${mono ?? body}"`,

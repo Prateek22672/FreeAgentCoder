@@ -60,24 +60,24 @@ export const DESIGN_LABELS: Record<string, DesignLabel> = {
   // Dashboards
   'intelly-clinic-pastel-tiles': { domains: ['health'], moods: ['calm', 'warm', 'clean'] },
   'alexatel-telecom-dark-lavender': { domains: ['telecom', 'software', 'support'], moods: ['technical', 'bold'] },
-  'store-overview-dark-rings': { domains: ['commerce', 'sales'], moods: ['technical', 'bold'] },
+  'store-overview-dark-rings': { domains: ['commerce', 'sales', 'general'], moods: ['technical', 'bold'] },
   'vento-analytics-ai-tiles': { domains: ['software', 'finance', 'marketing', 'general'], moods: ['clean', 'technical'] },
   'icarepro-hospital-chips': { domains: ['health'], moods: ['clean', 'calm'] },
   'zenwallet-black-lime': { domains: ['crypto', 'finance'], moods: ['bold', 'technical'] },
   'cryptech-cream-lime-tiles': { domains: ['crypto', 'finance'], moods: ['bold', 'playful'] },
-  'trackify-crm-purple-orange': { domains: ['sales', 'marketing'], moods: ['clean', 'energetic'] },
+  'trackify-crm-purple-orange': { domains: ['sales', 'marketing', 'general'], moods: ['clean', 'energetic'] },
   'loud-black-violet-lime': { domains: ['finance'], moods: ['bold', 'energetic'] },
   'noble-olive-lime': { domains: ['finance'], moods: ['luxe', 'calm'] },
   'financia-black-neon-yellow': { domains: ['finance'], moods: ['bold', 'technical'] },
   'lumos-cream-orange': { domains: ['energy', 'devices', 'nature'], moods: ['warm', 'clean', 'natural'] },
   'exon-security-black-green': { domains: ['security', 'software'], moods: ['technical', 'bold'] },
   'rinesk-sage-lime': { domains: ['support', 'people', 'general'], moods: ['calm', 'natural', 'clean'] },
-  'salezy-blue-hatched': { domains: ['commerce', 'sales'], moods: ['clean', 'technical'] },
+  'salezy-blue-hatched': { domains: ['commerce', 'sales', 'general'], moods: ['clean', 'technical'] },
   'opspulse-frosted-yellow': { domains: ['software'], moods: ['technical', 'clean'] },
   'zetcrypto-light-tricolour': { domains: ['crypto', 'finance'], moods: ['clean', 'energetic'] },
   'emaily-lavender-navy-pills': { domains: ['marketing'], moods: ['playful', 'clean'] },
-  'quartrevenue-dark-teal': { domains: ['sales', 'commerce'], moods: ['technical', 'clean'] },
-  'orbix-white-ledger': { domains: ['finance', 'legal'], moods: ['clean', 'technical'] },
+  'quartrevenue-dark-teal': { domains: ['sales', 'commerce', 'general'], moods: ['technical', 'clean'] },
+  'orbix-white-ledger': { domains: ['finance', 'legal', 'general'], moods: ['clean', 'technical'] },
   'analytics-pro-pastel-purple': { domains: ['finance', 'software', 'general'], moods: ['calm', 'clean', 'playful'] },
   'rexora-sales-mint-orange': { domains: ['commerce', 'sales'], moods: ['clean', 'energetic', 'playful'] },
   'noteflow-kanban-orange': { domains: ['projects', 'general'], moods: ['clean', 'energetic', 'warm'] },
@@ -91,6 +91,51 @@ export const DESIGN_LABELS: Record<string, DesignLabel> = {
   'profile-mint-pastel': { domains: ['pet', 'beauty', 'kids', 'creative', 'events', 'general'], moods: ['playful', 'warm', 'calm'] },
   'performance-black-lime': { domains: ['software', 'marketing', 'fitness'], moods: ['bold', 'technical', 'energetic'] },
   'performance-sage-lime': { domains: ['fitness', 'wellness', 'finance', 'general'], moods: ['calm', 'natural', 'clean'] },
+  // 15 Dec: collected for the kinds of product the library had one or none for (references-2026-12-15.json).
+  'sales-charcoal-gold-serif': { domains: ['sales', 'finance', 'software'], moods: ['luxe', 'calm'] },
+  'hr-stone-pine-lavender': { domains: ['people', 'software', 'education', 'support'], moods: ['warm', 'calm', 'clean'] },
+  'hr-plum-amber-stone': { domains: ['people', 'finance', 'software'], moods: ['bold', 'warm'] },
+  'projects-black-mono-hairline': { domains: ['projects', 'software', 'security'], moods: ['technical', 'calm'] },
+  'tasks-cream-tomato-friendly': { domains: ['projects', 'general', 'education'], moods: ['warm', 'playful', 'clean'] },
+  'support-warmwhite-cobalt-script': { domains: ['support', 'software', 'marketing', 'sales'], moods: ['bold', 'warm', 'clean'] },
+  'telecom-azure-bubble-amber': { domains: ['telecom', 'software'], moods: ['playful', 'energetic', 'bold'] },
+  'telecom-offwhite-black-mint-iso': { domains: ['telecom', 'software', 'security'], moods: ['technical', 'bold', 'clean'] },
+  'crypto-lemon-light-serif-hairline': { domains: ['crypto', 'finance', 'software'], moods: ['editorial', 'energetic', 'playful'] },
+  'energy-indigo-pink-aqua': { domains: ['energy', 'telecom'], moods: ['playful', 'energetic', 'bold'] },
+  'devices-sand-condensed-serif': { domains: ['devices', 'wellness'], moods: ['luxe', 'calm', 'warm', 'editorial'] },
+  'logistics-olive-chartreuse-leaf': { domains: ['logistics', 'energy', 'nature', 'software'], moods: ['natural', 'calm', 'technical'] },
+  'dental-warmwhite-mint-italic': { domains: ['health', 'beauty', 'wellness'], moods: ['clean', 'calm', 'warm', 'editorial'] },
+  'therapy-petrol-mist-calm': { domains: ['health', 'wellness', 'people'], moods: ['calm', 'clean'] },
+  'vet-white-coral-index': { domains: ['pet', 'health'], moods: ['bold', 'clean', 'playful'] },
+  'grooming-butter-plum-coral': { domains: ['pet'], moods: ['playful', 'warm'] },
+  'law-parchment-cocoa-serif': { domains: ['legal', 'finance', 'property'], moods: ['luxe', 'editorial', 'warm'] },
+  'nails-blush-rose-didone': { domains: ['beauty', 'fashion', 'wellness'], moods: ['luxe', 'editorial', 'calm'] },
+  'pilates-plum-blush-serif': { domains: ['wellness', 'fitness', 'beauty'], moods: ['calm', 'luxe', 'warm'] },
+  'strength-black-white-wide-grotesk': { domains: ['fitness'], moods: ['bold', 'technical', 'editorial'] },
+  'preschool-cream-forest-doodles': { domains: ['kids', 'education'], moods: ['warm', 'playful', 'natural'] },
+  'kids-classes-violet-sun-pills': { domains: ['kids', 'education', 'software'], moods: ['playful', 'bold', 'energetic'] },
+  'conference-grey-green-mono-grid': { domains: ['events', 'software', 'creative'], moods: ['technical', 'bold', 'clean'] },
+  'festival-white-lemon-condensed': { domains: ['music', 'events', 'creative'], moods: ['bold', 'energetic', 'playful'] },
+  'logistics-white-amber-cargo-tile': { domains: ['logistics', 'commerce', 'devices'], moods: ['bold', 'clean', 'energetic'] },
+  'logistics-charcoal-sand-map': { domains: ['logistics', 'devices', 'energy', 'telecom'], moods: ['technical', 'calm', 'luxe'] },
+  'hotel-wine-rose-room-grid': { domains: ['hospitality', 'events'], moods: ['technical', 'warm', 'clean'] },
+  'boutique-hotel-cream-green-serif': { domains: ['hospitality', 'events', 'wellness', 'food'], moods: ['luxe', 'editorial', 'warm', 'natural'] },
+  'restaurant-white-black-butter-dish': { domains: ['food', 'hospitality', 'commerce'], moods: ['clean', 'bold', 'playful'] },
+  'property-navy-violet-listing-pipeline': { domains: ['property', 'projects', 'sales', 'finance'], moods: ['technical', 'luxe'] },
+  'label-analytics-navy-dot-matrix': { domains: ['music', 'creative', 'marketing', 'software'], moods: ['clean', 'technical', 'calm'] },
+  'fashion-ivory-black-serif': { domains: ['fashion', 'commerce', 'beauty', 'creative'], moods: ['editorial', 'luxe', 'clean'] },
+  'vet-white-teal-tiles': { domains: ['pet', 'health', 'wellness'], moods: ['calm', 'clean'] },
+  'class-sky-traffic-light': { domains: ['education', 'kids'], moods: ['playful', 'bold', 'energetic'] },
+  'legal-parchment-oxblood-serif': { domains: ['legal', 'finance', 'property'], moods: ['luxe', 'editorial', 'warm'] },
+  'soc-sage-black-orange': { domains: ['security', 'software', 'devices', 'telecom'], moods: ['technical', 'bold'] },
+  'events-cream-brick-poster': { domains: ['events', 'music', 'hospitality', 'creative'], moods: ['bold', 'warm', 'playful'] },
+  'charity-white-forest-campaign-cards': { domains: ['nonprofit', 'people', 'projects', 'education'], moods: ['clean', 'calm', 'technical'] },
+  'energy-grey-coral-site-map': { domains: ['energy', 'logistics', 'devices', 'property'], moods: ['calm', 'clean', 'technical'] },
+  'sales-offwhite-indigo-notched': { domains: ['sales', 'software', 'projects', 'marketing'], moods: ['clean', 'technical', 'editorial'] },
+  'clinic-stone-rust-bands': { domains: ['health', 'wellness', 'beauty'], moods: ['warm', 'editorial', 'calm'] },
+  'fitness-white-red-highlight': { domains: ['fitness', 'events', 'music'], moods: ['energetic', 'bold', 'playful'] },
+  'cafe-charcoal-coral-tiles': { domains: ['food', 'hospitality', 'events', 'commerce'], moods: ['bold', 'energetic', 'playful'] },
+  'property-sand-photo-funnel': { domains: ['property', 'hospitality', 'nature'], moods: ['warm', 'calm', 'natural'] },
 };
 
 /* ------------------------------------------------------------------ reading a brief */
@@ -344,7 +389,34 @@ export interface Choice<T> {
  * One design from the scored candidates: among those within reach of the best, the project's name picks, from the ones
  * this person has not just been given. The same project, seed and brief give the same design.
  */
-export function chooseDesign<T extends { id: string }>(scope: string, seed: string, scored: { ref: T; score: number }[]): Choice<T> | undefined {
+/**
+ * The colour family an accent belongs to, as a person would name it: three shops in a row in three different designs
+ * all came out blue (16 Dec, #067ff5, #1f76f9, #2578ff) and read as "the same colours again".
+ */
+export function hueFamily(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return 'other';
+  const n = parseInt(m[1]!, 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const light = (max + min) / 2;
+  const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1));
+  if (sat < 0.2 || light < 0.12 || light > 0.94) return 'neutral';
+  let hue = max === r ? ((g - b) / (max - min)) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
+  hue = (hue * 60 + 360) % 360;
+  return hue < 15 || hue >= 345 ? 'red' : hue < 40 ? 'orange' : hue < 80 ? 'yellow' : hue < 165 ? 'green' : hue < 200 ? 'teal' : hue < 240 ? 'blue' : hue < 290 ? 'purple' : 'pink';
+}
+
+/** How many of the latest picks' colour families the next pick avoids, when a good fit in another colour exists. */
+const RECENT_COLOURS = 2;
+
+export function chooseDesign<T extends { id: string }>(
+  scope: string,
+  seed: string,
+  scored: { ref: T; score: number }[],
+  colourOf?: (id: string) => string | undefined,
+): Choice<T> | undefined {
   if (!scored.length) return undefined;
   const sorted = [...scored].sort((a, b) => b.score - a.score || a.ref.id.localeCompare(b.ref.id));
   const top = sorted[0]!.score;
@@ -357,7 +429,14 @@ export function chooseDesign<T extends { id: string }>(scope: string, seed: stri
   // longest ago. So two pet salons in a row differ, and a library with two fits alternates between them.
   const recent = [...(memory?.recent ?? [])].reverse().slice(0, RECENT);
   const unused = pool.filter((s) => !recent.includes(s.ref.id));
-  const among = unused.length ? unused : pool.filter((s) => recent.indexOf(s.ref.id) === Math.max(...pool.map((p) => recent.indexOf(p.ref.id))));
+  // And, among those, one in another colour than the last few, when the good fits come in more than one.
+  const lastColours = new Set(recent.slice(0, RECENT_COLOURS).map((id) => colourOf?.(id)).filter(Boolean));
+  const fresh = colourOf ? unused.filter((s) => !lastColours.has(colourOf(s.ref.id))) : [];
+  // When the close fits all share those colours, a little further down the list: still a fit, in another colour.
+  const wider = colourOf && !fresh.length && lastColours.size
+    ? sorted.filter((s) => s.score >= top - 2 * MARGIN && !recent.includes(s.ref.id) && !lastColours.has(colourOf(s.ref.id)))
+    : [];
+  const among = fresh.length ? fresh : wider.length ? wider : unused.length ? unused : pool.filter((s) => recent.indexOf(s.ref.id) === Math.max(...pool.map((p) => recent.indexOf(p.ref.id))));
   const weights = among.map((s) => Math.exp(1.4 * (s.score - top)));
   const sum = weights.reduce((a, b) => a + b, 0);
   let point = (hash(key) / 0x100000000) * sum;

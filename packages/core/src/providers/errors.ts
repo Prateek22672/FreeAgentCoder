@@ -112,6 +112,9 @@ export function classify(status: number, code: string, message: string): Provide
   const m = message.toLowerCase();
   const c = code.toLowerCase();
   if (status === 401 || c.includes('invalid_api_key') || c === 'unauthenticated') return 'auth';
+  // An account the provider has switched off is a dead key, not a bad request: Groq answers 400 "Organization has been
+  // restricted" (16 Dec), which was parked for a while and tried again later in the same build.
+  if (c === 'organization_restricted' || /\b(?:organi[sz]ation|account|project|api key) (?:has been |is |was )?(?:restricted|suspended|disabled|deactivated|banned)\b/.test(m)) return 'auth';
   if (
     status === 413 ||
     c.includes('context_length') ||

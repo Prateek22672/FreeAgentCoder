@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { ToWebview } from '../shared/protocol';
+import type { NextAction, ToWebview } from '../shared/protocol';
 import { COMPANION_DIR, linkKey } from './desktop';
 
 /**
@@ -26,6 +26,32 @@ export interface RecentTask {
 }
 
 const RECENT = 3;
+
+/**
+ * A next step after the task that just ended, the same ones the panel offers under it (agent/nextActions.ts), so Fyx
+ * never works out its own. Only steps Fyx can take from the desktop: a request it sends through the inbox ("queue"), or a
+ * local address it opens. Added in 0.7.2 as an optional field: Fyx builds that do not know it read the file as before.
+ */
+export interface LiveNext {
+    id: NextAction['id'];
+    label: string;
+    /** Why it is offered now, in a few plain words. */
+    because: string;
+    /** The request to send to this window (inbox "queue"). */
+    send?: string;
+    /** A local address to open in the browser. */
+    open?: string;
+}
+
+/** The steps Fyx can take of those offered under the task, best first; a page on disk opens only in VS Code. */
+export function liveNext(next: NextAction[] | undefined): LiveNext[] | undefined {
+    const list = (next ?? []).flatMap((action): LiveNext[] => {
+        const open = action.action === 'preview' ? localAddress(action.preview?.target) : undefined;
+        const send = action.action === 'preview' ? undefined : action.prompt;
+        return open || send ? [{ id: action.id, label: action.label, because: action.because, ...(send ? { send } : {}), ...(open ? { open } : {}) }] : [];
+    });
+    return list.length ? list : undefined;
+}
 
 export interface LiveStatus {
     v: 1;
@@ -53,6 +79,8 @@ export interface LiveStatus {
     /** The project's folder, so Fyx can send work to the window that has it open. */
     folder?: string;
     recent?: RecentTask[];
+    /** Once a task ends: what to do next, best first (optional, so older Fyx builds still read the file). */
+    next?: LiveNext[];
 }
 
 const firstLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -74,7 +102,8 @@ const ENDED: Record<string, LiveState> = { completed: 'done', aborted: 'stopped'
 export function nextStatus(s: LiveStatus, m: ToWebview, now: number, project?: string): LiveStatus {
     switch (m.type) {
         case 'turnStart':
-            return { ...s, at: now, state: 'working', task: firstLine(m.prompt), project, startedAt: m.at || now, endedAt: undefined, estimate: undefined, steps: 0, doing: undefined, approval: undefined, files: undefined, preview: undefined, reply: undefined, plan: undefined };
+            // A new task: what was offered after the last one is done with, so it is never shown as still to do.
+            return { ...s, at: now, state: 'working', task: firstLine(m.prompt), project, startedAt: m.at || now, endedAt: undefined, estimate: undefined, steps: 0, doing: undefined, approval: undefined, files: undefined, preview: undefined, reply: undefined, plan: undefined, next: undefined };
         case 'text':
             // Arriving word by word: tidied when the task ends, or the spaces between the pieces would go.
             return s.state === 'working' ? { ...s, reply: `${s.reply ?? ''}${m.delta}`.slice(0, 600) } : s;
@@ -107,9 +136,9 @@ export function nextStatus(s: LiveStatus, m: ToWebview, now: number, project?: s
             const recent = finished ? [finished, ...(s.recent ?? [])].slice(0, RECENT) : (s.recent ?? []);
             // An answer given at once is no task to follow, but it is remembered with the rest.
             if (m.quiet) {
-                return { ...s, at: now, state: 'idle', task: undefined, doing: undefined, approval: undefined, reply: undefined, recent };
+                return { ...s, at: now, state: 'idle', task: undefined, doing: undefined, approval: undefined, reply: undefined, recent, next: undefined };
             }
-            return { ...s, at: now, state, endedAt: now, steps: m.steps, doing: undefined, approval: undefined, files: m.files.length, preview, reply, recent };
+            return { ...s, at: now, state, endedAt: now, steps: m.steps, doing: undefined, approval: undefined, files: m.files.length, preview, reply, recent, next: liveNext(m.next) };
         }
         default:
             return s;

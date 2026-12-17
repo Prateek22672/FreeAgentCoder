@@ -26,7 +26,7 @@ async function drive(router: ModelRouter) {
 describe('busy models', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('sets a model that never replied aside for ten minutes, not for the next step', async () => {
+  it('sets a model that never replied aside for three minutes, not for the next step', async () => {
     let now = 0;
     const newest = entry(new ScriptedProvider([silent, say('newest is back')], 'gemini'), 'gemini-3.8-flash');
     const older = entry(new ScriptedProvider([say('step 1'), say('step 2'), say('step 3')], 'gemini'), 'gemini-3.6-flash');
@@ -38,13 +38,13 @@ describe('busy models', () => {
       type: 'notice',
       message: 'gemini:gemini-3.8-flash failed (45s with no reply: busy at the provider); switching to gemini:gemini-3.6-flash.',
     });
-    now += 2 * 60_000;
+    now += 60_000;
     expect((await drive(router)).message.content).toBe('step 2');
-    now += 5 * 60_000;
+    now += 90_000;
     expect((await drive(router)).message.content).toBe('step 3');
     expect(newest.provider.requests).toHaveLength(1);
 
-    now += 4 * 60_000;
+    now += 60_000;
     expect((await drive(router)).message.content).toBe('newest is back');
   });
 
@@ -70,11 +70,34 @@ describe('busy models', () => {
     expect((await drive(router)).message.content).toBe('n4');
   });
 
+  it('goes back each time the model was only busy, at most three times a task (17 Dec)', async () => {
+    // Gemini was busy a second time and the rest of a 2M-token build ran on the fallback.
+    let now = 0;
+    const busySpell = [silent, say('gemini')];
+    const gemini = entry(new ScriptedProvider([...busySpell, ...busySpell, ...busySpell, silent, say('next task')], 'gemini'), 'gemini-3.8-flash');
+    const nvidia = entry(new ScriptedProvider(Array.from({ length: 8 }, (_, i) => say(`n${i}`)), 'nvidia'), 'nemotron');
+    const router = new ModelRouter([gemini, nvidia], { now: () => now, sleep: async () => {} });
+
+    for (let spell = 0; spell < 3; spell++) {
+      expect((await drive(router)).message.content).toMatch(/^n/);
+      now += 4 * 60_000;
+      expect((await drive(router)).message.content).toBe('gemini');
+    }
+    // A fourth busy spell: the task stays on the fallback.
+    expect((await drive(router)).message.content).toMatch(/^n/);
+    now += 4 * 60_000;
+    expect((await drive(router)).message.content).toMatch(/^n/);
+    expect(gemini.provider.requests).toHaveLength(7);
+    // A new task starts on the best model again.
+    router.newTask();
+    expect((await drive(router)).message.content).toBe('next task');
+  });
+
   it("gives the provider's other models a shorter wait while one has just been busy, for five minutes", async () => {
     // Four Gemini models in a row each got 40 to 56 seconds; the task's first reply came after nearly three minutes.
     let now = 0;
-    const newest = entry(new ScriptedProvider([silent], 'gemini'), 'gemini-3.8-flash');
-    const older = entry(new ScriptedProvider([say('from 3.6'), say('3.6 again')], 'gemini'), 'gemini-3.6-flash');
+    const newest = entry(new ScriptedProvider([silent, say('3.8 is back')], 'gemini'), 'gemini-3.8-flash');
+    const older = entry(new ScriptedProvider([say('from 3.6')], 'gemini'), 'gemini-3.6-flash');
     const nvidia = entry(new ScriptedProvider([say('never asked')], 'nvidia'), 'nemotron');
     const router = new ModelRouter([newest, older, nvidia], { now: () => now, sleep: async () => {} });
 
@@ -83,8 +106,8 @@ describe('busy models', () => {
     expect(congested).toBeLessThan(newest.provider.requests[0]!.firstReplyMs!);
     expect(congested).toBe(congestedReplyFor(0));
     now += 6 * 60_000;
-    expect((await drive(router)).message.content).toBe('3.6 again');
-    expect(older.provider.requests[1]!.firstReplyMs).toBe(firstReplyFor(0));
+    expect((await drive(router)).message.content).toBe('3.8 is back');
+    expect(newest.provider.requests[1]!.firstReplyMs).toBe(firstReplyFor(0));
   });
 
   it('sets the model aside for every key, since the provider is busy, not the key', async () => {
@@ -104,15 +127,15 @@ describe('busy models', () => {
     const older = entry(new ScriptedProvider(Array.from({ length: 6 }, (_, i) => say(`older ${i}`)), 'gemini'), 'gemini-3.6-flash');
     const router = new ModelRouter([newest, older], { now: () => now, sleep: async () => {} });
 
-    await drive(router); // busy: aside for 10 min
-    now += 11 * 60_000;
+    await drive(router); // busy: aside for 3 min
+    now += 4 * 60_000;
     router.newTask();
-    await drive(router); // busy again: aside for 20 min
-    now += 11 * 60_000;
+    await drive(router); // busy again: aside for 6 min
+    now += 4 * 60_000;
     router.newTask();
     await drive(router);
     expect(newest.provider.requests).toHaveLength(2);
-    now += 10 * 60_000;
+    now += 3 * 60_000;
     router.newTask();
     expect((await drive(router)).message.content).toBe('back');
   });
@@ -150,7 +173,7 @@ describe('busy models', () => {
     const router = new ModelRouter([newest, older], { now: () => now, sleep: async () => {} });
     await drive(router);
     const saved = router.busyModels();
-    expect(saved).toEqual({ 'gemini:gemini-3.8-flash': 10 * 60_000 });
+    expect(saved).toEqual({ 'gemini:gemini-3.8-flash': 3 * 60_000 });
 
     now = 60_000;
     const fresh = entry(new ScriptedProvider([say('never asked')], 'gemini'), 'gemini-3.8-flash');
@@ -158,7 +181,7 @@ describe('busy models', () => {
     const restarted = new ModelRouter([fresh, fallback], { now: () => now, sleep: async () => {} });
     restarted.restoreBusy({ ...saved, 'gemini:gemini-3.5-flash': 30_000, 'junk': 'x' as unknown as number });
     expect((await drive(restarted)).message.content).toBe('older after restart');
-    expect(restarted.busyModels()).toEqual({ 'gemini:gemini-3.8-flash': 10 * 60_000 });
+    expect(restarted.busyModels()).toEqual({ 'gemini:gemini-3.8-flash': 3 * 60_000 });
   });
 
   it('allows more time for a big request, within limits', () => {

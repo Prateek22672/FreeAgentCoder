@@ -1,5 +1,5 @@
 import { FYX_BETA } from '../../fyx/beta';
-import type { ToWebview } from '../../shared/protocol';
+import type { ToWebview, TurnEndReason } from '../../shared/protocol';
 import { button, h, send } from './dom';
 import buttonPic from './fyx/button.webp';
 import dayPic from './fyx/day.webp';
@@ -9,7 +9,11 @@ import showPic from './fyx/show.webp';
 import talkPic from './fyx/talk.webp';
 import widgetPic from './fyx/widget.webp';
 import { icon } from './icons';
-import { FyxIsland, liveOf } from './fyxIsland';
+import { FyxIsland } from './fyxIsland';
+import { endedHow, liveOf } from './islandView';
+import { activeText } from './transcript';
+
+export { endedHow } from './islandView';
 
 /** Fyx's island at the top of the panel (fyxIsland.ts): it greets when the panel opens and follows each task. */
 const island = new FyxIsland(
@@ -20,6 +24,36 @@ const island = new FyxIsland(
     () => send({ type: 'tryCompanion' }),
     () => send({ type: 'getFyx' }),
 );
+// Its task buttons: the same Continue the chat's own buttons send (a pause that will pick itself up gets the resume
+// card's "Continue now"), and Show in chat for the work, the OK it waits for, or how it ended.
+island.onAction = (id) => {
+    if (id === 'continue') {
+        send({ type: 'continue' });
+    } else if (id === 'resume') {
+        send({ type: 'resume', now: true });
+    } else {
+        showInChat(id);
+    }
+};
+
+/** Brings into view in the chat what the island points at, with a moment's outline so the eye finds it. */
+function showInChat(what: 'showWork' | 'showApproval' | 'showEnd'): void {
+    const last = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)].pop();
+    const turn = last(document, 'section.turn');
+    const target =
+        what === 'showApproval'
+            ? (last(document, '.card.approval:not(.resolved)') ?? last(document, '.turn.live .status-wrap'))
+            : what === 'showWork'
+              ? (last(document, '.turn.live .status-wrap') ?? turn)
+              : turn && (last(turn, '.card.error-card') ?? last(turn, '.turn-end') ?? turn);
+    if (!target) {
+        return;
+    }
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ block: what === 'showWork' ? 'end' : 'center', behavior: still ? 'auto' : 'smooth' });
+    target.classList.add('isle-target');
+    setTimeout(() => target.classList.remove('isle-target'), 1_400);
+}
 
 /** Get Fyx at work, shown on the island. */
 export function fyxInstall(step: { stage: 'downloading' | 'installing' | 'failed'; got?: number; total?: number }): void {
@@ -38,29 +72,86 @@ export function fyxIslandEl(): HTMLElement {
 
 /** The plan as last seen, so an OK given goes back to the step it was on, not to "Working". */
 let lastPlan: { status: string; content?: string }[] = [];
+/** Steps already done when this part of the task first saw its plan: its pace counts from there (taskTime.ts). */
+let planFrom: number | undefined;
+/** When the task began, by its own clock, so a replayed chat says when its last task really ended. */
+let startedAt = 0;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
+/** The Continue a pause sends, or the Wrap up: the same task carried on, under the same words. */
+const CONTINUED = /^(?:continue(?: where you left off)?[.!]?$|wrap up now:)/i;
 
-/** A task's progress for the island: started (with its words), its estimate, its plan, waiting for an OK, finished. */
-export function fyxIslandLive(
-    event: { type: 'start'; prompt: string } | { type: 'estimate'; high: number } | { type: 'plan'; todos: { status: string; content?: string }[] } | { type: 'waiting' } | { type: 'resumed' } | { type: 'end' },
-): void {
-    if (event.type === 'start') {
-        clearTimeout(idleTimer);
-        lastPlan = [];
-        island.setTask(event.prompt);
-        island.setLive({ kind: 'working', done: 0, total: 0 });
-    } else if (event.type === 'estimate') {
-        island.setEstimate(event.high);
-    } else if (event.type === 'resumed') {
-        island.setLive(lastPlan.length ? liveOf(lastPlan) : { kind: 'working', done: 0, total: 0 });
-    } else if (event.type === 'plan') {
-        lastPlan = event.todos;
-        island.setLive(liveOf(event.todos));
-    } else if (event.type === 'waiting') {
-        island.setLive({ kind: 'waiting' });
-    } else {
-        island.setLive({ kind: 'done' });
-        idleTimer = setTimeout(() => island.setLive({ kind: 'idle' }), 8_000);
+type IslandEvent =
+    | { type: 'start'; prompt: string; at?: number }
+    | { type: 'estimate'; big: boolean }
+    | { type: 'plan'; todos: { status: string; content?: string }[] }
+    | { type: 'doing'; tool: string; label: string }
+    | { type: 'waiting' }
+    | { type: 'resumed' }
+    | { type: 'resumeAt'; at?: number }
+    | { type: 'end'; reason: TurnEndReason; idle?: boolean; durationMs?: number }
+    | { type: 'reset' };
+
+/**
+ * A task as the island follows it: started (with its words and its clock), its estimate, its plan, the step it is on,
+ * waiting for an OK, a pause that picks itself up, and how it ended. A new chat, or another one opened, clears it.
+ */
+export function fyxIslandLive(event: IslandEvent): void {
+    switch (event.type) {
+        case 'start': {
+            clearTimeout(idleTimer);
+            const continued = CONTINUED.test(event.prompt.trim());
+            startedAt = event.at ?? Date.now();
+            island.setTask(event.prompt, startedAt, continued);
+            // A continued part carries the plan on from where the paused one left it, as the chat's route does.
+            if (continued && lastPlan.length) {
+                planFrom = lastPlan.filter((t) => t.status === 'completed').length;
+                island.setLive(liveOf(lastPlan, planFrom));
+            } else {
+                lastPlan = [];
+                planFrom = undefined;
+                island.setLive({ kind: 'working', done: 0, total: 0 });
+            }
+            return;
+        }
+        case 'estimate':
+            island.setEstimate(event.big);
+            return;
+        case 'plan':
+            lastPlan = event.todos;
+            planFrom ??= event.todos.filter((t) => t.status === 'completed').length;
+            island.setLive(liveOf(event.todos, planFrom));
+            return;
+        case 'doing':
+            if (event.tool !== 'todo_write') {
+                island.setDoing(activeText(event.label));
+            }
+            return;
+        case 'waiting':
+            island.setLive({ kind: 'waiting' });
+            return;
+        case 'resumed':
+            island.setLive(lastPlan.length ? liveOf(lastPlan, planFrom) : { kind: 'working', done: 0, total: 0 });
+            return;
+        case 'resumeAt':
+            island.setResumeAt(event.at);
+            return;
+        case 'reset':
+            clearTimeout(idleTimer);
+            lastPlan = [];
+            planFrom = undefined;
+            startedAt = 0;
+            island.reset();
+            return;
+        case 'end': {
+            clearTimeout(idleTimer);
+            const why = endedHow(event.reason, event.idle);
+            island.finish(why, startedAt && event.durationMs !== undefined ? startedAt + event.durationMs : Date.now());
+            // A pause or a failure stays in sight, with Continue or Try again, until something new starts; Done and a
+            // Stop go quiet after a moment.
+            if (why !== 'paused' && why !== 'failed') {
+                idleTimer = setTimeout(() => island.setLive({ kind: 'idle' }), 8_000);
+            }
+        }
     }
 }
 

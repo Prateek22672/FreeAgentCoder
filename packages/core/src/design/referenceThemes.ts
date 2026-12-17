@@ -1,9 +1,10 @@
 import type { AppFamilyId } from './appFamilies';
 
 /**
- * Design systems extracted from the references the owner chose: 30 Nov 2026 (26 dashboards, 4 landing pages), 12 Dec (7
- * dashboards) and 14 Dec (12 landing pages from the pictures shared earlier); each entry names its picture. The
- * colours were measured from the pictures' pixels; the fonts are free Google Fonts or Fontshare families matched to what
+ * Design systems extracted from reference designs: the owner's choice on 30 Nov 2026 (26 dashboards, 4 landing pages), 12
+ * Dec (7 dashboards) and 14 Dec (12 landing pages from pictures shared earlier), and on 15 Dec designs collected for the
+ * kinds of product the library had one or none for (clinics, gyms, vets, HR, telecom, hotels, logistics and more). Each
+ * entry names its picture. The colours were measured from the pictures' pixels; the fonts are free Google Fonts or Fontshare families matched to what
  * the pictures show; the type scale is for a 1440 px wide page. A project that wears one gets its colours, fonts, corners
  * and spacing as its theme, and its layout, parts and charts in its design notes; a business's page wears a landing one
  * (referenceScheme.ts says which).
@@ -3724,6 +3725,3185 @@ export const REFERENCE_THEMES: ThemeReference[] = [
     "avoid": [
       "gradients",
       "coloured buttons"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "sales-charcoal-gold-serif",
+    "file": "docs/research/design_references/landings-2026-12-15/A01-sales-charcoal-gold-serif.png",
+    "kind": "landing",
+    "family": "night",
+    "name": "Sales software, charcoal with a light serif and muted gold",
+    "fits": "sales platform, crm, revenue team, pipeline, outbound, b2b software, enterprise ai, account management, consulting, private banking, wealth, premium membership",
+    "mode": "dark",
+    "palette": {
+      "page": "#0f0f0f",
+      "surface": "#161616",
+      "surface2": "#212121",
+      "line": "#222222",
+      "ink": "#ffffff",
+      "muted": "#838383",
+      "accent": "#d4b386",
+      "onAccent": "#0f0f0f",
+      "detail": "#9e8567",
+      "positive": "#4cc38a",
+      "negative": "#ff6b5e",
+      "warning": null,
+      "chart": [
+        "#d4b386",
+        "#9c8466",
+        "#838383"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Source Serif 4",
+      "body": "Inter",
+      "numbers": "Inter"
+    },
+    "type": {
+      "hero": "64px / 300",
+      "body": "18px / 400",
+      "label": "15px / 400"
+    },
+    "radius": {
+      "card": 24,
+      "control": 28,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "Centred hero on near-black: a thin bronze announcement bar, then the navigation set inside a long hairline capsule (logo, grey links, an outlined Log In pill and a gold-outlined Get Started pill). Faint concentric hairline circles and a vertical hairline grid sit behind a small outlined status pill, a two-line light serif headline whose last words turn muted gold, a grey sans line of three claims split by thin bars, and two outlined pills. A dark product window tilts back in perspective across the lower half with a phone overlapping its left corner, and a grey logo strip closes the screen.",
+    "parts": [
+      "Outlined pill buttons, the primary one with a gold hairline, gold label and a small circled chevron at its right end.",
+      "Navigation inside a single hairline capsule that spans the content width.",
+      "Light serif headline with the closing words in muted gold, everything else white.",
+      "A grey subline of three short claims separated by thin vertical bars.",
+      "Background of faint concentric circle hairlines and grid lines, no fills.",
+      "A dark app window tilted in perspective, with one gold-tinted mention chip and a gold progress line inside.",
+      "Greyscale logo strip on the same near-black."
+    ],
+    "charts": [],
+    "signature": "A light serif headline on near-black whose last words turn muted gold, with gold-outlined pills carrying a circled chevron and faint concentric hairline circles behind.",
+    "avoid": [
+      "filled bright buttons",
+      "saturated colours",
+      "gradient backgrounds",
+      "heavy shadows",
+      "more than one accent"
+    ],
+    "solidNote": "The thin announcement bar is a bronze gradient: use solid #8a7356."
+  },
+  {
+    "id": "hr-stone-pine-lavender",
+    "file": "docs/research/design_references/landings-2026-12-15/A02-hr-stone-pine-lavender.png",
+    "kind": "landing",
+    "family": "soft-saas",
+    "name": "HR and hiring software, stone and white with pine green type and lavender tiles",
+    "fits": "hr platform, recruiting, applicant tracking, hiring, talent, onboarding, employee records, people ops, staffing agency, careers page, interview scheduling, team management",
+    "mode": "light",
+    "palette": {
+      "page": "#f7f5f1",
+      "surface": "#ffffff",
+      "surface2": "#e5def8",
+      "line": "#e4e4e4",
+      "ink": "#151a21",
+      "muted": "#6f7073",
+      "accent": "#004038",
+      "onAccent": "#ffffff",
+      "detail": "#1d0953",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#004038",
+        "#1d0953",
+        "#5b3fd6"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Figtree",
+      "body": "Figtree",
+      "numbers": "Figtree"
+    },
+    "type": {
+      "hero": "72px / 700",
+      "body": "18px / 400",
+      "label": "14px / 700"
+    },
+    "radius": {
+      "card": 16,
+      "control": 6,
+      "chip": 8
+    },
+    "spacing": {
+      "gap": 40,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "Split hero on a warm stone band under a white navigation bar: a small uppercase grey eyebrow, a two-sentence 72px headline in deep pine green, a grey paragraph, then a text link with an arrow beside a solid pine button with an arrow. The right half holds a tall rounded product card (a candidate profile and timeline) with the app icon overlapping its top. A grey 'trusted by' line and a faded logo row close the band. Below, on white, a centred section title over a bento grid of lavender tiles (bold dark title plus grey text) around one large tinted product tile and one deep navy-violet tile, then a full-width lavender band with three huge navy figures.",
+    "parts": [
+      "Solid deep pine button with white bold text and a right arrow; a plain pine text link with an arrow beside it.",
+      "Header with an outlined pine 'free trial' button next to a solid pine 'demo' button.",
+      "Lavender tiles with a bold 30px dark title and grey body, no borders, 16px corners.",
+      "One tile framed in very deep navy-violet holding a white activity card.",
+      "A wide lavender stats band with three oversized navy numbers and small bold captions.",
+      "Small uppercase grey eyebrow above the hero headline.",
+      "Product screenshots kept inside rounded light cards, never full-bleed."
+    ],
+    "charts": [],
+    "signature": "A deep pine green 72px headline on warm stone, then a bento of flat lavender tiles with one deep navy-violet tile and a lavender band of huge navy numbers.",
+    "avoid": [
+      "bright saturated buttons",
+      "dark page backgrounds",
+      "heavy shadows",
+      "more than two accent hues"
+    ],
+    "solidNote": "The large product tiles carry soft lavender-to-mint aurora washes: use solid lavender #e5def8."
+  },
+  {
+    "id": "hr-plum-amber-stone",
+    "file": "docs/research/design_references/landings-2026-12-15/A03-hr-plum-amber-stone.png",
+    "kind": "landing",
+    "family": "corporate",
+    "name": "HR and payroll platform, deep plum opening with amber buttons over warm stone",
+    "fits": "hr and payroll, global employment, workforce management, benefits, compliance, contractor payments, finance ops, device management, enterprise software, staffing, accounting, insurance",
+    "mode": "light",
+    "palette": {
+      "page": "#f2eeeb",
+      "surface": "#ffffff",
+      "surface2": "#e2d7d2",
+      "line": "#cec1b8",
+      "ink": "#000000",
+      "muted": "#4b4a50",
+      "accent": "#ffa81d",
+      "onAccent": "#000000",
+      "detail": "#7a005d",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#7a005d",
+        "#ffa81d",
+        "#4b4a50"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Inter Tight",
+      "body": "Inter",
+      "numbers": "Inter Tight"
+    },
+    "type": {
+      "hero": "48px / 600",
+      "body": "16px / 400",
+      "label": "14px / 600"
+    },
+    "radius": {
+      "card": 8,
+      "control": 2,
+      "chip": 4
+    },
+    "spacing": {
+      "gap": 48,
+      "cardPadding": 24,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A full-width deep plum opening (#4a0039) holds the navigation (white links, a square amber button), a small review line, a white two-line 48px headline with tight tracking, a pale mauve subline, a square amber button, a product-tour link and three small award columns with amber stars; the right half shows a tablet with charts held by two hands. The page then turns warm stone: a centred tightly tracked section title and grey intro, a 3 x 2 grid of offers each topped by a hairline rule (a square plum icon tile, a title, grey text, an amber-underlined 'Get a demo' link and a corner arrow), and a white banner card pairing a plum image with copy and a filled plus an outlined amber button. Alternating rows follow: copy and a stone proof card on one side, a product screenshot inside a taupe panel on the other.",
+    "parts": [
+      "Square-cornered amber buttons with black text, both in the header and the hero.",
+      "Square plum icon tiles (rounded 8px) with white line icons.",
+      "Links underlined with a 2px amber bar instead of a text underline.",
+      "Offer grid where each item starts with a thin taupe rule and ends with a corner arrow.",
+      "Proof cards on stone: a customer wordmark, one big figure and a 'Read story' link.",
+      "Product screenshots placed inside flat taupe panels.",
+      "Headlines with tight negative tracking at a medium weight."
+    ],
+    "charts": [
+      "Hero mock only: stacked horizontal bars in plum, amber and grey; a thin multi-line chart; a lavender donut ring with an amber arc."
+    ],
+    "signature": "A deep plum opening band with square amber buttons, then warm stone sections where plum icon tiles and amber-underlined links do all the colour work.",
+    "avoid": [
+      "rounded pill buttons",
+      "gradients beyond the opening band",
+      "blue or green accents",
+      "heavy shadows"
+    ],
+    "solidNote": "The plum opening deepens from #4a0039 on the left to #792056 behind the product: use solid #4a0039."
+  },
+  {
+    "id": "projects-black-mono-hairline",
+    "file": "docs/research/design_references/landings-2026-12-15/A04-projects-black-mono-hairline.png",
+    "kind": "landing",
+    "family": "night",
+    "name": "Project planning tool, monochrome near-black with hairline panels and two-tone titles",
+    "fits": "project management, issue tracking, product planning, roadmaps, software teams, sprint planning, developer tools, engineering, ai agents, code review, startups, internal tools",
+    "mode": "dark",
+    "palette": {
+      "page": "#08090a",
+      "surface": "#131415",
+      "surface2": "#1a1a1b",
+      "line": "#1a1a1b",
+      "ink": "#f7f8f8",
+      "muted": "#8a8f98",
+      "accent": "#e5e5e6",
+      "onAccent": "#08090a",
+      "detail": "#7b87f2",
+      "positive": "#4cc38a",
+      "negative": "#ff6b5e",
+      "warning": null,
+      "chart": [
+        "#7b87f2",
+        "#00c6d6",
+        "#d1b204"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Inter",
+      "body": "Inter",
+      "numbers": "Geist Mono"
+    },
+    "type": {
+      "hero": "48px / 600",
+      "body": "16px / 400",
+      "label": "12px / 400"
+    },
+    "radius": {
+      "card": 12,
+      "control": 20,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "A thin white announcement strip, then the whole site sits in a near-black frame inset 8px from the window edge with rounded top corners. Navigation: logo left, small grey links right, a light-grey pill 'Sign up'. The hero is left-aligned: a two-line 48px semibold white headline, a light pill and a dark pill button, and a small 'New' chip far right; under it a wide dark app window (sidebar, document, floating command panel) fades out at the bottom. A mono caps 'powering' label sits above a white logo row. Sections open with a two-tone title (a white first line, a grey second line); one shows four hairline step boxes joined by thin connector lines, then a three-column panel of hairline cells with text at the bottom and a circled arrow; quotes appear as plain white and pale periwinkle cards.",
+    "parts": [
+      "Section titles in two lines: the first white, the second the same size in grey.",
+      "Hairline-bordered step boxes joined by thin arrow connector lines.",
+      "Panels split into cells by 1px lines, copy pinned to the bottom, a small circled arrow button.",
+      "Primary button as a light grey pill with black text; secondary as a dark pill with white text.",
+      "Small mono uppercase labels in grey above logo rows.",
+      "A tiny indigo 'Beta' chip as the only colour besides status icons.",
+      "The page framed as an inset dark sheet with an 8px white margin around it."
+    ],
+    "charts": [],
+    "signature": "Near-black monochrome with two-tone white-then-grey section titles and hairline step boxes joined by connector lines, set as an inset dark sheet inside a thin white edge.",
+    "avoid": [
+      "coloured buttons",
+      "gradients",
+      "glows",
+      "saturated accents",
+      "big rounded colourful cards"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "tasks-cream-tomato-friendly",
+    "file": "docs/research/design_references/landings-2026-12-15/A05-tasks-cream-tomato-friendly.png",
+    "kind": "landing",
+    "family": "warm-playful",
+    "name": "Task and team planner, warm white with tomato red and small illustrated objects",
+    "fits": "to-do list, task manager, team planner, personal productivity, routines, reminders, checklists, scheduling, family organiser, small business tasks, study planner, habit tracker",
+    "mode": "light",
+    "palette": {
+      "page": "#fefdfc",
+      "surface": "#ffffff",
+      "surface2": "#ffe7db",
+      "line": "#ece7e2",
+      "ink": "#25221e",
+      "muted": "#6f6d6a",
+      "accent": "#e34432",
+      "onAccent": "#ffffff",
+      "detail": "#e39e30",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#e34432",
+        "#e39e30",
+        "#6f6d6a"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Hanken Grotesk",
+      "body": "Hanken Grotesk",
+      "numbers": "Hanken Grotesk"
+    },
+    "type": {
+      "hero": "56px / 600",
+      "body": "20px / 400",
+      "label": "14px / 500"
+    },
+    "radius": {
+      "card": 12,
+      "control": 10,
+      "chip": 6
+    },
+    "spacing": {
+      "gap": 32,
+      "cardPadding": 24,
+      "density": "airy"
+    },
+    "shadow": "soft: 0 8px 24px rgba(37,34,30,0.08) on floating task cards; buttons have a slightly darker bottom edge",
+    "layout": "Centred hero on warm white: a two-line 56px semibold headline in warm near-black, a two-line grey intro, one tomato-red button and a small grey availability note. Below it a wide product frame washed in soft peach holds a white app window with a task being typed (coloured inline chips for date, priority and assignee) and three small 'Write / Attach / Speak' tabs on top. A three-part press row (two grey quotes around a gold laurel award) follows, then a centred section with small flat illustrated objects (envelope, calendar page, chat bubble, alarm clock, check badge) scattered around the copy. Later sections pair short copy with phone or app mock-ups in peach-tinted rounded panels and a grid of soft integration cards.",
+    "parts": [
+      "One tomato-red rounded button (10px) with white bold text and a darker bottom edge.",
+      "App window inside a peach-washed rounded frame with a thin peach border.",
+      "Task line with inline tinted chips: a date chip in amber, a priority flag in red, an assignee chip.",
+      "Small flat illustrations of office objects in red, amber, sage and teal scattered around a section title.",
+      "Press row of grey quotes and a gold laurel award, no logos wall.",
+      "A small red kicker line above some section titles.",
+      "Peach-tinted rounded panels holding mock-ups beside left-aligned copy."
+    ],
+    "charts": [],
+    "signature": "Warm white with one tomato-red button, a task being typed with coloured inline chips inside a peach-washed frame, and small flat office-object illustrations scattered around the copy.",
+    "avoid": [
+      "dark sections",
+      "cold blues",
+      "dense grids",
+      "heavy borders",
+      "more than one strong accent"
+    ],
+    "solidNote": "The product frame carries a peach wash with lighter diagonal bands: use solid #ffe2d6."
+  },
+  {
+    "id": "support-warmwhite-cobalt-script",
+    "file": "docs/research/design_references/landings-2026-12-15/A06-support-warmwhite-cobalt-script.png",
+    "kind": "landing",
+    "family": "airy",
+    "name": "Customer support software, warm white with a huge grotesk headline, one cobalt script word and stippled textures",
+    "fits": "help desk, customer support, shared inbox, live chat, knowledge base, ai support agent, customer service, ticketing, customer success, contact centre, community, saas",
+    "mode": "light",
+    "palette": {
+      "page": "#faf8f7",
+      "surface": "#ffffff",
+      "surface2": "#f5f1f0",
+      "line": "#e6e1de",
+      "ink": "#33302e",
+      "muted": "#544f4c",
+      "accent": "#0064f0",
+      "onAccent": "#ffffff",
+      "detail": "#ff856d",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#203bb1",
+        "#c282ff",
+        "#65a1ff",
+        "#ff5cac"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Satoshi",
+      "body": "Satoshi",
+      "numbers": "Satoshi"
+    },
+    "type": {
+      "hero": "88px / 500",
+      "body": "17px / 400",
+      "label": "14px / 500"
+    },
+    "radius": {
+      "card": 24,
+      "control": 28,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 56,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "A floating white capsule navigation centred at the top (logo, small links, a pale-blue 'demo' pill and a cobalt 'try' pill). A stippled dot swirl of plum, cobalt and coral fills the top-right corner. The hero is a very large three-line left-aligned grotesk headline in warm charcoal whose last word is a cobalt hand-written script; below it a grey paragraph on the left and, far right, a cobalt pill and an outlined charcoal pill. A wide charcoal rounded band follows with a two-line statement (first line in a pastel gradient, second white) and three points marked by small coloured dots. After a two-row logo grid, each product gets its own big warm-grey rounded card: bold title, short text and an outlined pill on the left, a stack of white UI rows or metric cards in the middle, a light serif customer quote with a script wordmark on the right, and a stippled dot texture in blue, lilac, coral or sand rising along the card's bottom.",
+    "parts": [
+      "Headline with one word swapped for a cobalt hand-written script (a Caveat-style marker hand).",
+      "Floating white capsule navigation with two small pills at its right end.",
+      "Large outlined charcoal pills for secondary actions; cobalt pills for primary.",
+      "Big warm-grey section cards with a stippled dot texture fading up from the bottom edge.",
+      "Customer quotes set in a light serif with a hand-script company name and a small cobalt arrow.",
+      "Metric cards: a big number with a small unit, a thin segmented bar in blue, lilac and pink, and a dot legend.",
+      "A charcoal rounded band whose three points are marked by small coloured dots."
+    ],
+    "charts": [
+      "Thin segmented horizontal bars (navy, lilac, sky blue, pink) with dot legends under a big figure",
+      "A row of three ring gauges with a number inside"
+    ],
+    "signature": "An 88px charcoal grotesk headline on warm white that ends in a cobalt hand-written word, with stippled dot textures in plum, cobalt and coral rising inside big warm-grey cards.",
+    "avoid": [
+      "photographs",
+      "flat gradient fills",
+      "square buttons",
+      "dense borders",
+      "more than one solid accent"
+    ],
+    "solidNote": "The corner swirl and card textures are stippled dot gradients and the band's first line is a pastel gradient: use solid cobalt #0064f0 and coral #ff856d dots, and #e9817c for that line."
+  },
+  {
+    "id": "telecom-azure-bubble-amber",
+    "file": "docs/research/design_references/landings-2026-12-15/B01-telecom-azure-bubble-amber.png",
+    "kind": "landing",
+    "family": "warm-playful",
+    "name": "Mobile carrier, white with an azure hero card and fat bubble lettering in amber and blue",
+    "fits": "mobile plan, phone carrier, esim, prepaid sim, data plan, rewards app, consumer app, travel data, kids phone plan, home internet, subscription app, cashback",
+    "mode": "light",
+    "palette": {
+      "page": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#f7f7f7",
+      "line": "#e6e6e6",
+      "ink": "#000000",
+      "muted": "#51525c",
+      "accent": "#0071cd",
+      "onAccent": "#ffffff",
+      "detail": "#fdb022",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#0071cd",
+        "#60baff",
+        "#fdb022",
+        "#000000"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Bagel Fat One",
+      "body": "DM Sans",
+      "numbers": "DM Sans"
+    },
+    "type": {
+      "hero": "150px / 400",
+      "body": "16px / 400",
+      "label": "11px / 600"
+    },
+    "radius": {
+      "card": 32,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "soft float under the small hero card and the phone mock-up: 0 12px 32px rgba(0,0,0,0.12)",
+    "layout": "A full-width azure hero card with 40px corners sits inside the white page under a floating dark pill navigation: on the left a two-word headline in fat rounded bubble letters (the first word a paler blue, the second solid white), a short white intro and a small white card holding the two store badges and an arrow link; on the right a tilted phone mock-up and a soft 3D cloud; a white 'featured in' logo row closes the card. Below it the page runs as centred sections on white: a testimonial carousel of light grey rounded cards with the side cards faded, a section title whose first word is set in amber bubble letters over a plain medium-weight line, two tall plan cards side by side (one azure, one black) each topped by a chrome 3D object, then a black pill and an amber pill side by side; a phone screen standing on a light grey band; another bubble title in azure with a black pill under it.",
+    "parts": [
+      "Section titles that set one word in fat rounded bubble letters (amber or azure) above a plain medium-weight line.",
+      "Two tall plan cards with 32px corners, one azure and one black, each with a 3D object breaking out of the top edge, a small spaced caps tagline, a centred feature list and a white pill price button.",
+      "A small white card inside the hero holding the store badges and a text link with an arrow.",
+      "Testimonial carousel of light grey rounded cards with round avatars and a gold star row, the side cards faded out.",
+      "A black pill and an amber pill side by side as the main buttons.",
+      "A floating dark pill navigation centred at the top edge."
+    ],
+    "charts": [],
+    "signature": "Fat bubble lettering in amber and azure on white, a big azure hero card with a tilted phone, and plan cards split azure and black.",
+    "avoid": [
+      "thin serif headlines",
+      "muted grey-only palettes",
+      "square corners",
+      "long dense paragraphs",
+      "more than one display word per title"
+    ],
+    "solidNote": "The hero card and the azure plan card fade from #0071cd at the top to #60baff at the bottom; use solid #0071cd (or #2a9bf0 for a lighter panel) instead."
+  },
+  {
+    "id": "telecom-offwhite-black-mint-iso",
+    "file": "docs/research/design_references/landings-2026-12-15/B02-telecom-offwhite-black-mint-iso.png",
+    "kind": "landing",
+    "family": "corporate",
+    "name": "Telecom and network infrastructure, off-white and black bands with mint isometric drawings",
+    "fits": "telecom, voice api, messaging api, esim, iot connectivity, network infrastructure, cloud platform, developer platform, data centre, ai infrastructure, communications platform, b2b software",
+    "mode": "light",
+    "palette": {
+      "page": "#fafaf7",
+      "surface": "#f5f4ed",
+      "surface2": "#f5f4ed",
+      "line": "#e2e2dc",
+      "ink": "#000000",
+      "muted": "#585861",
+      "accent": "#000000",
+      "onAccent": "#ffffff",
+      "detail": "#84e9c6",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#000000",
+        "#60b49c",
+        "#84e9c6",
+        "#585861"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Bricolage Grotesque",
+      "body": "Inter",
+      "numbers": "Geist Mono"
+    },
+    "type": {
+      "hero": "104px / 800",
+      "body": "18px / 400",
+      "label": "12px / 600"
+    },
+    "radius": {
+      "card": 12,
+      "control": 2,
+      "chip": 2
+    },
+    "spacing": {
+      "gap": 32,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "Left-aligned hero on an off-white page: a small uppercase label, a two-line headline in a very heavy, tightly tracked grotesk at about 104px, then a two-line intro on the left with a black square button and an outlined square button at the right end of the same row. Under it a wide pale panel (12px corners) holds a thin-line diagram: five outlined boxes with mono labels on the left whose curved hairlines, each with a short coloured tick, converge into concentric rings with a mono caption. A three-column row of product groups and a mono 'in production with' logo strip close the light part. Then the page turns dark: a #1d1d1d band with a heavy white headline left, a short paragraph right and a grid-textured world map with outlined node markers, isometric grey buildings and mono bracket labels; a pure black band with three columns of isometric drawings in light grey and mint, each with a short line, mono tags and an arrow link; and a black platform section with a stacked isometric diagram beside a hairline row list.",
+    "parts": [
+      "Square-cornered black button with an uppercase label next to an outlined twin.",
+      "Uppercase mono labels and mono bracket tags such as [ REGION ] on the dark map.",
+      "A thin-line diagram of mono-labelled boxes whose lines converge into concentric rings, with short colour ticks on the lines.",
+      "Isometric drawings in light grey with mint highlights, set on black.",
+      "Dark bands with a faint square grid texture.",
+      "Row lists with a bold term left, a description and a small arrow right, separated by hairlines."
+    ],
+    "charts": [],
+    "signature": "Heavy tightly tracked grotesk headlines on off-white, then full-bleed black bands with mint isometric drawings and mono bracket labels.",
+    "avoid": [
+      "rounded pill buttons",
+      "gradients",
+      "people photography",
+      "colourful illustrations",
+      "soft pastel cards"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "crypto-lemon-light-serif-hairline",
+    "file": "docs/research/design_references/landings-2026-12-15/B03-crypto-lemon-light-serif-hairline.png",
+    "kind": "landing",
+    "family": "editorial-luxe",
+    "name": "Crypto network, lemon yellow page with light serif sentences, hairline cards and tilted posters",
+    "fits": "crypto, blockchain, web3, wallet, payments network, stablecoin, protocol, developer platform, fintech, open source, community, foundation, creative technology",
+    "mode": "light",
+    "palette": {
+      "page": "#fcff52",
+      "surface": "#fcff52",
+      "surface2": "#fcf6f1",
+      "line": "#c9cc41",
+      "ink": "#000000",
+      "muted": "#78795d",
+      "accent": "#000000",
+      "onAccent": "#fcff52",
+      "detail": "#fe11c5",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#000000",
+        "#fe11c5",
+        "#947cf1",
+        "#7eb8e9"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Spectral",
+      "body": "Inter",
+      "numbers": "Inter"
+    },
+    "type": {
+      "hero": "44px / 300",
+      "body": "18px / 300",
+      "label": "13px / 600"
+    },
+    "radius": {
+      "card": 0,
+      "control": 999,
+      "chip": 0
+    },
+    "spacing": {
+      "gap": 8,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "posters only: a soft drop shadow under the tilted poster images",
+    "layout": "A thin black announcement strip over a flat lemon-yellow page, with a pixel-block wordmark left and small sans links plus an outlined pill right. The hero is a row of six slightly tilted, crumpled poster images in pastel purple, pink, blue and green, then one long light serif sentence, a grey sans subline and an outlined pill beside a bold arrow text link, all left-aligned. Sections follow on the same yellow with lots of space: a light serif title over a 2x2 grid of square cards drawn only with thin darker-yellow hairlines (a small coloured mark, a light serif card title, small grey text); a two-line serif title with a bold arrow link at the far right; a horizontal carousel of tall hairline cards with small black pixel icons at the top and round outlined arrow buttons under it; and a closing title with one italic serif phrase above another row of tilted posters.",
+    "parts": [
+      "Cards drawn only with darker-yellow hairlines: no fill, no corners, text at the bottom.",
+      "Long sentence headlines in a light serif, with one phrase switched to italic.",
+      "Outlined pill buttons and bold small text links with an arrow.",
+      "Rows of slightly tilted, crumpled poster images used as the main visual.",
+      "Small black pixel-block icons at the top of each card.",
+      "Round outlined arrow buttons for the carousel."
+    ],
+    "charts": [],
+    "signature": "One flat lemon-yellow page, light serif sentences, hairline-only cards and rows of tilted art posters.",
+    "avoid": [
+      "dark backgrounds",
+      "neon accents on black",
+      "gradients",
+      "filled or shadowed cards",
+      "heavy bold headlines"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "energy-indigo-pink-aqua",
+    "file": "docs/research/design_references/landings-2026-12-15/B04-energy-indigo-pink-aqua.png",
+    "kind": "landing",
+    "family": "night",
+    "name": "Energy supplier, deep indigo with darker rounded panels, hot pink buttons and aqua headings",
+    "fits": "energy supplier, electricity, gas, solar, heat pump, ev charging, smart tariff, home energy, utility, green energy, home broadband, insurance, consumer subscription",
+    "mode": "dark",
+    "palette": {
+      "page": "#180048",
+      "surface": "#100030",
+      "surface2": "#0f002f",
+      "line": "#3a2a6e",
+      "ink": "#f0ffff",
+      "muted": "#c7cfdc",
+      "accent": "#f050f8",
+      "onAccent": "#100030",
+      "detail": "#60f0f8",
+      "positive": "#4cc38a",
+      "negative": "#ff6b5e",
+      "warning": null,
+      "chart": [
+        "#f050f8",
+        "#60f0f8",
+        "#5840ff",
+        "#f0ffff"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Outfit",
+      "body": "Outfit",
+      "numbers": "Outfit"
+    },
+    "type": {
+      "hero": "36px / 700",
+      "body": "16px / 400",
+      "label": "14px / 600"
+    },
+    "radius": {
+      "card": 40,
+      "control": 8,
+      "chip": 8
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 40,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A thin indigo nav with a small pink mascot mark and a row of trust badges, then a full-width warm family photo with a darker indigo rounded card on its left holding an aqua bold headline, a white postcode field fused to a pink button and a small underlined link. The page then alternates two deep indigos: a darker band with a centred aqua headline over four white rounded product tiles (a product picture and a label each); a lighter band with wide, darker-indigo rounded panels that pair a short checklist and a pink or violet-blue button with small rounded photo collages; a review strip with one darker card of green stars; then a wide split panel (text left, photo right) and three cards with a photo on top, an aqua title, two short paragraphs and an outlined white button.",
+    "parts": [
+      "Rounded panels (about 40px corners) a shade darker than the indigo page, holding text, a button and small rounded photos.",
+      "Hot pink buttons with dark indigo text; a violet-blue variant for the second audience; outlined white buttons on cards.",
+      "Bold aqua headlines over white body text.",
+      "White rounded tiles with a product picture and a short label.",
+      "A postcode field fused to a pink button inside the hero card.",
+      "Small playful mascot icons used as list bullets."
+    ],
+    "charts": [],
+    "signature": "Deep indigo page with darker rounded panels, aqua headlines and hot pink buttons around warm family photos.",
+    "avoid": [
+      "white page backgrounds",
+      "thin serif type",
+      "grey corporate blues",
+      "square corners",
+      "flat black"
+    ],
+    "solidNote": "The white product tiles fade to a pale cyan at the bottom; use solid #e9f7f9."
+  },
+  {
+    "id": "devices-sand-condensed-serif",
+    "file": "docs/research/design_references/landings-2026-12-15/B05-devices-sand-condensed-serif.png",
+    "kind": "landing",
+    "family": "editorial-luxe",
+    "name": "Wearable device, warm sand with a condensed light serif, charcoal pills and close product photos",
+    "fits": "wearable, smart ring, health tracker, sleep tracker, smart device, consumer hardware, audio device, wellness app, fitness tracker, health membership, longevity, premium product",
+    "mode": "light",
+    "palette": {
+      "page": "#f7f1e8",
+      "surface": "#f4e7dc",
+      "surface2": "#f4e7dc",
+      "line": "#ddd5ca",
+      "ink": "#4a4741",
+      "muted": "#5a4c50",
+      "accent": "#4a4741",
+      "onAccent": "#ffffff",
+      "detail": "#2a72de",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#4a4741",
+        "#2a72de",
+        "#1d1b19"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Instrument Serif",
+      "body": "Hanken Grotesk",
+      "numbers": "Hanken Grotesk"
+    },
+    "type": {
+      "hero": "80px / 400",
+      "body": "18px / 400",
+      "label": "12px / 600"
+    },
+    "radius": {
+      "card": 12,
+      "control": 999,
+      "chip": 4
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "A thin centred announcement line over a split hero on warm sand: a large condensed serif headline, a short grotesk line and one small blue pill on the left, a close studio photo of a hand wearing the product on the right. Centred sections follow: a one-line condensed serif headline with a short subline and two charcoal pills; a carousel of tall photo cards (12px corners) with dark frosted chips and round plus buttons, then a hairline with round arrow buttons; another centred serif headline over a fan of five dark app screens with the middle one raised; three testimonial cards a shade darker than the page with tiny dark uppercase chips, serif quotes and round avatars; a dark charcoal panel begins below.",
+    "parts": [
+      "Condensed light serif headlines in sentence case, mostly centred.",
+      "Charcoal pill buttons in pairs; a single blue pill only in the hero.",
+      "Tall photo cards with a dark frosted chip top left and a round white plus button top right.",
+      "A fanned row of five dark app screens, the centre one raised.",
+      "Testimonial cards a shade darker than the page with a tiny dark uppercase chip and the quote in serif.",
+      "Round arrow buttons on a hairline under carousels."
+    ],
+    "charts": [],
+    "signature": "Warm sand page, condensed light serif headlines and charcoal pills, with close skin-tone product photos and dark app screens.",
+    "avoid": [
+      "pure white backgrounds",
+      "more than one bright colour",
+      "heavy sans headlines",
+      "hard shadows",
+      "busy icon grids"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "logistics-olive-chartreuse-leaf",
+    "file": "docs/research/design_references/landings-2026-12-15/B06-logistics-olive-chartreuse-leaf.png",
+    "kind": "landing",
+    "family": "corporate",
+    "name": "Freight and logistics, charcoal and olive with chartreuse pills and leaf-shaped cards",
+    "fits": "freight, logistics, trucking, shipping, supply chain, fleet, delivery network, warehousing, freight marketplace, carbon reduction, transport software, broker, carrier network",
+    "mode": "light",
+    "palette": {
+      "page": "#faf8f2",
+      "surface": "#ffffff",
+      "surface2": "#f0ff97",
+      "line": "#e4e1d8",
+      "ink": "#1e1e1e",
+      "muted": "#555c54",
+      "accent": "#f0ff97",
+      "onAccent": "#1e1e1e",
+      "detail": "#555c54",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#555c54",
+        "#1e1e1e",
+        "#f0ff97"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Satoshi",
+      "body": "Satoshi",
+      "numbers": "Satoshi"
+    },
+    "type": {
+      "hero": "44px / 400",
+      "body": "16px / 400",
+      "label": "13px / 500"
+    },
+    "radius": {
+      "card": 32,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 32,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A charcoal (#1e1e1e) hero band: a left-aligned four-line headline in a regular-weight grotesk, a two-line intro, a chartreuse pill and an outlined white pill, with a thin line drawing of a truck carrying chartreuse cargo boxes on the right. A full-width chartreuse strip with one sentence and a black pill follows, then a white logo strip; a cream section with a centred headline over three olive leaf-shaped cards (cream line icon, title and text) and an outlined pill; a dark photo band with a chartreuse headline and a white pill; an olive band with a large headline left and a 2x2 grid of white leaf-shaped stat cards (logo, one big figure, a small line) right; a cream news row of three charcoal cards with image tops; and a white footer with link columns.",
+    "parts": [
+      "Leaf-shaped cards: top-right and bottom-left corners rounded about 32px, the other two square.",
+      "Chartreuse pill buttons with dark text, paired with outlined pills.",
+      "A full-width chartreuse announcement strip with a black pill.",
+      "An olive section band with white stat cards, each showing one big regular-weight figure.",
+      "Thin line icons drawn in cream on the olive cards.",
+      "A thin line drawing of a truck with chartreuse boxes in the hero."
+    ],
+    "charts": [],
+    "signature": "Charcoal, olive and cream with chartreuse pills, and leaf-shaped cards with two opposite corners rounded.",
+    "avoid": [
+      "gradients",
+      "bright blues",
+      "heavy bold headlines",
+      "evenly rounded cards",
+      "drop shadows"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "dental-warmwhite-mint-italic",
+    "file": "docs/research/design_references/landings-2026-12-15/C01-dental-warmwhite-mint-italic.png",
+    "kind": "landing",
+    "family": "airy",
+    "name": "Neighbourhood dental clinic, warm white with an italic serif word, black pills and a mint band",
+    "fits": "dental clinic, dentist, orthodontist, invisalign, teeth whitening, family dentistry, cosmetic dentistry, eye clinic, dermatology, med spa, walk-in clinic, multi-location practice",
+    "mode": "light",
+    "palette": {
+      "page": "#f5f3f0",
+      "surface": "#f9f8f6",
+      "surface2": "#9ee5c8",
+      "line": "#e6e2dc",
+      "ink": "#2a2622",
+      "muted": "#71675d",
+      "accent": "#2a2622",
+      "onAccent": "#f9f8f6",
+      "detail": "#9ee5c8",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#2a2622",
+        "#71675d",
+        "#9ee5c8"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Playfair Display",
+      "body": "Inter",
+      "numbers": "Inter"
+    },
+    "type": {
+      "hero": "64px / 400",
+      "body": "18px / 400",
+      "label": "13px / 500"
+    },
+    "radius": {
+      "card": 24,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "airy"
+    },
+    "shadow": "hero photo only: 0 24px 48px rgba(42,38,34,0.18)",
+    "layout": "Centred hero on warm white: a two-line serif headline with one italic word, a grey three-line intro, a black pill and an outlined pill side by side and a star rating line, then a wide rounded photo of the clinic interior with a soft shadow. Below: a split section (tall rounded photo left; spaced caps label, a serif headline whose second half turns italic, a two-column checklist with mint check discs and a black pill right); a centred serif title over three rounded photo cards with serif titles, grey text and small black pills; a full-width mint band with a centred serif title, two rows of insurer logos on lighter mint rounded tiles and a lighter mint card with a black pill; and a strip of rounded interior photos in a mosaic.",
+    "parts": [
+      "Serif headlines in a high-contrast display face with one word or the closing phrase in italic.",
+      "Near-black pill buttons paired with an outlined pill of the same size.",
+      "Navigation links grouped inside one pale pill in the centre of the bar.",
+      "Two-column checklist with small mint discs holding a dark tick.",
+      "Photo cards: rounded image on top, serif title, two grey lines and a small black pill.",
+      "Full-width mint band with logos on lighter mint rounded tiles.",
+      "Mosaic strip of rounded photos of the rooms."
+    ],
+    "charts": [],
+    "signature": "A serif headline with one italic word on warm white, near-black pills, and one full-width mint band.",
+    "avoid": [
+      "clinical white with blue",
+      "gradients",
+      "square buttons",
+      "dark mode",
+      "more than one bright colour"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "therapy-petrol-mist-calm",
+    "file": "docs/research/design_references/landings-2026-12-15/C02-therapy-petrol-mist-calm.png",
+    "kind": "landing",
+    "family": "soft-saas",
+    "name": "Therapy practice, dusty petrol blue hero over a pale mist page with light grotesk type",
+    "fits": "therapy practice, counselling, psychologist, mental health clinic, psychiatry, couples therapy, physiotherapy, rehab clinic, wellbeing coach, support group, sleep clinic, care service",
+    "mode": "light",
+    "palette": {
+      "page": "#f6fafb",
+      "surface": "#ffffff",
+      "surface2": "#e6eef1",
+      "line": "#dfe7ea",
+      "ink": "#122a34",
+      "muted": "#67777e",
+      "accent": "#37657c",
+      "onAccent": "#ffffff",
+      "detail": "#1d333e",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#37657c",
+        "#1d333e",
+        "#a8c0ca"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Inter Tight",
+      "body": "Inter",
+      "numbers": "Inter Tight"
+    },
+    "type": {
+      "hero": "72px / 300",
+      "body": "16px / 400",
+      "label": "11px / 500"
+    },
+    "radius": {
+      "card": 24,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "airy"
+    },
+    "shadow": "cards: white 4px border ring with 0 2px 8px rgba(18,42,52,0.06)",
+    "layout": "A large rounded hero panel in dusty petrol blue: the nav (logo, centred links, a white pill with an arrow disc) across the top, a small heart pill label, a two-line light-weight white headline, a short white intro, a white pill and an outlined white pill, and an avatar stack with a count, beside a portrait photo that fades into the pale mist page below. The page then runs on mist: a split with a light headline, two pills and three plain figures beside a rounded photo; a centred line whose last words are grey; a carousel of tall rounded portraits with names and tiny pill tags; an accordion of numbered items (/001) whose open item is a deep petrol card, beside a photo; three white testimonial cards; and pricing cards behind a pill toggle.",
+    "parts": [
+      "Light-weight grotesk headlines with the closing words set in grey for a quiet two-tone line.",
+      "White pill buttons with a small dark circle holding an arrow; outlined white pills as the second action.",
+      "Section labels as tiny uppercase pills framed by two small hearts.",
+      "Accordion with numbered rows (/001, /002); the open row becomes a deep petrol card with white text.",
+      "Team carousel of tall rounded portraits with a name and two tiny pale-blue tags under each.",
+      "White testimonial cards with a quote mark, a pale pill tag, and the client photo bottom right.",
+      "Three plain figures in a row under a hairline (97%, 5k+, 1hr)."
+    ],
+    "charts": [],
+    "signature": "A dusty petrol-blue hero with thin white type that dissolves into a pale mist page, white arrow pills and a deep petrol open accordion row.",
+    "avoid": [
+      "bright saturated colours",
+      "heavy bold headlines",
+      "dark full pages",
+      "sharp corners",
+      "busy illustrations"
+    ],
+    "solidNote": "The hero photo fades from petrol into the mist page: use a solid petrol #37657c hero panel that ends with a hard edge before a #f6fafb page."
+  },
+  {
+    "id": "vet-white-coral-index",
+    "file": "docs/research/design_references/landings-2026-12-15/C03-vet-white-coral-index.png",
+    "kind": "landing",
+    "family": "airy",
+    "name": "Veterinary clinic, white with coral red, big uppercase service index and colour pet tiles",
+    "fits": "veterinary clinic, vet hospital, animal hospital, pet clinic, emergency vet, pet dental, mobile vet, pet insurance, animal care, clinic booking, family doctor, urgent care",
+    "mode": "light",
+    "palette": {
+      "page": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#ebeff3",
+      "line": "#d8dbdf",
+      "ink": "#181818",
+      "muted": "#a4a4a4",
+      "accent": "#ff4147",
+      "onAccent": "#ffffff",
+      "detail": "#5d9ae8",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#ff4147",
+        "#5d9ae8",
+        "#edb573",
+        "#ed9f8e",
+        "#181818"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Manrope",
+      "body": "Manrope",
+      "numbers": "Manrope"
+    },
+    "type": {
+      "hero": "72px / 500",
+      "body": "16px / 400",
+      "label": "14px / 500"
+    },
+    "radius": {
+      "card": 16,
+      "control": 12,
+      "chip": 10
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 20,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A rounded white page. The hero is a full-width photo on a coral-pink ground with the logo and a short vertical list of dashed links top left, a phone number in a frosted chip top right, a huge white uppercase two-line headline bottom left and two frosted square action cards (book, call a doctor) with round arrow buttons bottom right; under it, four figures in a row, each a large number with a small unit, a hairline and two lines of text. Then a grid of saturated colour tiles (blue, ochre, salmon, violet, green), one per kind of pet, each with a cut-out animal and a round plus; a numbered service index of big uppercase rows in outlined rounded bars where the open row turns solid coral with white text; specialist portraits on pale grey tiles; three outlined testimonial cards with paired avatars and stars; and an appointment form with outlined fields, pet-type cards with icons and radio circles (the chosen one outlined black with a black tick), date and time chips (the chosen one black) and a full-width coral button, closed by a pale grey rounded footer panel.",
+    "parts": [
+      "Huge white uppercase headline set straight over the photo.",
+      "Frosted translucent square action cards on the hero, each with a white round arrow button.",
+      "Figures row: large number plus a small bold unit word, a hairline, then two lines of explanation.",
+      "Service index: big uppercase names in outlined rounded bars with grey 01-08 numbers and chevrons; the open bar is solid coral with white text and a round close button.",
+      "Pet-kind tiles in flat saturated colours with a white label and a round plus.",
+      "Form with outlined 12px fields, selectable pet cards with icon and radio, black selected chips and a full-width coral button.",
+      "Pale grey rounded footer panel with link columns and contact chips."
+    ],
+    "charts": [],
+    "signature": "Coral red on clean white with huge uppercase type: a service index whose open row turns solid coral, and a grid of saturated pet tiles.",
+    "avoid": [
+      "serif type",
+      "dark mode",
+      "pastel-only palette",
+      "heavy shadows",
+      "gradients"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "grooming-butter-plum-coral",
+    "file": "docs/research/design_references/landings-2026-12-15/C04-grooming-butter-plum-coral.png",
+    "kind": "landing",
+    "family": "warm-playful",
+    "name": "Pet grooming parlour, butter yellow with plum type, coral words and lavender pills",
+    "fits": "dog grooming, pet grooming, dog daycare, pet sitting, dog walking, pet boarding, cat grooming, puppy training, pet shop, kids class, ice cream shop, family bakery",
+    "mode": "light",
+    "palette": {
+      "page": "#fffaf0",
+      "surface": "#ffffff",
+      "surface2": "#e6dcff",
+      "line": "#f1e6d4",
+      "ink": "#3a2e5c",
+      "muted": "#5e5680",
+      "accent": "#ff7a59",
+      "onAccent": "#ffffff",
+      "detail": "#ffe7a3",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#ff7a59",
+        "#3a2e5c",
+        "#9a86e8",
+        "#f2b84b"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Lexend",
+      "body": "Lexend",
+      "numbers": "Lexend"
+    },
+    "type": {
+      "hero": "72px / 700",
+      "body": "18px / 400",
+      "label": "14px / 600"
+    },
+    "radius": {
+      "card": 20,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 24,
+      "density": "regular"
+    },
+    "shadow": "cards: 0 8px 24px rgba(58,46,92,0.08); buttons: a darker 3px bottom edge",
+    "layout": "A butter-yellow hero with a faint pattern of white paw prints: nav (paw logo left, plum links centre, coral pill right), a round photo of a groomed dog in a thick white ring with two tilted sticker chips (a white one and a plum one), a lavender pill label, a centred two-line headline in plum with the second line in coral, a short centred intro and a coral pill beside a plum pill. Then a cream section with a lavender pill label, a plum headline ending in a coral word and a white rounded price table (service names with grey notes, three size columns headed in coral) followed by lavender add-on pills; a reviews row of white speech-bubble cards with plum stars and pale yellow 'sample' chips; and a lavender band holding white rounded cards for opening hours, address and a request form with cream fields, size radio pills and a full-width coral button.",
+    "parts": [
+      "Two-tone headlines: plum first, the last word or line in coral, both in a heavy rounded geometric sans.",
+      "Round photo in a thick white ring with tilted sticker chips around it.",
+      "Lavender pill labels above every section heading.",
+      "White rounded price table with dashed row rules and coral column heads.",
+      "Lavender add-on pills in a centred row.",
+      "Speech-bubble review cards with a small tail and the name below with a pale yellow chip.",
+      "Coral and plum pill buttons with a slightly darker bottom edge."
+    ],
+    "charts": [],
+    "signature": "Butter yellow with paw-print texture, plum headlines that end in a coral word, and lavender pills everywhere.",
+    "avoid": [
+      "serif type",
+      "dark mode",
+      "sharp corners",
+      "thin light headlines",
+      "grey corporate tones"
+    ],
+    "solidNote": "The hero's presentation backdrop fades from cream to yellow: use solid butter #ffe7a3 for the hero band."
+  },
+  {
+    "id": "law-parchment-cocoa-serif",
+    "file": "docs/research/design_references/landings-2026-12-15/C05-law-parchment-cocoa-serif.png",
+    "kind": "landing",
+    "family": "editorial-luxe",
+    "name": "Law firm, parchment with oxblood serif headlines, cocoa bands and marble illustrations",
+    "fits": "law firm, solicitors, attorneys, legal practice, notary, immigration lawyer, family law, estate planning, wealth advisory, tax advisor, private bank, consulting firm",
+    "mode": "light",
+    "palette": {
+      "page": "#eeeee2",
+      "surface": "#e4e3d5",
+      "surface2": "#e2e2d6",
+      "line": "#d9d7c8",
+      "ink": "#2a1615",
+      "muted": "#815046",
+      "accent": "#2a1615",
+      "onAccent": "#f7f6ea",
+      "detail": "#5a1a10",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#2a1615",
+        "#5a1a10",
+        "#aaa39b"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Instrument Serif",
+      "body": "Inter",
+      "numbers": "Instrument Serif"
+    },
+    "type": {
+      "hero": "64px / 400",
+      "body": "16px / 400",
+      "label": "14px / 400"
+    },
+    "radius": {
+      "card": 12,
+      "control": 8,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "Parchment page. Nav: text links with thin vertical dividers left, a centred serif logo with a small emblem, a phone line and an outlined pill right, over a hairline. Hero: a two-line oxblood serif headline and a short brown intro left with a solid cocoa button and a pale parchment button, a large serif figure with an avatar stack and a short note right, a pale marble statue illustration rising in the centre inside a hairline circle, then four serif figures in a row. Then a split 'who we are' with a serif headline, a three-item checklist and a marble building illustration; a full-width cocoa band listing practice areas as big centred serif rows with bracket numbers [01] left and square arrow buttons right, the open row showing pill tags and two oval photos; numbered value tiles in darker parchment; an attorney carousel of rounded photos with the centre card raised; a large serif testimonial with a fraction counter; a split contact section with a statue and a parchment form card; and a cocoa footer with link columns over a giant faded serif wordmark and a building illustration.",
+    "parts": [
+      "Slightly condensed high-contrast serif headlines in oxblood, never bold.",
+      "Solid cocoa button and a pale parchment button, both with a small diagonal arrow.",
+      "Practice index on a cocoa band: bracket numbers, centred serif names, square outlined arrow buttons and hairline rules.",
+      "Pale marble statue and building illustrations as the only imagery besides portraits.",
+      "Large serif figures with small grey captions (20+, 500+, 10K+).",
+      "Testimonial in a big serif with its last phrase faded to grey, and a 01/03 counter.",
+      "Footer with a giant faded serif wordmark."
+    ],
+    "charts": [],
+    "signature": "Oxblood serif on warm parchment, marble statue drawings, and a cocoa practice index with bracket numbers.",
+    "avoid": [
+      "bright blue",
+      "sans-serif headlines",
+      "rounded pill buttons as the main action",
+      "gradients",
+      "stock icons"
+    ],
+    "solidNote": "The footer illustration fades into cocoa: use solid cocoa #2a1615 behind a flat wordmark."
+  },
+  {
+    "id": "nails-blush-rose-didone",
+    "file": "docs/research/design_references/landings-2026-12-15/C06-nails-blush-rose-didone.png",
+    "kind": "landing",
+    "family": "editorial-luxe",
+    "name": "Nail and lash studio, blush with a thin Didone serif, dusty rose words and an espresso booking panel",
+    "fits": "nail studio, nail salon, lash bar, brow studio, beauty salon, hair salon, spa, facial studio, waxing studio, boutique, bridal beauty, skincare clinic",
+    "mode": "light",
+    "palette": {
+      "page": "#efe4dc",
+      "surface": "#f4ebe4",
+      "surface2": "#e4d8d2",
+      "line": "#d9cbc2",
+      "ink": "#1c1512",
+      "muted": "#5a4a42",
+      "accent": "#1c1512",
+      "onAccent": "#efe4dc",
+      "detail": "#a7727a",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#1c1512",
+        "#a7727a",
+        "#4a3329"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Kalnia",
+      "body": "Manrope",
+      "numbers": "Manrope"
+    },
+    "type": {
+      "hero": "128px / 300",
+      "body": "16px / 400",
+      "label": "12px / 500"
+    },
+    "radius": {
+      "card": 0,
+      "control": 0,
+      "chip": 0
+    },
+    "spacing": {
+      "gap": 32,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "A blush page with square corners everywhere. Nav: a small serif wordmark with a rose sub-word, spaced uppercase links in the centre and a square black 'book' button, over a ruled info strip (issue number, town, year) between two hairlines. Hero: a four-line headline in a thin high-contrast display serif filling the left, its second line in dusty rose, a short body paragraph below, and a square photo of hands on the right with a vertical spaced caption. Then a service menu: a rose spaced-caps label, a large thin serif title, and two columns under a dark hairline, each item a rose numeral, a serif name, a grey sans note and a bold price with its duration; reviews as three large thin serif quotes with spaced uppercase names and rose 'sample' tags; and an espresso panel holding a request form with underlined fields and a blush full-width button.",
+    "parts": [
+      "Very thin, high-contrast display serif at a huge size, one word in dusty rose.",
+      "Square black button with tiny spaced uppercase text.",
+      "Ruled info strip under the nav with three small spaced-caps facts.",
+      "Two-column price menu: rose numerals, serif names, grey sans notes, bold sans prices with durations, hairline rules.",
+      "Rose spaced-caps labels with a mid dot between words.",
+      "Espresso panel form with underline-only fields and a blush button."
+    ],
+    "charts": [],
+    "signature": "A huge hairline Didone headline on blush with one dusty rose word, a ruled two-column price menu, and square black buttons.",
+    "avoid": [
+      "rounded cards",
+      "pill buttons",
+      "bright colours",
+      "bold heavy headlines",
+      "gradients"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "pilates-plum-blush-serif",
+    "file": "docs/research/design_references/landings-2026-12-15/D01-pilates-plum-blush-serif.png",
+    "kind": "landing",
+    "family": "editorial-luxe",
+    "name": "Pilates or yoga studio, deep plum opening panel with terracotta pills and a soft display serif on blush",
+    "fits": "pilates studio, yoga studio, barre, breathwork, meditation, wellness studio, massage therapy, physiotherapy, spa, retreat, mindful movement, private sessions",
+    "mode": "light",
+    "palette": {
+      "page": "#f4ede5",
+      "surface": "#faf5ef",
+      "surface2": "#efe4da",
+      "line": "#e6dbd1",
+      "ink": "#2f1417",
+      "muted": "#6e5959",
+      "accent": "#a8463f",
+      "onAccent": "#ffffff",
+      "detail": "#2f1417",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#a8463f",
+        "#2f1417"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Gambetta",
+      "body": "Inter",
+      "numbers": "Gambetta"
+    },
+    "type": {
+      "hero": "112px / 400",
+      "body": "16px / 400",
+      "label": "14px / 500"
+    },
+    "radius": {
+      "card": 20,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "A rounded deep plum panel holds the opening: a small serif wordmark and a terracotta 'book' pill on top, a three-line display-serif headline in warm off-white on the left with a grey two-line intro, three short notes behind tiny terracotta line icons, and a terracotta pill beside a dark plum-grey pill; a tall rounded photo of a sunlit empty studio fills the right, and a row of four light serif figures with small captions runs along the bottom. Below, on blush, a lighter section card carries a one-line serif headline and a bento of beige service cards: two wide cards pairing text, icon notes and a terracotta pill with a rounded photo, and one tall card with a large photo.",
+    "parts": [
+      "Display serif headline in short full-stop phrases, one per line, in warm off-white on plum.",
+      "Terracotta pill buttons with white text, paired with a dark plum pill for the second action.",
+      "Tiny terracotta line icons in front of short feature notes.",
+      "A row of four stats: a light serif figure, a small label and a smaller grey caption.",
+      "Beige service cards inside a lighter section card, each with an icon list and a terracotta pill.",
+      "Warm, sunlit studio photographs with softly rounded corners."
+    ],
+    "charts": [],
+    "signature": "A deep plum opening panel with a soft display serif in warm white and terracotta pills, giving way to blush and beige service cards.",
+    "avoid": [
+      "bright gym colours",
+      "gradients",
+      "heavy condensed type",
+      "pure white page",
+      "square buttons"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "strength-black-white-wide-grotesk",
+    "file": "docs/research/design_references/landings-2026-12-15/D02-strength-black-white-wide-grotesk.png",
+    "kind": "landing",
+    "family": "night",
+    "name": "Strength gym, near-black with very large heavy grotesk sentences, grey serif body copy and square white buttons",
+    "fits": "strength gym, barbell club, crossfit box, powerlifting, boxing gym, personal training, coaching programme, climbing gym, martial arts, training plan, class timetable, sports club",
+    "mode": "dark",
+    "palette": {
+      "page": "#101113",
+      "surface": "#18191b",
+      "surface2": "#1f2023",
+      "line": "#26272a",
+      "ink": "#f3f3f3",
+      "muted": "#9a9b9d",
+      "accent": "#ededeb",
+      "onAccent": "#101113",
+      "detail": "#bdbdbd",
+      "positive": "#4cc38a",
+      "negative": "#ff6b5e",
+      "warning": null,
+      "chart": [
+        "#f3f3f3",
+        "#9a9b9d"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Hubot Sans",
+      "body": "Source Serif 4",
+      "numbers": "Hubot Sans"
+    },
+    "type": {
+      "hero": "112px / 700",
+      "body": "20px / 400",
+      "label": "11px / 600"
+    },
+    "radius": {
+      "card": 0,
+      "control": 0,
+      "chip": 0
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 40,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "Dark pages under a thin top bar: bold wordmark left, small grotesk links centred, a tiny mode switch and a square white 'free first week' button right. Each page opens with a tiny grey uppercase label over a very large, tightly tracked heavy-grotesk sentence ending in a full stop, then a short grey serif paragraph. Further sections: a full-bleed, dim gym photograph with the class name in huge white type and two square buttons (white filled, white outlined) at the right; a strip of four edge-to-edge photos; a six-column row of big numerals over hairlines with tiny grey labels; and a timetable of hairline rows (tiny uppercase day, bold item name, grey serif note).",
+    "parts": [
+      "Very large heavy grotesk headlines with tight tracking, each a short sentence with a full stop.",
+      "Body copy in a grey book serif, a quiet contrast to the heavy headings.",
+      "Square white buttons with dark text and a small arrow; the second button outlined in white.",
+      "Tiny uppercase grey labels above headings, numerals and rows.",
+      "A row of large numerals over hairlines, the light week drawn in a thin weight in grey.",
+      "Timetable rows split by hairlines: day label, bold name, serif description.",
+      "Dim, desaturated gym photographs, full bleed or in a tight four-up strip."
+    ],
+    "charts": [],
+    "signature": "Near-black pages with very large heavy grotesk sentences, grey serif body text and square white buttons; the numbers do the talking.",
+    "avoid": [
+      "neon accents",
+      "rounded pills",
+      "gradients",
+      "coloured section backgrounds",
+      "stock icons"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "preschool-cream-forest-doodles",
+    "file": "docs/research/design_references/landings-2026-12-15/D03-preschool-cream-forest-doodles.png",
+    "kind": "landing",
+    "family": "warm-playful",
+    "name": "Preschool, cream with rounded forest-green bands, mustard buttons, a friendly serif and hand-drawn doodles",
+    "fits": "preschool, nursery, daycare, kindergarten, montessori, early learning, childcare centre, playgroup, after-school club, family centre, kids camp, primary school",
+    "mode": "light",
+    "palette": {
+      "page": "#fbf9ed",
+      "surface": "#fdfbee",
+      "surface2": "#e0f0c4",
+      "line": "#e6dfcc",
+      "ink": "#0b200c",
+      "muted": "#55584f",
+      "accent": "#f6bf45",
+      "onAccent": "#133827",
+      "detail": "#234932",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#234932",
+        "#f6bf48"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Fraunces",
+      "body": "Plus Jakarta Sans",
+      "numbers": "Fraunces"
+    },
+    "type": {
+      "hero": "120px / 600",
+      "body": "16px / 400",
+      "label": "12px / 600"
+    },
+    "radius": {
+      "card": 20,
+      "control": 8,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "regular"
+    },
+    "shadow": "soft lift on photo and programme cards: 0 8px 24px rgba(17,54,37,0.10)",
+    "layout": "A rounded full-width classroom photo opens the page with a serif wordmark, a pill search, a mustard account pill and a round menu button on top, a two-word headline at the lower left (first word white roman, second mustard italic with a hand-drawn underline) and a green leaf-shaped 'discover' badge with a mustard arrow at the right. Then, centred on cream: a dark green serif headline, an italic subline inside a hand-drawn oval, four tilted white-bordered photo cards fanned in a row among thin line doodles, and a faint giant serif year behind. A rounded forest-green band follows, with a flower-shaped photo frame left and white serif copy with a mustard button right; then a split heading with a short note, a carousel of cream cards (photo, small round outlined icon, serif title, 'learn more' link) with round arrow buttons; then a second green band with three cream programme cards carrying light-green age chips and a centred mustard button.",
+    "parts": [
+      "A friendly bold serif for headings, with one italic word set in mustard or as an italic subline.",
+      "Mustard buttons with dark green text and an arrow, slightly rounded.",
+      "Hand-drawn line doodles (sun, squiggles, waves, a handshake) in thin dark and mustard strokes.",
+      "Tilted photo cards with thick white borders, fanned like snapshots.",
+      "Rounded forest-green bands with faint leaf decoration and white serif text.",
+      "Cream cards with a photo, a small round outlined icon, a serif title and a 'learn more' arrow link.",
+      "Light green age chips in pill shape.",
+      "Organic shapes: a flower-shaped photo frame and a leaf-shaped badge."
+    ],
+    "charts": [],
+    "signature": "Cream page with rounded forest-green bands, mustard buttons and a friendly serif whose key word turns mustard italic, decorated with hand-drawn doodles and tilted snapshot photos.",
+    "avoid": [
+      "neon colours",
+      "gradients",
+      "sharp square corners",
+      "dark mode",
+      "cartoon mascots everywhere"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "kids-classes-violet-sun-pills",
+    "file": "docs/research/design_references/landings-2026-12-15/D04-kids-classes-violet-sun-pills.png",
+    "kind": "landing",
+    "family": "warm-playful",
+    "name": "Kids' classes platform, white with periwinkle bands, deep indigo pills, sunny yellow tags and an extra-wide heavy display face",
+    "fits": "kids classes, online school, tutoring, children's learning app, homeschool, after-school clubs, coding for kids, language classes, kids camps, enrichment courses, teacher marketplace, family app",
+    "mode": "light",
+    "palette": {
+      "page": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#f0f2ff",
+      "line": "#cccccc",
+      "ink": "#262626",
+      "muted": "#595959",
+      "accent": "#4b01d4",
+      "onAccent": "#ffffff",
+      "detail": "#ffd54f",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#6161f2",
+        "#ffd54f",
+        "#19affa",
+        "#ff80cb",
+        "#fe5d34"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Unbounded",
+      "body": "DM Sans",
+      "numbers": "Unbounded"
+    },
+    "type": {
+      "hero": "80px / 800",
+      "body": "20px / 400",
+      "label": "16px / 700"
+    },
+    "radius": {
+      "card": 28,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 32,
+      "density": "regular"
+    },
+    "shadow": "white panel on the periwinkle band only: 0 6px 20px rgba(0,0,0,0.10)",
+    "layout": "Split hero on white: a four-line extra-wide near-black headline, a one-line intro and a deep indigo pill on the left; on the right three photos of children cut into rounded capsules, stacked in a zigzag and joined by a dashed yellow path, each tagged with a yellow pill label. A thin pale lavender strip of three trust facts follows. Then a rounded periwinkle (#6161f2) panel pairs a white extra-wide heading whose last words are yellow with a white accordion card of four learning types (small tinted icon squares, chevrons), and a yellow notice card holds white pill chips. A full-width periwinkle band carries a centred white heading and three very round white cards, each with one solid round icon (sky blue, pink, orange-red), with scribble-striped blobs peeking from the edges. Below: teacher cards with round portraits and indigo pills, then a yellow band with a large indigo quote in the display face.",
+    "parts": [
+      "Extra-wide heavy display headlines in near-black on white and white on periwinkle.",
+      "Deep indigo pill buttons with white text.",
+      "Sunny yellow pill tags with a small indigo dot laid over the photos.",
+      "Photos clipped into rounded capsule shapes and linked by a dashed yellow path with small arrows.",
+      "Very round white cards on a periwinkle band, each with one solid round icon in sky blue, pink or orange-red.",
+      "Accordion list in a white rounded card with small pastel icon squares and chevrons.",
+      "Scribble-striped blobs peeking in from the page edges.",
+      "Large indigo testimonial quote set in the display face on a yellow band."
+    ],
+    "charts": [],
+    "signature": "Extra-wide heavy headlines on white and periwinkle, deep indigo pills and sunny yellow tags on capsule-cut photos of children.",
+    "avoid": [
+      "serif type",
+      "muted earth tones",
+      "dark mode",
+      "thin light headings",
+      "gradients"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "conference-grey-green-mono-grid",
+    "file": "docs/research/design_references/landings-2026-12-15/D05-conference-grey-green-mono-grid.png",
+    "kind": "landing",
+    "family": "corporate",
+    "name": "Tech conference, pale grey-green hairline grid with a giant black wordmark, mono labels and square signal-green buttons",
+    "fits": "tech conference, developer summit, product launch event, hackathon, meetup series, design conference, ai summit, workshop programme, keynote livestream, community event, webinar series, summer school",
+    "mode": "light",
+    "palette": {
+      "page": "#e9edec",
+      "surface": "#ffffff",
+      "surface2": "#dde0e0",
+      "line": "#d2d9d4",
+      "ink": "#000000",
+      "muted": "#58635b",
+      "accent": "#08872b",
+      "onAccent": "#ffffff",
+      "detail": "#583af7",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#08872b",
+        "#583af7",
+        "#c05200",
+        "#000000"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Mona Sans",
+      "body": "Mona Sans",
+      "numbers": "JetBrains Mono"
+    },
+    "type": {
+      "hero": "190px / 800",
+      "body": "16px / 400",
+      "label": "16px / 400"
+    },
+    "radius": {
+      "card": 0,
+      "control": 4,
+      "chip": 0
+    },
+    "spacing": {
+      "gap": 0,
+      "cardPadding": 24,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A black announcement strip in mono, then a pale grey-green header row split by hairlines (logo left, a sign-in cell and a solid green 'watch now' cell right) above a row of bordered tab links. A giant heavy black wordmark spans the full width. The page is then a hairline grid of cells: left cells hold a mono date line with a small green square and a large lowercase kebab-case heading ending in a slash; right cells hold a 28px grey lead sentence and wide square buttons (green filled, grey filled) with a corner arrow. A full-width band of repeated colourful mascot silhouettes sits between rows; a half-width photo cell faces a text cell; a highlights list has thick colour bars at the left of each row (olive yellow, violet, orange, green) beside mono file names, next to a white keynote card; a grid of greyscale speaker portraits with mono captions follows and the giant wordmark closes the page.",
+    "parts": [
+      "A giant heavy black wordmark the full width of the page, at the top and again at the bottom.",
+      "Lowercase kebab-case headings ending in a slash, set large in a regular grotesk.",
+      "Mono labels (dates, places, file names) with a small solid green square.",
+      "Wide square buttons in signal green with white text or pale grey with black text, an arrow in the corner.",
+      "Everything laid in hairline-bordered cells: no cards, no shadows.",
+      "Session rows marked by thick vertical colour bars in olive yellow, violet, orange and green.",
+      "Greyscale speaker portraits in a tight bordered grid with mono captions."
+    ],
+    "charts": [],
+    "signature": "A pale grey-green hairline grid under a giant black wordmark, lowercase slash headings, mono labels with green squares and square signal-green buttons.",
+    "avoid": [
+      "rounded pill buttons",
+      "gradients",
+      "drop shadows",
+      "serif type",
+      "dark page"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "festival-white-lemon-condensed",
+    "file": "docs/research/design_references/landings-2026-12-15/D06-festival-white-lemon-condensed.png",
+    "kind": "landing",
+    "family": "airy",
+    "name": "Music festival, white with lemon-yellow bands and splats and black condensed caps everywhere",
+    "fits": "music festival, concert, gig listing, club night, arts festival, food festival, ticketed event, tour dates, record label, radio station, street fair, city event",
+    "mode": "light",
+    "palette": {
+      "page": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#e6e6e6",
+      "line": "#000000",
+      "ink": "#000000",
+      "muted": "#444444",
+      "accent": "#000000",
+      "onAccent": "#ffffff",
+      "detail": "#fff203",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#000000",
+        "#fff203",
+        "#e6e6e6"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Barlow Condensed",
+      "body": "Barlow Condensed",
+      "numbers": "Barlow Condensed"
+    },
+    "type": {
+      "hero": "180px / 700",
+      "body": "28px / 500",
+      "label": "22px / 600"
+    },
+    "radius": {
+      "card": 0,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 0,
+      "cardPadding": 16,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A light grey header with a condensed wordmark and dates on the left, three white pill links (tickets, info, programme) in the middle and a language switch and burger on the right, closed by a black rule. The opening is a giant black condensed wordmark on white, each word sitting on its own pale grey block, then a running strip of condensed place and date words separated by lemon-yellow blocks, then a full-bleed artist photograph with a pale grey caption box holding condensed text and a black pill. Below: a centred huge 'programme' heading over a centred list of artist names in condensed caps split by yellow slashes, a black pill, an edge-to-edge strip of five square artist photos and logos, lemon-yellow splat shapes overlapping the section edges, news cards with grey bodies, black pills, centred partner logos and a lemon-yellow footer band.",
+    "parts": [
+      "Condensed grotesk in black caps for headings, navigation, buttons and even body text.",
+      "Pale grey blocks set behind headline words like labels.",
+      "Running strip of place and date words between solid lemon-yellow blocks.",
+      "Lemon-yellow splat or star-burst shapes bleeding off the page edges behind sections.",
+      "Artist names in one centred list separated by yellow slashes.",
+      "Black pill buttons with white condensed caps; white pills in the grey header.",
+      "Edge-to-edge row of square artist photos with no gaps."
+    ],
+    "charts": [],
+    "signature": "White page with black condensed caps, lemon-yellow bands and splats, and pale grey label blocks behind the giant wordmark.",
+    "avoid": [
+      "serif type",
+      "dark mode",
+      "gradients",
+      "soft pastel colours",
+      "rounded cards with shadows"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "logistics-white-amber-cargo-tile",
+    "file": "docs/research/design_references/dashboards-2026-12-15/E01-logistics-white-amber-cargo-tile.png",
+    "kind": "dashboard",
+    "family": "airy",
+    "name": "Shipment tracking, white with one amber cargo tile and black frame pieces",
+    "fits": "logistics, shipping, freight, trucking, delivery tracking, fleet, courier, moving company, cargo, dispatch, vehicle telematics, supply chain",
+    "mode": "light",
+    "palette": {
+      "page": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#ededed",
+      "line": "#e8e8e8",
+      "ink": "#000000",
+      "muted": "#797979",
+      "accent": "#feae01",
+      "onAccent": "#000000",
+      "detail": "#de544e",
+      "positive": "#79cd7a",
+      "negative": "#de544e",
+      "warning": null,
+      "chart": [
+        "#feae01",
+        "#080607",
+        "#79cd7a",
+        "#de544e"
+      ],
+      "sidebar": "#080607"
+    },
+    "fonts": {
+      "heading": "Inter Tight",
+      "body": "Inter",
+      "numbers": "Inter Tight"
+    },
+    "type": {
+      "pageTitle": "16px / 400",
+      "cardTitle": "20px / 600",
+      "kpi": "64px / 400",
+      "body": "16px / 400",
+      "label": "14px / 400"
+    },
+    "radius": {
+      "card": 8,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 28,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "A solid black sidebar (logo, icon-and-label nav with the active item in white, a hairline divider, a white count badge, the user at the bottom) beside a pure white canvas. A top row holds a grey breadcrumb with chevrons on the left and two pale grey round icon buttons plus a black pill button on the right. The content is a two-row bento: a wide amber hero tile whose right edge is cut into an arrow-shaped notch that points into a greyscale route-map tile; below, three equal tiles: a dark photo tile with gauges overlaid, a light grey clock tile with a huge time, and a black person card.",
+    "parts": [
+      "A solid amber hero tile with a white logo square, a two-line title (bold name over a regular subtitle), a thin black line drawing of the vehicle carrying darker-amber cargo blocks labelled by weight, and three figures split by thin darker-amber dividers.",
+      "An arrow-shaped notch cut into the hero tile's right edge, pointing into the neighbouring map.",
+      "Greyscale map with a single amber route line, an amber start dot with a soft halo and an amber pin.",
+      "Light grey tile with a small analogue clock (thin ticks, red hands), a countdown subtitle and an oversized, tightly spaced black time.",
+      "Black card: an ID number, a grey 'view' link with double chevrons, a square photo, a big light-weight name, and a vertical timeline with white dot ends for departure and arrival (grey labels over bold white addresses).",
+      "Black pill primary button and pale grey circular icon buttons; amber appears nowhere else in the frame."
+    ],
+    "charts": [
+      "Route drawn as one amber line on a greyscale map, with a haloed start dot and a pin at the end.",
+      "Three dial gauges on a dark strip over the photo: thin green arcs at the sides and an amber main arc around a big speed number.",
+      "Analogue clock face with tick marks and red hands used as an arrival timer."
+    ],
+    "signature": "One saturated amber tile with a vehicle line drawing, notched like an arrow into a greyscale map, held between a black sidebar and a black card on pure white.",
+    "avoid": [
+      "coloured sidebars",
+      "more than one bright colour",
+      "drop shadows",
+      "small timid figures"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "logistics-charcoal-sand-map",
+    "file": "docs/research/design_references/dashboards-2026-12-15/E02-logistics-charcoal-sand-map.png",
+    "kind": "dashboard",
+    "family": "night",
+    "name": "Fleet dispatch, charcoal cards around a cream map with one sand accent",
+    "fits": "fleet management, logistics, dispatch, delivery, courier, last mile, field service, transport, route planning, warehouse, utility field crews, ride operations",
+    "mode": "dark",
+    "palette": {
+      "page": "#11100f",
+      "surface": "#201f1e",
+      "surface2": "#272625",
+      "line": "#323130",
+      "ink": "#ffffff",
+      "muted": "#959494",
+      "accent": "#d7d1b0",
+      "onAccent": "#000000",
+      "detail": "#bcd8e3",
+      "positive": "#8eb177",
+      "negative": "#976767",
+      "warning": null,
+      "chart": [
+        "#d7d1b0",
+        "#ffffff",
+        "#8eb177",
+        "#bcd8e3"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Space Grotesk",
+      "body": "Space Grotesk",
+      "numbers": "Space Grotesk"
+    },
+    "type": {
+      "pageTitle": "21px / 500",
+      "cardTitle": "21px / 500",
+      "kpi": "38px / 500",
+      "body": "15px / 400",
+      "label": "14px / 400"
+    },
+    "radius": {
+      "card": 20,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 10,
+      "cardPadding": 24,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "One rounded near-black frame with a top bar: logo, a text nav with the active item white and the rest grey, outlined round search and bell buttons and an outlined profile capsule with name and role. Below, a two-column grid on tight gutters: a narrow left column of three stacked charcoal cards (daily progress, fleet split, fuel cost), each with a small diagonal arrow in its corner, and a wide right column with a large light map card above an orders table card whose header carries an outlined pill tab group with the active tab in sand.",
+    "parts": [
+      "Sand pill marking the active tab inside an outlined dark pill group, with black text; round outlined icon buttons beside it.",
+      "Table statuses written as plain sand words at the row end instead of coloured chips; vehicle line icons lead each row.",
+      "Two-line route cells joined by a thin vertical line with a hollow dot at the start and a filled dot at the end, the city in white and the region in grey.",
+      "Floating white search and sort capsules over the map, black round map pins, and round white zoom buttons.",
+      "Translucent category chips with icons floating over a dark product photo, each with a weight.",
+      "Every card title in white with a small diagonal arrow link in the top right corner."
+    ],
+    "charts": [
+      "Fleet split as rows of thin vertical ticks (barcode bars): sand ticks up to the share, dim olive ticks after it, the percentage at the end.",
+      "Fuel cost as dense white needle bars under a thin sand trend line, with month labels at the two ends.",
+      "Daily goal as a thin curved progress line with a white value bubble above the knob and 0% / 100% at the ends."
+    ],
+    "signature": "Near-black frame of charcoal cards around a cream street map, with a single sand colour for the active tab, the statuses and the barcode-tick bars.",
+    "avoid": [
+      "bright accent colours",
+      "white cards",
+      "heavy borders",
+      "coloured status chips"
+    ],
+    "solidNote": "The goal line fades from muted red to green and the progress card sits on a dark photo: use a solid #8eb177 line for the done part and #4a483e for the rest on a flat #201f1e card."
+  },
+  {
+    "id": "hotel-wine-rose-room-grid",
+    "file": "docs/research/design_references/dashboards-2026-12-15/E03-hotel-wine-rose-room-grid.png",
+    "kind": "dashboard",
+    "family": "corporate",
+    "name": "Hotel front desk, wine sidebar over a white room-by-day booking grid",
+    "fits": "hotel, front desk, property management system, room bookings, guesthouse, hostel, vacation rentals, resort, meeting room booking, equipment rental, staff rota, clinic rooms",
+    "mode": "light",
+    "palette": {
+      "page": "#eeecef",
+      "surface": "#ffffff",
+      "surface2": "#eeecef",
+      "line": "#e3e1e4",
+      "ink": "#151114",
+      "muted": "#646263",
+      "accent": "#851b41",
+      "onAccent": "#ffffff",
+      "detail": "#b73453",
+      "positive": "#5c9f80",
+      "negative": "#e8604c",
+      "warning": "#b2883a",
+      "chart": [
+        "#b73453",
+        "#ddbe7f",
+        "#77ccbd",
+        "#8da2d4",
+        "#c194c6"
+      ],
+      "sidebar": "#4f1120"
+    },
+    "fonts": {
+      "heading": "Inter",
+      "body": "Inter",
+      "numbers": "Inter"
+    },
+    "type": {
+      "pageTitle": "28px / 500",
+      "cardTitle": "14px / 600",
+      "kpi": "22px / 500",
+      "body": "13px / 400",
+      "label": "12px / 600"
+    },
+    "radius": {
+      "card": 12,
+      "control": 8,
+      "chip": 6
+    },
+    "spacing": {
+      "gap": 10,
+      "cardPadding": 18,
+      "density": "compact"
+    },
+    "shadow": "none",
+    "layout": "A deep wine sidebar (logo, a search field with a shortcut hint, grouped nav under small uppercase group labels, a coral count badge, the user at the bottom) beside a light grey page. Top bar: breadcrumb on the left; a live clock chip, round icon buttons and a wine 'New' button on the right. A sentence-style header (title plus one summary sentence with bold figures) with an outlined button and a wine button, then a row of five pastel KPI tiles, then one large white card holding a booking timeline: range tabs, arrows, selects, a toggle, a strip of waiting guests and a room-by-day grid.",
+    "parts": [
+      "Five KPI tiles, each in its own pastel (rose, pale blue, lilac, butter, mint) with a thin border in a deeper tint and a sparkline or mini bars at the bottom in the same hue.",
+      "A header sentence that states the day in words with the key numbers in bold.",
+      "Booking bars: solid wine for stays in house, pale rose for future ones, light grey for past ones, gold-outlined butter bars for arrivals with a time chip, and a hatched outline for a hold.",
+      "A wine 'now' line with a small wine pill label running down today's column; weekend columns shaded grey.",
+      "Room rows with a small square status icon (green check for clean, brown broom for dirty) and a status word.",
+      "A butter strip listing guests waiting for a room as white chips with a more button.",
+      "Segmented tab groups with the selected tab white on grey, and a Chart / Table switch."
+    ],
+    "charts": [
+      "Room-by-day booking timeline (Gantt): one row per room, one column per day, rounded bars carrying the guest name and night count.",
+      "Line sparklines with a light area under them inside the pastel KPI tiles.",
+      "Small bar sparklines with the last bar in the darkest shade of the tile's hue."
+    ],
+    "signature": "A wine sidebar and wine buttons over a white room-by-day booking grid of wine, rose and gold bars, topped by five pastel KPI tiles.",
+    "avoid": [
+      "dark main area",
+      "oversized very round cards",
+      "gradients",
+      "more than one strong colour"
+    ],
+    "solidNote": "The KPI sparklines have a soft area under the line: use a flat 30% tint of each tile's line colour."
+  },
+  {
+    "id": "boutique-hotel-cream-green-serif",
+    "file": "docs/research/design_references/dashboards-2026-12-15/E04-boutique-hotel-cream-green-serif.png",
+    "kind": "dashboard",
+    "family": "editorial-luxe",
+    "name": "Boutique hotel and venue, cream with condensed serif figures, deep green and terracotta",
+    "fits": "boutique hotel, guesthouse, bed and breakfast, spa, wellness retreat, wedding venue, event venue, restaurant reservations, villa rentals, glamping, concierge, private dining",
+    "mode": "light",
+    "palette": {
+      "page": "#f4f0e5",
+      "surface": "#fbf8f1",
+      "surface2": "#ede6d6",
+      "line": "#e0dace",
+      "ink": "#192319",
+      "muted": "#706d64",
+      "accent": "#1e3a2b",
+      "onAccent": "#faf7f0",
+      "detail": "#b4532f",
+      "positive": "#2d5940",
+      "negative": "#b4532f",
+      "warning": "#d29a2f",
+      "chart": [
+        "#1e3a2b",
+        "#b5532d",
+        "#d29a2f",
+        "#f4eddd"
+      ],
+      "sidebar": "#ede6d6"
+    },
+    "fonts": {
+      "heading": "Instrument Serif",
+      "body": "Instrument Sans",
+      "numbers": "Instrument Serif"
+    },
+    "type": {
+      "pageTitle": "64px / 400",
+      "cardTitle": "30px / 400",
+      "kpi": "50px / 400",
+      "body": "15px / 400",
+      "label": "11px / 500"
+    },
+    "radius": {
+      "card": 20,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 22,
+      "density": "regular"
+    },
+    "shadow": "Main cards flat with a hairline; floating cards 0 16px 40px rgba(25,35,25,0.18)",
+    "layout": "A cream window with a slightly darker sand sidebar (serif wordmark with an arch icon, small uppercase tracked group labels, icon nav with a white pill for the active item, count badges, the user at the bottom) and a cream main area. The header is a small date-time-place line, a big condensed serif greeting with the name in terracotta italic and a one-line summary; a search capsule, a round bell and a deep green pill button sit on the right. Then a top row of a photo tile carrying a huge occupancy figure, a wide deep green month card and two stacked small cream cards; and a bottom row of three cards: an arrivals list, a 3x3 grid of room tiles and a tonight timeline. Two floating cards (a countdown and a guest review) overlap the frame edges.",
+    "parts": [
+      "Card titles that mix an upright condensed serif with an italic serif phrase (one plain word, then the rest in italic).",
+      "Large condensed serif numerals for money, times and percentages, with small sans units beside them.",
+      "Room tiles in a 3x3 grid: serif room name, price, a guest line and a status dot with a dot strip; occupied tiles plain, arriving ones blush-tinted, cleaning ones hatched, each with a thin coloured rule on the left edge.",
+      "Pastel initial avatars (sage, blush, honey) beside guest rows, with outlined pill tags.",
+      "A three-segment bar (green, terracotta, gold) for booking sources with a dot legend.",
+      "Checklist with deep green filled checkboxes and struck-through done items.",
+      "Floating review card with gold stars, a serif quote whose middle phrase is terracotta italic, and a big serif rating."
+    ],
+    "charts": [
+      "Month occupancy as a pixel grid on the green card: one column of small squares per night, cream for sold, dim green for reserved, gold for tonight, outlined squares for free nights, with day labels underneath.",
+      "Booking sources as one thin segmented bar in green, terracotta and gold.",
+      "Tiny 3 to 5 dot strips that show each room's readiness."
+    ],
+    "signature": "Cream and sand pages with condensed serif numerals, a terracotta italic name in the greeting and one deep green card holding a pixel-grid occupancy chart.",
+    "avoid": [
+      "cold greys",
+      "bright blue",
+      "sans-only headings",
+      "heavy shadows on the main cards"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "restaurant-white-black-butter-dish",
+    "file": "docs/research/design_references/dashboards-2026-12-15/E05-restaurant-white-black-butter-dish.png",
+    "kind": "dashboard",
+    "family": "soft-saas",
+    "name": "Restaurant kitchen, white with a cut-out dish photo, a black order panel and butter and pale blue tiles",
+    "fits": "restaurant, kitchen display, food delivery, cloud kitchen, cafe, bistro, catering, bakery, table reservations, menu management, bar, fine dining",
+    "mode": "light",
+    "palette": {
+      "page": "#fbfcfd",
+      "surface": "#ffffff",
+      "surface2": "#f2f2f2",
+      "line": "#f2f2f2",
+      "ink": "#000000",
+      "muted": "#858486",
+      "accent": "#0b0b0b",
+      "onAccent": "#ffffff",
+      "detail": "#f4df98",
+      "positive": "#449b48",
+      "negative": "#e57a53",
+      "warning": null,
+      "chart": [
+        "#0b0b0b",
+        "#f4df98",
+        "#a2b7d0",
+        "#345b95",
+        "#e57a53"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Urbanist",
+      "body": "Urbanist",
+      "numbers": "Urbanist"
+    },
+    "type": {
+      "pageTitle": "54px / 500",
+      "cardTitle": "14px / 400",
+      "kpi": "40px / 400",
+      "body": "12px / 400",
+      "label": "10px / 400"
+    },
+    "radius": {
+      "card": 24,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 14,
+      "cardPadding": 20,
+      "density": "regular"
+    },
+    "shadow": "KPI and floating cards 0 2px 10px rgba(0,0,0,0.05) with a 1px #ededed border",
+    "layout": "A white, borderless canvas with no sidebar panel: a column of round outlined icon buttons on the left (the active one solid black), and a top bar with a logo, a search capsule led by a black round icon, a capsule of stacked dish avatars, a black pill 'create' button, round outlined icon buttons and the user. The left half is a hero: a large title, a butter chip, the dish name in a big light weight and a rating capsule, beside a large cut-out dish photograph; a small white status card and a small line chart sit over the photo. The right half stacks four small white KPI cards, a wide black order-status panel, and a butter tile beside a pale blue tile.",
+    "parts": [
+      "Four small white KPI cards, each with a round outlined icon, a small label and a large light number with a small unit.",
+      "A black panel with filter pills (white for the selected one, outlined for the rest), a big count on the right and four dark sub-tiles, each holding a dial.",
+      "A butter tile and a pale blue tile side by side, each with an outlined icon circle, a title and a small outlined select or a black round arrow button.",
+      "A butter 'dish of the day' chip and a large cut-out food photo as the page's hero.",
+      "Floating white status card with a black round arrow button and a dotted progress strip with a big percentage.",
+      "Tinted green delta chip with an up arrow."
+    ],
+    "charts": [
+      "Order status as four clock dials on dark tiles: a small pie wedge in butter, pale blue, white or coral over a dark hatched face with tick marks, the share above and the label below.",
+      "Sales as thin outlined columns on the butter tile with dotted and hatched fills in dark brown.",
+      "Table occupancy as a wide arc gauge: solid navy for occupied, a hatched pale blue section, a short coral tip, with three counts under it.",
+      "A small dual line chart (now vs yesterday) with a dashed marker and a big number above it."
+    ],
+    "signature": "A big cut-out dish photo on white beside a black order-status panel of dial pies and two soft butter and pale blue tiles.",
+    "avoid": [
+      "coloured sidebar",
+      "dense tables",
+      "saturated reds",
+      "heavy borders"
+    ],
+    "solidNote": "The occupancy arc fades from navy to white with an orange tip: draw a solid #345b95 arc for occupied, a hatched #a2b7d0 section for available and a short #e57a53 cap for reserved."
+  },
+  {
+    "id": "property-navy-violet-listing-pipeline",
+    "file": "docs/research/design_references/dashboards-2026-12-15/E06-property-navy-violet-listing-pipeline.png",
+    "kind": "dashboard",
+    "family": "night",
+    "name": "Property agency, deep navy cards with photo listings and one violet",
+    "fits": "real estate agency, brokerage, property developer, property listings, property portfolio, construction projects, interior design studio, architecture firm, investment properties, deals pipeline, agent performance, client projects",
+    "mode": "dark",
+    "palette": {
+      "page": "#0e1523",
+      "surface": "#191d28",
+      "surface2": "#212530",
+      "line": "#2c2c35",
+      "ink": "#ecebeb",
+      "muted": "#7f838c",
+      "accent": "#a76aee",
+      "onAccent": "#f7eefd",
+      "detail": "#659bfa",
+      "positive": "#69c281",
+      "negative": "#e56e93",
+      "warning": "#f3b739",
+      "chart": [
+        "#a76aee",
+        "#659bfa",
+        "#69c281",
+        "#f3b739",
+        "#e56e93"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Satoshi",
+      "body": "Satoshi",
+      "numbers": "Satoshi"
+    },
+    "type": {
+      "pageTitle": "18px / 500",
+      "cardTitle": "18px / 500",
+      "kpi": "40px / 500",
+      "body": "14px / 400",
+      "label": "12px / 400"
+    },
+    "radius": {
+      "card": 20,
+      "control": 999,
+      "chip": 8
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 22,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A rounded deep navy frame with a top bar: logo on the left, a centred group of round icon buttons where the active one widens into a pill with a violet icon and label, and a bell with a violet dot plus the avatar on the right. Below, three rows of hairline-bordered navy cards: an earnings card with a column chart beside a wide listings pipeline of three photo cards; then an expense donut, a cash-flow line and team performance; then a wide milestones strip and a client satisfaction card.",
+    "parts": [
+      "Listing cards with a photo on top, a small tinted stage tag on the photo (violet, blue or green), name, location, price, a progress bar and stacked avatars with a count.",
+      "Big white money figures with a tinted green delta chip beside a grey comparison phrase.",
+      "Pill time-range selector (7D to All) with the active pill lighter.",
+      "Team rows inside a well: avatar, name, role, a coloured progress bar and the percentage in a small dark circle.",
+      "Milestone items with a square date box (day over month), a title, a subtitle and a violet tinted tag.",
+      "A violet value tooltip above the selected column, and round outlined '...' and arrow buttons."
+    ],
+    "charts": [
+      "Earnings as dim violet columns with the selected one bright violet and a dashed violet trend line over them.",
+      "Expense donut in violet, blue, pink, yellow and teal with the total in the centre and a percentage legend beside it.",
+      "Cash flow as a smooth violet line with dot markers, a soft violet area and a value tag at the last point.",
+      "Horizontal progress bars in violet, blue, green and yellow for team scores."
+    ],
+    "signature": "Deep navy cards with a row of photo listing cards and one violet that marks the selected column, the active nav pill and the main line.",
+    "avoid": [
+      "pure black",
+      "light cards",
+      "neon glows",
+      "flat grey charts"
+    ],
+    "solidNote": "Earnings columns fade from violet into the card and the cash-flow area fades out: use flat #2d2a46 columns with the selected one solid #a76aee, and a flat 20% violet area (#2a2540) under a #806ce5 line."
+  },
+  {
+    "id": "label-analytics-navy-dot-matrix",
+    "file": "docs/research/design_references/dashboards-2026-12-15/F01-label-analytics-navy-dot-matrix.png",
+    "kind": "dashboard",
+    "family": "soft-saas",
+    "name": "Record label analytics, a navy header band over pale grey with a dot-matrix chart",
+    "fits": "music label, artist analytics, streaming stats, record label, podcast network, creator analytics, royalties, audience growth, release planning, media analytics, marketing performance, catalogue tracking",
+    "mode": "light",
+    "palette": {
+      "page": "#f2f1ef",
+      "surface": "#fafafa",
+      "surface2": "#f4f4f4",
+      "line": "#e4e4e4",
+      "ink": "#161616",
+      "muted": "#787878",
+      "accent": "#1f3ae8",
+      "onAccent": "#ffffff",
+      "detail": "#283479",
+      "positive": "#0f7b14",
+      "negative": "#db2421",
+      "warning": "#f5a524",
+      "chart": [
+        "#283479",
+        "#c7cef7",
+        "#1f3ae8",
+        "#bdbdbd"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Inter",
+      "body": "Inter",
+      "numbers": "Inter"
+    },
+    "type": {
+      "pageTitle": "32px / 500",
+      "cardTitle": "15px / 500",
+      "kpi": "36px / 400",
+      "body": "13px / 400",
+      "label": "12px / 400"
+    },
+    "radius": {
+      "card": 10,
+      "control": 8,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 8,
+      "cardPadding": 16,
+      "density": "regular"
+    },
+    "shadow": "very soft: 0 1px 3px rgba(20,24,60,0.06)",
+    "layout": "No sidebar. A deep navy header band (#2b3150) holds the logo left, a centred segmented top nav in an outlined box (active item a slightly lighter navy pill) and a search field, bell and initials button right; under them a two-line white page title left and an outlined and a royal-blue button right. The band fades into the pale grey page while a row of five KPI cards overlaps its lower edge. Below: a wide streams card (artist tabs, a big figure, a Day/Week/Month/Year switch and a dot-matrix chart in a white well) beside a radar card, then a row of three cards: a positioning area chart, a three-block comparison and an action queue list.",
+    "parts": [
+      "KPI cards: a small grey label, a hairline, then a medium number left and a green or red triangle with a percentage right.",
+      "Segmented Day/Week/Month/Year control in a grey well with a white active segment.",
+      "Artist tabs as plain words with an underline under the active one.",
+      "Navy pills with white artist names floating at their values inside the area chart.",
+      "Queue rows: a square cover thumbnail, a name with a coloured status word and dot (orange pending, red urgent, grey queued), a grey task line and a white Execute button.",
+      "One deep navy selected block with tiny white corner dots among grey comparison blocks."
+    ],
+    "charts": [
+      "Dot-matrix columns: each month a stack of small round dots, the selected months filled deep navy and the rest light grey, with a navy bracket line under the selected range.",
+      "Hexagonal radar with a grey web, a navy outline polygon with navy points, and each axis labelled with a percentage and a small red or green trend arrow.",
+      "Area band: a lavender fill above a dashed target line, artist names as navy pills at their values.",
+      "Comparison as three blocks of grey horizontal hairlines, the leader drawn as a solid navy block with its value in white."
+    ],
+    "signature": "A deep navy header band that fades into pale grey, KPI cards overlapping its edge, and a navy dot-matrix stream chart.",
+    "avoid": [
+      "dark mode body",
+      "colourful multi-series charts",
+      "heavy shadows",
+      "a sidebar",
+      "more than one blue"
+    ],
+    "solidNote": "The header band fades from navy #2b3150 through periwinkle #606c9b into the grey page, and the positioning area is a lavender fade: use a solid navy #2b3150 band that ends behind the KPI row, and a flat #c3caf7 area."
+  },
+  {
+    "id": "fashion-ivory-black-serif",
+    "file": "docs/research/design_references/dashboards-2026-12-15/F02-fashion-ivory-black-serif.png",
+    "kind": "dashboard",
+    "family": "editorial-luxe",
+    "name": "Fashion seller desk, warm ivory with black, serif figures and garment photo tiles",
+    "fits": "fashion store, boutique, clothing brand, resale marketplace, seller dashboard, vintage shop, apparel orders, product catalogue, collections, jewellery store, shoe store, consignment",
+    "mode": "light",
+    "palette": {
+      "page": "#f4f1ea",
+      "surface": "#f4f1ea",
+      "surface2": "#e3e0d9",
+      "line": "#e1dcd2",
+      "ink": "#000000",
+      "muted": "#494846",
+      "accent": "#000000",
+      "onAccent": "#ffffff",
+      "detail": "#e63a2e",
+      "positive": "#1f7a3f",
+      "negative": "#e63a2e",
+      "warning": null,
+      "chart": [
+        "#000000",
+        "#8a8780",
+        "#e63a2e"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Source Serif 4",
+      "body": "Inter",
+      "numbers": "Source Serif 4"
+    },
+    "type": {
+      "pageTitle": "22px / 400",
+      "cardTitle": "22px / 400",
+      "kpi": "40px / 400",
+      "body": "14px / 500",
+      "label": "13px / 400"
+    },
+    "radius": {
+      "card": 6,
+      "control": 4,
+      "chip": 4
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 16,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "Top bar only: a widely letter-spaced uppercase wordmark, four text tabs with a thin underline under the active one, and an account menu set off by a vertical hairline at the right. Below, one ivory page divided by hairlines rather than cards: an overview row of four figures split by vertical rules; then a wide left column (a 4 by 2 grid of product photos on warm grey tiles with name and meta lines, then a pricing table) and a narrow right column (three offer cards with Accept and Decline, then a payout figure, a breakdown list and a full-width black button).",
+    "parts": [
+      "Large serif figures with small grey labels above; the revenue change in red beside the number.",
+      "Product tiles: cut-out garment photos on flat warm grey squares, a bold name and a grey 'brand, size, price' line.",
+      "Offer rows in hairline-bordered cards: thumbnail, item and handle, price, a black Accept button stacked over an outlined Decline button.",
+      "Serif section titles with a small 'View All' arrow link at the right.",
+      "Plain table with hairline rows and price changes in red.",
+      "Full-width black rectangular action button at the bottom of the side column."
+    ],
+    "charts": [],
+    "signature": "Warm ivory, black and serif only, with garment photos on grey tiles and hairline rules instead of cards.",
+    "avoid": [
+      "coloured accents beyond one red",
+      "rounded pills",
+      "shadows",
+      "gradients",
+      "a sidebar",
+      "chunky charts"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "vet-white-teal-tiles",
+    "file": "docs/research/design_references/dashboards-2026-12-15/F03-vet-white-teal-tiles.png",
+    "kind": "dashboard",
+    "family": "soft-saas",
+    "name": "Veterinary clinic desk, white with solid teal action tiles and a pastel appointment timeline",
+    "fits": "veterinary clinic, pet clinic, animal hospital, pet grooming, dental clinic, physiotherapy, family practice, appointments, patient records, pharmacy counter, clinic front desk, wellness centre",
+    "mode": "light",
+    "palette": {
+      "page": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#f0fbfa",
+      "line": "#e6ebef",
+      "ink": "#071232",
+      "muted": "#9ca8ba",
+      "accent": "#178082",
+      "onAccent": "#ffffff",
+      "detail": "#ee734f",
+      "positive": "#21c9aa",
+      "negative": "#ee734f",
+      "warning": null,
+      "chart": [
+        "#4ca6a8",
+        "#ee734f",
+        "#7557d4",
+        "#178082"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Plus Jakarta Sans",
+      "body": "Plus Jakarta Sans",
+      "numbers": "Plus Jakarta Sans"
+    },
+    "type": {
+      "pageTitle": "26px / 600",
+      "cardTitle": "16px / 500",
+      "kpi": "44px / 500",
+      "body": "14px / 400",
+      "label": "12px / 400"
+    },
+    "radius": {
+      "card": 16,
+      "control": 12,
+      "chip": 8
+    },
+    "spacing": {
+      "gap": 16,
+      "cardPadding": 28,
+      "density": "airy"
+    },
+    "shadow": "one action tile only: 0 12px 24px rgba(23,128,130,0.2)",
+    "layout": "Three columns in one white frame: a thin icon rail (menu icon on top, a mint rounded-square for the active page with a teal marker on the hairline, avatar at the bottom); a main column with a grey pill search, a greeting with a 'Filter by' select, three outlined KPI cards, then a mint-tinted sales chart card beside a 2 by 2 block of solid teal action tiles (the last in deeper teal); and a right column behind a hairline with the date, view switch and today's appointment timeline with hour lines, ending in a round teal add button.",
+    "parts": [
+      "Outlined white KPI cards: a small tinted icon chip (lavender, mint, peach), a label, a large navy number and a teal up-triangle delta or grey note.",
+      "Solid teal square action tiles with a white icon and a centred two-line white label; one tile in deeper teal with a soft shadow.",
+      "Appointment cards tinted by type (peach, mint, lavender), each with a round icon, a coloured title and a 'time, owner' line, and a kebab menu.",
+      "A teal time tag marking now on a hairline across the timeline.",
+      "Mint chart card with a teal rounded-square arrow button in its corner.",
+      "Grey pill search and a round teal floating add button."
+    ],
+    "charts": [
+      "Smooth teal line over a faint mint area with dashed horizontal grid lines; one point marked by a small navy value tooltip with a pale date pill above it."
+    ],
+    "signature": "A white clinic desk with a 2 by 2 block of solid teal action tiles and a pastel colour-coded appointment timeline.",
+    "avoid": [
+      "dark sidebar",
+      "busy multi-series charts",
+      "saturated red",
+      "sharp corners",
+      "grey page behind cards"
+    ],
+    "solidNote": "The sales chart area fades from mint to white: use a flat #e4f4f2 area under the line."
+  },
+  {
+    "id": "class-sky-traffic-light",
+    "file": "docs/research/design_references/dashboards-2026-12-15/F04-class-sky-traffic-light.png",
+    "kind": "dashboard",
+    "family": "warm-playful",
+    "name": "Classroom progress, pale sky with traffic-light tiles, tinted rows and sized circles",
+    "fits": "school, classroom, teacher dashboard, tutoring, learning progress, kids app, student grades, homework tracker, coaching, sports club, habit tracker, team performance",
+    "mode": "light",
+    "palette": {
+      "page": "#f2f9ff",
+      "surface": "#ffffff",
+      "surface2": "#fff2d0",
+      "line": "#e6edf5",
+      "ink": "#303239",
+      "muted": "#97989c",
+      "accent": "#303239",
+      "onAccent": "#ffffff",
+      "detail": "#86d718",
+      "positive": "#86d718",
+      "negative": "#ff8158",
+      "warning": "#ffc329",
+      "chart": [
+        "#86d718",
+        "#ffc329",
+        "#ff8158"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Nunito Sans",
+      "body": "Nunito Sans",
+      "numbers": "Nunito Sans"
+    },
+    "type": {
+      "pageTitle": "44px / 600",
+      "cardTitle": "20px / 500",
+      "kpi": "60px / 600",
+      "body": "16px / 400",
+      "label": "12px / 400"
+    },
+    "radius": {
+      "card": 28,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 32,
+      "cardPadding": 40,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "A white top bar with a four-shape colour logo left, centred text tabs (active in ink, others grey) and heart, inbox and avatar icons right. Under it a pale sky page with a rounded top edge: a very large page title, a class select, a stack of round student avatars with a +8 chip, and an alerts counter at the right. A row follows with a wide white card holding two big figures beside flat illustrations, and a band of three touching coloured tiles whose widths match their share. Then a section title with two filters and a white table whose rows are tinted to match each student's level.",
+    "parts": [
+      "Touching proportional tiles in lime, amber and coral with rounded outer corners, each with a very large dark number, a small percentage, a muted note and a round cartoon avatar at the top right.",
+      "Table rows as full-width tinted capsules (pale pink, cream, pale green) matching the level.",
+      "Score cell: a white box with a solid coloured fill from the left and a large percentage over it.",
+      "Counts in solid circles (lime, amber, coral) whose size follows the number.",
+      "Flat illustrations (a trophy, a cluster of dots) beside the big figures in the white summary card.",
+      "Small grey and red count badges beside the alerts link."
+    ],
+    "charts": [
+      "Proportional tile band: three solid tiles whose widths show the share of the class in each level.",
+      "Bubble cluster of lime, yellow-green and orange dots of varied sizes.",
+      "Progress as a solid colour fill inside a white box with the percentage over it.",
+      "Proportional circles in each row, sized by count."
+    ],
+    "signature": "Traffic-light lime, amber and coral as big touching tiles, tinted table rows and sized circles on a pale sky page.",
+    "avoid": [
+      "dark mode",
+      "thin hairline charts",
+      "grey as the main colour",
+      "serif type",
+      "tiny numbers"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "legal-parchment-oxblood-serif",
+    "file": "docs/research/design_references/dashboards-2026-12-15/F05-legal-parchment-oxblood-serif.png",
+    "kind": "dashboard",
+    "family": "editorial-luxe",
+    "name": "Law firm overview, parchment and oxblood with condensed serif figures and a statue header",
+    "fits": "law firm, legal practice, case management, attorneys, notary, compliance office, consultancy, wealth management, private bank, estate planning, insurance claims, advisory firm",
+    "mode": "light",
+    "palette": {
+      "page": "#eeeee2",
+      "surface": "#e5e5d9",
+      "surface2": "#d8d8cc",
+      "line": "#d8d8cc",
+      "ink": "#2a1615",
+      "muted": "#6d372b",
+      "accent": "#2a1615",
+      "onAccent": "#ffffff",
+      "detail": "#59190f",
+      "positive": "#13c000",
+      "negative": "#ff0000",
+      "warning": null,
+      "chart": [
+        "#2a1615",
+        "#59190f",
+        "#c9a08c",
+        "#d5cdc2"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Instrument Serif",
+      "body": "DM Sans",
+      "numbers": "Instrument Serif"
+    },
+    "type": {
+      "pageTitle": "44px / 400",
+      "cardTitle": "26px / 400",
+      "kpi": "44px / 400",
+      "body": "14px / 400",
+      "label": "13px / 400"
+    },
+    "radius": {
+      "card": 20,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 8,
+      "cardPadding": 16,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "One parchment frame with no sidebar. Top: a serif wordmark with a scales mark left, a centred group of pill tabs (active espresso pill, others pale) and round icon buttons with a pill account chip right. A tall header carries a pale marble statue image across the top right, a small label and a large condensed serif page title bottom left, and a date pill and practice-area select bottom right. Then four KPI cards in a row, and a three-column grid: inquiries bars over matter outcomes on the left, a big semicircle gauge with a legend list in the middle, and an assistant chat column on the right.",
+    "parts": [
+      "KPI cards: a label and a round icon button on top, a big oxblood serif figure with a green or red 'vs last month' line under it, and a dot-matrix mini chart at the right.",
+      "Espresso active pill among pale pill tabs.",
+      "Condensed serif card titles with a round '...' button at the right.",
+      "Assistant chat: an espresso user bubble, a pale reference chip, a grey answer card with filled and empty check circles, and a pill input with a round espresso send button.",
+      "Legend rows with small square swatches, labels and figures at the right, split by hairlines.",
+      "A pale marble statue image used as the header backdrop, not a banner card."
+    ],
+    "charts": [
+      "Dot-matrix sparkline: columns of small dots, dark oxblood up to the value and pale above.",
+      "Thin vertical bars in two tones (oxblood and pale rose) grouped by month.",
+      "Semicircle gauge: an espresso arc, an oxblood arc and a pale rose remainder, with a big serif percentage in the middle and a green change line.",
+      "Outcome timeline as a faint grid with short horizontal dashes and one marked point."
+    ],
+    "signature": "Parchment and oxblood with condensed serif titles and figures, a marble statue in the header and dot-matrix KPI cards.",
+    "avoid": [
+      "bright blue",
+      "white cards",
+      "sans-serif headlines",
+      "heavy shadows",
+      "saturated charts"
+    ],
+    "solidNote": "The vertical bars fade from oxblood to transparent and the gauge track has a soft fade: use solid #58170d bars with #d2ccc0 for the lighter series and a flat #dcdcd0 track."
+  },
+  {
+    "id": "soc-sage-black-orange",
+    "file": "docs/research/design_references/dashboards-2026-12-15/F06-soc-sage-black-orange.png",
+    "kind": "dashboard",
+    "family": "corporate",
+    "name": "Security console, sage page around a near-black radial panel with one orange",
+    "fits": "security operations, threat monitoring, incident response, compliance console, it operations, network monitoring, device fleet, cloud infrastructure, alerts and incidents, devops, uptime monitoring, risk dashboard",
+    "mode": "light",
+    "palette": {
+      "page": "#d5d8c5",
+      "surface": "#cacdbb",
+      "surface2": "#c0c3b2",
+      "line": "#bfc2b1",
+      "ink": "#111111",
+      "muted": "#65675d",
+      "accent": "#f9771d",
+      "onAccent": "#ffffff",
+      "detail": "#18b880",
+      "positive": "#18b880",
+      "negative": "#ce6969",
+      "warning": "#ef8b48",
+      "chart": [
+        "#ce6969",
+        "#ef8b48",
+        "#18b880",
+        "#1b1b1b"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Outfit",
+      "body": "Outfit",
+      "numbers": "Outfit"
+    },
+    "type": {
+      "pageTitle": "20px / 400",
+      "cardTitle": "20px / 400",
+      "kpi": "44px / 300",
+      "body": "13px / 400",
+      "label": "12px / 400"
+    },
+    "radius": {
+      "card": 4,
+      "control": 4,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 6,
+      "cardPadding": 30,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A sage frame. Top row: a shield logo with a two-tone name left, a centred group of flat darker-sage tab boxes with a plus box, and a table link box plus square icon buttons right. A wide near-black hero panel (#1b1b1b) follows: a back button and title, a total with a tiny line chart and severity count circles on the left, a large radial orbit chart in the middle, and a live-feed list of dark rows with one solid orange alert row on the right. Below, four touching sage cards (the first tinted peach) with arrow links, and a footer strip of timeline events with avatars ending in a solid orange button.",
+    "parts": [
+      "Flat darker-sage boxes as tabs and icon buttons, nearly square corners.",
+      "Live feed: dark rows with tiny white square letter badges, one row filled solid orange with a warning icon.",
+      "Severity counts as small orange circles over C, H, M, L letters with short underlines.",
+      "Large light-weight numbers (300) followed by a small unit word.",
+      "Numbered list rows ('/01', '/02', '/03') with square chevron buttons.",
+      "Footer timeline: avatar, small label and date, joined by thin hairlines, ending in an orange button."
+    ],
+    "charts": [
+      "Radial orbit: concentric thin rings inside tick-mark outer bands, source labels placed on the rings, small letter squares and orange warning triangles, and a centred percentage with a short green arc.",
+      "Segmented severity bars: a short solid run in red, orange or green followed by grey dashes to full length.",
+      "Tiny white line sparkline with an end dot on the dark panel."
+    ],
+    "signature": "A sage page around a near-black radial orbit panel, one solid orange alert row and dashed segmented severity bars.",
+    "avoid": [
+      "pure white cards",
+      "blue accents",
+      "large rounded corners",
+      "neon glow",
+      "dark page everywhere"
+    ],
+    "solidNote": "The dark panel has a faint green glow at the right and the first card a peach fade: use solid #1b1b1b for the panel and a flat #d2a999 tint for the first card."
+  },
+  {
+    "id": "events-cream-brick-poster",
+    "file": "docs/research/design_references/dashboards-2026-12-15/G01-events-cream-brick-poster.png",
+    "kind": "dashboard",
+    "family": "warm-playful",
+    "name": "Event ticketing overview, cream with brick red, sage and butter tiles under a poster headline",
+    "fits": "event organiser, ticketing, concerts, gigs, live music venue, festival, club nights, theatre, comedy shows, box office, check-in desk, promoter, tour dates, workshops and meetups",
+    "mode": "light",
+    "palette": {
+      "page": "#f5f2ee",
+      "surface": "#efe4d4",
+      "surface2": "#e8e1d8",
+      "line": "#c4c2be",
+      "ink": "#000000",
+      "muted": "#484440",
+      "accent": "#a52a27",
+      "onAccent": "#ffffff",
+      "detail": "#729c91",
+      "positive": "#488070",
+      "negative": "#a52a27",
+      "warning": "#f8d38f",
+      "chart": [
+        "#a52a27",
+        "#729c91",
+        "#c8674d",
+        "#f8d38f"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Anton",
+      "body": "Inter Tight",
+      "numbers": "Inter Tight"
+    },
+    "type": {
+      "pageTitle": "184px / 400",
+      "cardTitle": "18px / 800",
+      "kpi": "52px / 700",
+      "body": "16px / 400",
+      "label": "15px / 400"
+    },
+    "radius": {
+      "card": 24,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 20,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "One cream frame with very round outer corners and no sidebar: a top bar with the wordmark in brick red, five plain text nav links, an outlined pill organiser select, a brick-red pill primary button and an avatar, closed by a hairline rule. Below it a poster hero for tonight's event: a small heavy display date label, a full-width ultra-condensed black headline, a venue and door-times line and a thick brick-red sold progress bar with the count beside it; on the right a grayscale photo with two quarter-circle colour shapes in its corners and a butter tile with the gross figure. Then a row of four next-up event cards, and a two-column bottom row: a sage check-in tile and a butter ticket-tiers table tile.",
+    "parts": [
+      "Next-up event cards on beige, each opening with a solid date block (terracotta or sage) holding month, a big condensed day number and weekday, a square grayscale photo, title and venue, a brick-red sold bar and 'sold' and count figures.",
+      "Section labels set in a heavy quirky display face in black or white ('NEXT UP' style), not plain bold sans.",
+      "A full-width rounded progress bar in brick red on a warm grey track as the main sales figure, with 'sold / capacity' and percent beside it.",
+      "A butter-yellow gross tile with a condensed money figure, a small 'gross' word and a dark sage up-arrow delta line.",
+      "A sage tile with a big white 'checked in / sold' figure, a percent on the right, a peak line and a cream inset card listing scanner gates with avatar, green online dot and a more-dots button.",
+      "A butter table tile with plain rows (tier, price, sold, revenue, status), short brick-red bars with percent at the row ends, a brick 'Sold out' word and a brick total row.",
+      "A white outlined pill 'Edit tiers' button with a pencil icon on the butter tile."
+    ],
+    "charts": [
+      "Check-ins over time as a white line with white dot markers on the sage tile, a soft lighter-sage area under the past part, a dashed line for the forecast part, a dotted vertical marker and a small white value bubble.",
+      "Sold progress as thick brick-red capsule bars on warm grey tracks (one hero bar, one per event card, one per ticket tier)."
+    ],
+    "signature": "A gig-poster headline in ultra-condensed black caps over a brick-red sold bar, with terracotta and sage date blocks, a sage check-in tile and a butter ticket table on cream.",
+    "avoid": [
+      "cool greys or blue accents",
+      "small timid page titles",
+      "thin hairline-only cards",
+      "gradients"
+    ],
+    "solidNote": "The area under the check-in line fades from light sage to the tile colour: use a flat #abc4bd area under the past part."
+  },
+  {
+    "id": "charity-white-forest-campaign-cards",
+    "file": "docs/research/design_references/dashboards-2026-12-15/G02-charity-white-forest-campaign-cards.png",
+    "kind": "dashboard",
+    "family": "corporate",
+    "name": "Charity campaigns overview, white with forest green and colour-coded appeal cards",
+    "fits": "charity, nonprofit, NGO, foundation, donations, fundraising appeals, donor CRM, grants, mosque or church giving, school or community fund, volunteer programmes, crowdfunding campaigns, membership organisation",
+    "mode": "light",
+    "palette": {
+      "page": "#f4f6f5",
+      "surface": "#ffffff",
+      "surface2": "#f7f7f7",
+      "line": "#eceeec",
+      "ink": "#070c08",
+      "muted": "#4b534b",
+      "accent": "#1b4f39",
+      "onAccent": "#ffffff",
+      "detail": "#3b7dc7",
+      "positive": "#187649",
+      "negative": "#c23a2a",
+      "warning": "#c4892f",
+      "chart": [
+        "#1b4f39",
+        "#c4892f",
+        "#3b7dc7",
+        "#c23a2a",
+        "#7c5cd7"
+      ],
+      "sidebar": "#ffffff"
+    },
+    "fonts": {
+      "heading": "Plus Jakarta Sans",
+      "body": "Plus Jakarta Sans",
+      "numbers": "Plus Jakarta Sans"
+    },
+    "type": {
+      "pageTitle": "28px / 700",
+      "cardTitle": "18px / 600",
+      "kpi": "40px / 700",
+      "body": "14px / 400",
+      "label": "11px / 600"
+    },
+    "radius": {
+      "card": 12,
+      "control": 8,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 20,
+      "cardPadding": 16,
+      "density": "regular"
+    },
+    "shadow": "none, 1px #e8e9ec borders",
+    "layout": "A full-height white sidebar with a hairline right edge: an organisation switcher at the top (green square logo, name, sub-name, up-down chevron), grouped nav under small uppercase headings (overview, fundraising, programmes, operations) with grey count pills, the active item on a pale green tint with a dark green LIVE pill, and an annual-goal mini card with a green progress bar at the bottom. A white top bar holds a wide search with a shortcut key, an outlined Export button, a green 'New gift' button, icon buttons and the user. The pale grey-green page has a breadcrumb, a bold page title with a one-line summary, outlined plus green buttons on the right, a row of four KPI cards, a search plus segmented filter row with a category select, and a three-column grid of campaign cards.",
+    "parts": [
+      "KPI cards with a small tinted icon square (green, mint, amber, blue), a title, a big bold figure, soft tinted pill chips ('3 on track' blue, '2 urgent' red, growth green, shortfall red) and a quiet one-line note.",
+      "Campaign cards that open with a coloured square plus an uppercase category word (seasonal, emergency, capital, ongoing) and a green-dot 'Active' or amber 'Completed' pill, then title, a muted icon line, a bold raised figure with '/ goal' in grey, a percent pill tinted in the card's colour and a thick progress bar in the same colour.",
+      "A grey inset well in each card with four tiny stats separated by hairlines (donors, average gift, this week, forecast) in uppercase labels over bold figures.",
+      "A short velocity sparkline in the card's colour beside a muted caption and a pale green 'On track' pill with an up arrow.",
+      "Full-width outlined 'View campaign' buttons at the foot of every card.",
+      "A segmented All / Active / Completed control in a light grey track with a white selected segment."
+    ],
+    "charts": [
+      "Campaign progress as thick rounded bars, one hue per campaign category (forest green, amber, blue, red, purple, teal), on a very light grey track.",
+      "8-week velocity as a small smooth line sparkline with no axes, coloured like its campaign.",
+      "Annual goal as a thin green bar in the sidebar card."
+    ],
+    "signature": "Calm white CRM where forest green is the only action colour and every appeal card carries its own category hue through its square marker, percent pill, progress bar and sparkline.",
+    "avoid": [
+      "dark sidebar",
+      "gradients",
+      "heavy shadows",
+      "one-colour charts"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "energy-grey-coral-site-map",
+    "file": "docs/research/design_references/dashboards-2026-12-15/G03-energy-grey-coral-site-map.png",
+    "kind": "dashboard",
+    "family": "soft-saas",
+    "name": "Energy network operations, cool grey with a coral hero card, a site map and periwinkle bars",
+    "fits": "EV charging network, solar and battery sites, energy operations, utility monitoring, power usage, smart grid, charger fleet, field service, IoT device fleet, depot and site monitoring, facilities energy, building management",
+    "mode": "light",
+    "palette": {
+      "page": "#e1e4e7",
+      "surface": "#ffffff",
+      "surface2": "#f8f6f5",
+      "line": "#e0e3e6",
+      "ink": "#16181d",
+      "muted": "#646a70",
+      "accent": "#151515",
+      "onAccent": "#ffffff",
+      "detail": "#e88464",
+      "positive": "#14805e",
+      "negative": "#e5484d",
+      "warning": "#e8692f",
+      "chart": [
+        "#4c71ad",
+        "#93afd9",
+        "#e88464"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Inter",
+      "body": "Inter",
+      "numbers": "Inter"
+    },
+    "type": {
+      "pageTitle": "20px / 400",
+      "cardTitle": "15px / 400",
+      "kpi": "34px / 400",
+      "body": "15px / 400",
+      "label": "12px / 500"
+    },
+    "radius": {
+      "card": 20,
+      "control": 10,
+      "chip": 8
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "airy"
+    },
+    "shadow": "none, white cards with a faint 1px #e0dee1 edge",
+    "layout": "No chrome is shown: a cool grey page holding a row of three KPI cards (a wide coral hero card for energy delivered, then two white cards for uptime and active sessions), and below a wide white network-map card with a title and a segmented site filter (all sites, malls, depots, highways) beside a narrow 'needs attention' column of stacked incident cards under a header photo.",
+    "parts": [
+      "A coral hero KPI card with white text: label, a light-weight big figure with a small unit, a delta pill in translucent white, a day line chart with ruler ticks, a highlighted time pill and a one-line note.",
+      "KPI figures in a light 400 weight with tight tracking and a small grey unit or 'of total' tail, with a small green up-arrow delta in the card's top-right corner.",
+      "A full-bleed muted grey street map inside the card with white rounded count bubbles for districts, mint and dashed-grey circles for healthy and offline sites, orange round pins for degraded and a red pulsing pin for a critical site.",
+      "A white popover on the map: a pale red header strip with the fault and time, a site breadcrumb, three small stats and an outlined plus black button pair.",
+      "Incident cards with a soft tinted status chip ('CRITICAL' red on pale pink, 'DEGRADED' orange on pale peach) with minutes, a grey id, a plain title, a breadcrumb path with chevrons, a large money-at-risk figure with a muted note and an outlined action button.",
+      "A legend bar at the map's foot: dots with counts (critical, degraded, offline, healthy) over a segmented capsule bar in the same colours.",
+      "A header photo with two white translucent count pills fading into the white card."
+    ],
+    "charts": [
+      "Energy over the day as a thin white line with a soft lighter area under the past part, a white dot at now and a dotted line for the forecast, on the coral card.",
+      "Uptime for seven days as seven thin outlined rings in periwinkle, the weak day in orange, with weekday letters under them.",
+      "Sessions by hour as narrow rounded columns: past hours in graded periwinkle with the current hour darkest blue, future hours as very light grey forecast columns."
+    ],
+    "signature": "One warm coral hero card among quiet white cards on cool grey, with a muted street map of sites marked by soft status circles and a column of tinted-chip incident cards.",
+    "avoid": [
+      "dark mode",
+      "saturated full-colour charts",
+      "heavy borders",
+      "bold heavy figures"
+    ],
+    "solidNote": "The hero card is a gradient from peach-pink (#f0a28f) to coral-orange (#e88464): use solid coral #e88464 (dark ink text reads 6.7:1 on it; white only for the large figure)."
+  },
+  {
+    "id": "sales-offwhite-indigo-notched",
+    "file": "docs/research/design_references/landings-2026-12-15/P01-sales-offwhite-indigo-notched.png",
+    "kind": "landing",
+    "family": "airy",
+    "name": "Sales software, off-white with a light serif, mono caps and indigo pixel lines",
+    "fits": "crm, sales, pipeline, deals, customer records, revenue team, b2b software, developer tool, open source, data platform, internal tools, workflow automation",
+    "mode": "light",
+    "palette": {
+      "page": "#f4f4f4",
+      "surface": "#ffffff",
+      "surface2": "#f9f9f9",
+      "line": "#ebebeb",
+      "ink": "#1c1c1c",
+      "muted": "#7a7a79",
+      "accent": "#1c1c1c",
+      "onAccent": "#ffffff",
+      "detail": "#4a38f5",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#4a38f5",
+        "#1c1c1c",
+        "#7a7a79"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Newsreader",
+      "body": "Inter",
+      "numbers": "Geist Mono"
+    },
+    "type": {
+      "hero": "64px / 300",
+      "body": "16px / 400",
+      "label": "12px / 500"
+    },
+    "radius": {
+      "card": 16,
+      "control": 2,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "airy"
+    },
+    "shadow": "app window only: 0 10px 30px rgba(0,0,0,0.08)",
+    "layout": "Centred hero on an off-white page: a two-line headline that switches from a light serif to a medium grotesk mid-line, a grey two-line intro, then a black and an outlined button side by side; below it a wide product window (white, soft shadow) overlaps rows of indigo dashed pixel lines that rise like a skyline from both edges. A full-width logo strip sits in a thin box with plus-sign corner marks, then a split section pairs a large dark media panel with a notched edge against a light-serif headline and two items separated by dashed rules.",
+    "parts": [
+      "Square black buttons with one clipped corner, labelled in uppercase monospace; the second button is outlined with the same notch.",
+      "Navigation in spaced uppercase monospace with thin vertical bars between the links.",
+      "Section labels as a small indigo square followed by a plain sentence.",
+      "Headlines that set the first words in a light serif and the last words in a heavier grotesk.",
+      "Logo strip framed by hairlines with small plus marks at the four corners.",
+      "Background texture of indigo dash rows of varying length, like a pixel bar chart.",
+      "Dashed hairline rules between text items."
+    ],
+    "charts": [],
+    "signature": "Light serif words running into a heavier grotesk in one headline, notched black monospace buttons, and indigo dashed pixel lines rising behind a product window on off-white.",
+    "avoid": [
+      "gradients",
+      "rounded pill buttons",
+      "coloured backgrounds behind sections",
+      "heavy shadows on anything but the product window",
+      "more than one accent colour"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "clinic-stone-rust-bands",
+    "file": "docs/research/design_references/landings-2026-12-15/P02-clinic-stone-rust-bands.png",
+    "kind": "landing",
+    "family": "editorial-luxe",
+    "name": "Family clinic, stone with rust buttons, petrol italics and powder-blue and mustard bands",
+    "fits": "family doctor, primary care, dental practice, concierge medicine, clinic, pediatrics, physiotherapy, dermatology, wellness clinic, therapy practice, longevity, health membership",
+    "mode": "light",
+    "palette": {
+      "page": "#ebebe6",
+      "surface": "#ffffff",
+      "surface2": "#f6f0e3",
+      "line": "#ded8d2",
+      "ink": "#131515",
+      "muted": "#363333",
+      "accent": "#c8502d",
+      "onAccent": "#ffffff",
+      "detail": "#004253",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#c8502d",
+        "#004253",
+        "#c69f42",
+        "#a8c8d0"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Literata",
+      "body": "Archivo",
+      "numbers": "Archivo"
+    },
+    "type": {
+      "hero": "60px / 600",
+      "body": "16px / 400",
+      "label": "14px / 700"
+    },
+    "radius": {
+      "card": 12,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 32,
+      "density": "airy"
+    },
+    "shadow": "none",
+    "layout": "Split hero on a stone page: a rust uppercase label, a four-line wide serif headline in near-black that finishes with two lines in petrol italic, a short rust rule, an italic petrol subline and a rust pill button, beside a tall rounded portrait photo. The page then runs as full-width colour bands: powder blue with a white quote card carousel, mustard with four numbers in powder-blue circles and a strip of rounded room photos, powder blue again with a split intro and three cream numbered step cards with rust numerals, and a rust band with white text beside a photo.",
+    "parts": [
+      "Rust pill buttons in spaced uppercase with a small italic note under them.",
+      "Petrol italic serif for the closing words of the headline and the subline.",
+      "Spaced uppercase rust labels in a wide bold sans above each section.",
+      "Stats as large petrol numerals inside powder-blue circles on the mustard band, with small uppercase captions.",
+      "Cream step cards with big rust numerals 01, 02, 03 and centred text.",
+      "A horizontal strip of rounded interior photos that bleeds off both edges.",
+      "Outlined rust pill as the secondary button."
+    ],
+    "charts": [],
+    "signature": "A mid-century trio of powder blue, mustard and rust bands under a stone hero, with a wide serif headline that turns petrol italic for its last line.",
+    "avoid": [
+      "clinical white with blue",
+      "gradients",
+      "stock icons in circles",
+      "sharp square buttons",
+      "dark mode"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "fitness-white-red-highlight",
+    "file": "docs/research/design_references/landings-2026-12-15/P03-fitness-white-red-highlight.png",
+    "kind": "landing",
+    "family": "warm-playful",
+    "name": "Boutique fitness studio, white with signal red, pink word highlights and heavy condensed caps",
+    "fits": "boutique fitness, gym, pilates studio, barre, dance cardio, hiit classes, yoga studio, spin studio, personal training, class booking, sports club, wellness classes",
+    "mode": "light",
+    "palette": {
+      "page": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#f2f2f2",
+      "line": "#e4e4e4",
+      "ink": "#1c1c1c",
+      "muted": "#1c1c1c",
+      "accent": "#e60f20",
+      "onAccent": "#ffffff",
+      "detail": "#ff88be",
+      "positive": "#1f7a3f",
+      "negative": "#b3261e",
+      "warning": null,
+      "chart": [
+        "#e60f20",
+        "#ff88be",
+        "#1717ff",
+        "#1c1c1c"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Anton",
+      "body": "Figtree",
+      "numbers": "Anton"
+    },
+    "type": {
+      "hero": "110px / 400",
+      "body": "18px / 400",
+      "label": "14px / 500"
+    },
+    "radius": {
+      "card": 0,
+      "control": 999,
+      "chip": 0
+    },
+    "spacing": {
+      "gap": 4,
+      "cardPadding": 24,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A thin lime offer strip and a white nav with a red pill button, then a full-bleed photo hero with a huge centred white condensed headline, a one-line subline and a red pill plus an outlined pill. Below: a split section with a black condensed headline whose last line sits on a pink highlight block beside a square photo; a row of four edge-to-edge photo tiles with condensed white names; a full-width red band with a centred headline whose last word sits on a cobalt block; a 4 by 2 grid of class photos with white condensed captions; a photo band of press logos; and two red testimonial boxes with white stars.",
+    "parts": [
+      "Heavy condensed uppercase headlines, near-black on white and white on photos.",
+      "Words set apart with solid pink or cobalt rectangles behind them, text in white.",
+      "Red pill buttons in small uppercase, paired with white outlined pills on photos and colour.",
+      "Edge-to-edge photo tiles separated by 4px white gaps, each with a condensed caption and a 'find out more' arrow.",
+      "Full-width signal-red band holding one centred line and two pills.",
+      "Square red testimonial boxes with white stars and white text."
+    ],
+    "charts": [],
+    "signature": "Signal red on white with heavy condensed caps, and headline words knocked out on flat pink or cobalt blocks.",
+    "avoid": [
+      "black page with neon",
+      "gradients",
+      "rounded cards",
+      "grey body text",
+      "thin light headlines"
+    ],
+    "solidNote": null
+  },
+  {
+    "id": "cafe-charcoal-coral-tiles",
+    "file": "docs/research/design_references/dashboards-2026-12-15/P04-cafe-charcoal-coral-tiles.png",
+    "kind": "dashboard",
+    "family": "night",
+    "name": "Cafe back office, charcoal with coral, periwinkle, cyan and sage tiles",
+    "fits": "restaurant, cafe, coffee shop, bakery, bar, food truck, kitchen operations, venue, hospitality, multi-location store, orders and sales, staff shifts",
+    "mode": "dark",
+    "palette": {
+      "page": "#232323",
+      "surface": "#312f2f",
+      "surface2": "#3e3e3f",
+      "line": "#3e3e3f",
+      "ink": "#ffffff",
+      "muted": "#636367",
+      "accent": "#f66252",
+      "onAccent": "#232323",
+      "detail": "#7477ff",
+      "positive": "#4cc38a",
+      "negative": "#ff6b5e",
+      "warning": "#f9cd61",
+      "chart": [
+        "#f66252",
+        "#7477ff",
+        "#bbf3ff",
+        "#c4d3ca",
+        "#f9cd61"
+      ],
+      "sidebar": null
+    },
+    "fonts": {
+      "heading": "Barlow Condensed",
+      "body": "Geist Mono",
+      "numbers": "Inter Tight"
+    },
+    "type": {
+      "pageTitle": "20px / 400",
+      "cardTitle": "32px / 600",
+      "kpi": "32px / 400",
+      "body": "13px / 400",
+      "label": "11px / 500"
+    },
+    "radius": {
+      "card": 36,
+      "control": 999,
+      "chip": "pill"
+    },
+    "spacing": {
+      "gap": 24,
+      "cardPadding": 24,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "One rounded charcoal frame: a thin icon rail on the left (round avatar, a cyan square for the active page, icons separated by short dashes, a white plus capsule and avatar at the bottom), a top row with a grey breadcrumb and white pill search, location select and bell. The content is a 2-row grid of very round tiles: a wide coral revenue tile and a stacked pair on the right (a dark alert card with a yellow icon tile and a periwinkle capacity tile); below, a cyan map tile, a sage timing tile and a dark assistant card.",
+    "parts": [
+      "Big condensed uppercase card titles in near-black on colour tiles and white on dark ones.",
+      "Saturated solid tiles (coral, periwinkle, cyan, sage) carrying dark text, mixed with charcoal cards carrying white text.",
+      "Lighter same-hue inner panels inside the coral tile for the two key figures, with dark pill delta chips.",
+      "Translucent pill selects (this week, currency) on the tiles, and white round arrow buttons in card corners.",
+      "Monospaced small text for chips, legends and times.",
+      "Assistant card with a grey message bubble, a cyan and a sage suggestion pill and a coral round plus beside a dark input capsule."
+    ],
+    "charts": [
+      "Capsule columns for seven days with a hatched remainder above each, the selected day solid mint with a dark value tooltip and a dark pill under its label.",
+      "Occupancy as a row of seven percent circles (white, one dark for the peak, later days hatched) above a thin line with a soft area fill.",
+      "Clock-face dial with tick marks and a coral arc showing peak hours, with pill legend chips.",
+      "Stippled dot map in teal with dark map pins and a dark callout."
+    ],
+    "signature": "Charcoal frame holding very round saturated tiles in coral, periwinkle, cyan and sage, each titled in big condensed caps.",
+    "avoid": [
+      "thin hairline cards",
+      "white page",
+      "gradient-heavy fills",
+      "small timid titles"
+    ],
+    "solidNote": "The revenue columns fade from peach to mint and the capacity line has a soft coral area: use solid peach #f78f7d columns with the selected one solid mint #b4d2c0, and a flat 30% coral area."
+  },
+  {
+    "id": "property-sand-photo-funnel",
+    "file": "docs/research/design_references/dashboards-2026-12-15/P05-property-sand-photo-funnel.png",
+    "kind": "dashboard",
+    "family": "soft-saas",
+    "name": "Property portfolio, warm sand frame with a photo header and a quiet funnel",
+    "fits": "property management, real estate, rentals, landlord portfolio, listings, holiday homes, cabins, developers, estate agency, viewings and leads, units and tenants, short stays",
+    "mode": "light",
+    "palette": {
+      "page": "#eee5da",
+      "surface": "#ffffff",
+      "surface2": "#f4efea",
+      "line": "#ded8d2",
+      "ink": "#16110c",
+      "muted": "#888888",
+      "accent": "#16110c",
+      "onAccent": "#ffffff",
+      "detail": "#ebdac5",
+      "positive": "#83c872",
+      "negative": "#c26168",
+      "warning": "#e49e4d",
+      "chart": [
+        "#ebdac5",
+        "#d6d6d6",
+        "#16110c"
+      ],
+      "sidebar": "#f4efea"
+    },
+    "fonts": {
+      "heading": "Inter Tight",
+      "body": "Inter",
+      "numbers": "Inter Tight"
+    },
+    "type": {
+      "pageTitle": "54px / 400",
+      "cardTitle": "17px / 500",
+      "kpi": "40px / 400",
+      "body": "14px / 400",
+      "label": "13px / 400"
+    },
+    "radius": {
+      "card": 16,
+      "control": 8,
+      "chip": 6
+    },
+    "spacing": {
+      "gap": 12,
+      "cardPadding": 20,
+      "density": "regular"
+    },
+    "shadow": "none",
+    "layout": "A warm sand frame with three columns: a narrow rail of white rounded-square icon buttons (logo on top, avatar at the bottom), a column of pale sand panels (search, projects list, an expandable property list whose open item shows sub-links), and a main area: a wide photo card of the property with its name in large white type, a stack of guest avatars with a count and dark glass icon buttons, then a white strip of four KPIs and a white funnel card.",
+    "parts": [
+      "Property photo as the page header, title and address set in white over the image.",
+      "KPI strip: small grey labels over large regular-weight numbers, each with a pale green or pale red delta chip.",
+      "List rows with a small square photo, a bold name and a grey address, the open row in white with sub-links (leads, analytics, schedule, documents).",
+      "White rounded-square icon buttons in the rail, the active one slightly raised.",
+      "Pale sand pill selects with chevrons at the top right of cards."
+    ],
+    "charts": [
+      "Funnel as horizontal bars on full-width rows: the first a grey diagonal hatch, the next solid tan, the rest solid grey, each followed by a small coloured note of what was lost."
+    ],
+    "signature": "Warm sand and white with one big property photo as the header, thin large numbers and a muted tan-and-grey funnel.",
+    "avoid": [
+      "bright brand colours",
+      "dark sidebar",
+      "heavy shadows",
+      "saturated charts"
     ],
     "solidNote": null
   }

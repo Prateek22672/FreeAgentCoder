@@ -6,6 +6,10 @@
  * check, fix, explain, its own stack's next step), and someone who uses it
  * daily gets the task that paused, then what they do most, first.
  *
+ * Each one carries its group (build, fix, check, ship, learn) and, when a fact about this project or this person
+ * supports it, why it is offered now (the redesign brief, 17 Dec: true for this project at this moment, never shown
+ * because it is popular). The home screen shows the best four; the rest wait under "More ideas", by group.
+ *
  * Pure: the editor gathers the project's facts and the person's recent tasks.
  */
 
@@ -21,6 +25,10 @@ export interface ProjectFacts {
     /** Has tests or a test script that runs something. */
     tests: boolean;
     git: boolean;
+    /** git has something to commit; undefined when it could not tell. */
+    changes?: boolean;
+    /** The one-step "put it online" can publish it (a site, not a server app or an extension). */
+    hostable?: boolean;
 }
 
 /** One task the person ran, as the welcome screen remembers it. */
@@ -34,10 +42,19 @@ export interface Habit {
     chatId?: string;
 }
 
+/** What kind of help it is: the groups of "More ideas" on the home screen, and of the next steps after a task. */
+export type SuggestionCategory = 'build' | 'fix' | 'check' | 'ship' | 'learn';
+
 export interface WelcomeSuggestion {
     id: string;
     /** What the button says. */
     label: string;
+    category: SuggestionCategory;
+    /**
+     * Why it is offered now, from a fact about this project or this person (Has a "dev" script, Uncommitted changes in
+     * git). None when there is no such fact: a reason made up to sound clever is worse than none.
+     */
+    because?: string;
     /** Put into the message box (the person can change it before sending). */
     prompt?: string;
     /** Instead of a prompt: run the project's checks, or reopen a chat. */
@@ -57,7 +74,59 @@ export interface WelcomeSuggestion {
 
 const DAY = 24 * 60 * 60 * 1000;
 const WEB = new Set<ProjectStack>(['react', 'next', 'vue', 'svelte', 'angular', 'fullstack', 'static']);
-const MAX = 6;
+/** The home screen shows the best four; the rest wait under "More ideas", grouped by kind. */
+const MAX = 10;
+/** What a web project is, for the reason beside its design and page checks. */
+const SITE: Partial<Record<ProjectStack, string>> = {
+    react: 'A React site',
+    next: 'A Next.js site',
+    vue: 'A Vue site',
+    svelte: 'A Svelte site',
+    angular: 'An Angular site',
+    fullstack: 'A full-stack app with pages',
+    static: 'A plain HTML site',
+};
+const STACK: Partial<Record<ProjectStack, string>> = { python: 'Python', flutter: 'Flutter', dotnet: '.NET' };
+const CHECK_SCRIPTS = ['test', 'build', 'lint', 'typecheck'];
+
+/**
+ * The project has checks to run: tests, a build, test, lint or type-check script, or a stack whose own tools check it.
+ * The welcome screen's "Test my project" and the "Run the checks" after a task both ask this.
+ */
+export function checkable(project: ProjectFacts | undefined): boolean {
+    return !!project && !project.empty && (project.tests || CHECK_SCRIPTS.some((s) => project.scripts.includes(s)) || !!(project.stack && STACK[project.stack]));
+}
+
+/** "5 hours ago", "2 days ago". */
+function ago(ms: number): string {
+    const hours = Math.round(ms / (60 * 60 * 1000));
+    if (hours < 1) {
+        return 'less than an hour ago';
+    }
+    if (hours < 24) {
+        return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+    }
+    const days = Math.round(hours / 24);
+    return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+/** The group of a request the person keeps asking, from the kind of task it was. */
+function categoryOf(kind: string): SuggestionCategory {
+    const k = kind.replace(/^fyx:/, '');
+    if (k === 'fix') {
+        return 'fix';
+    }
+    if (k === 'explain') {
+        return 'learn';
+    }
+    if (/^(?:run|test|check)/.test(k)) {
+        return 'check';
+    }
+    if (/^(?:zip|deploy|git|commit|push|host)/.test(k)) {
+        return 'ship';
+    }
+    return 'build';
+}
 
 const short = (text: string, max = 52) => {
     const one = text.replace(/\s+/g, ' ').trim();
@@ -91,7 +160,7 @@ function interests(habits: Habit[], now: number): Map<string, number> {
     return new Map([...counts].map(([key, n]) => [key, n / top]));
 }
 
-/** The welcome screen's suggestions, best first, at most six. */
+/** The welcome screen's suggestions, best first, at most ten (four in view, the rest under "More ideas"). */
 export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habit[]; now: number; fyx: boolean; canTest: boolean; workspace?: string }): WelcomeSuggestion[] {
     const { project, habits, now, fyx } = input;
     const likes = interests(habits, now);
@@ -106,6 +175,8 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         add(1_000, {
             id: 'resume',
             label: `Pick up: ${short(last.prompt)}`,
+            category: 'build',
+            because: `${last.outcome === 'budget' ? 'Paused' : 'Stopped'} ${ago(now - last.at)}`,
             action: 'openChat',
             chatId: last.chatId,
             icon: 'history',
@@ -116,9 +187,13 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
     }
 
     if (!project || project.empty) {
+        // Only one reason is true for a starter: it is like what the person made lately.
+        const lately = (key: string) => (like(key) > 0 ? { because: 'Like what you made lately' } : {});
         add(50 + 40 * like('portfolio'), {
             id: 'portfolio',
             label: 'Create a portfolio website for me',
+            category: 'build',
+            ...lately('portfolio'),
             prompt: 'Create a portfolio website for me',
             icon: 'user',
             note: 'designed start',
@@ -128,6 +203,8 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         add(46 + 40 * like('fullstack'), {
             id: 'fullstack',
             label: 'Build a full-stack app with sign-in and a database',
+            category: 'build',
+            ...lately('fullstack'),
             prompt: 'Build a full-stack web app with sign-up, sign-in and a database for ',
             icon: 'database',
             note: 'set up in one step',
@@ -137,6 +214,8 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         add(42 + 40 * like('website'), {
             id: 'landing',
             label: 'Make a landing page for my business',
+            category: 'build',
+            ...lately('website'),
             prompt: 'Make a landing page for my business: ',
             icon: 'globe',
             line: 'A whole page, designed for it',
@@ -145,6 +224,8 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         add(30 + 50 * like('documents'), {
             id: 'deck',
             label: 'Make a presentation on a topic',
+            category: 'build',
+            ...lately('documents'),
             prompt: 'Make a 10-slide presentation on ',
             icon: 'presentation',
             line: 'A PowerPoint, with speaker notes',
@@ -153,16 +234,19 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         add(26, {
             id: 'screenshot',
             label: 'Turn a screenshot into a working page',
+            category: 'build',
             prompt: 'Build this page as a website (screenshot attached)',
             icon: 'image',
             line: 'Attach one, get real code',
             why: 'Attach a screenshot of a page you like, and it is rebuilt as real, responsive code.',
         });
-        add(20 + 40 * like('game'), { id: 'game', label: 'Build a small browser game', prompt: 'Build a small browser game: ', icon: 'gamepad', line: 'Runs in the browser, play-tested', why: 'A game that runs in the browser, checked by playing it.' });
+        add(20 + 40 * like('game'), { id: 'game', label: 'Build a small browser game', category: 'build', ...lately('game'), prompt: 'Build a small browser game: ', icon: 'gamepad', line: 'Runs in the browser, play-tested', why: 'A game that runs in the browser, checked by playing it.' });
         // For people who build these: below the six above until their own tasks lift them.
         add(18 + 50 * like('chat'), {
             id: 'chat',
             label: 'Build an AI chat app',
+            category: 'build',
+            ...lately('chat'),
             prompt: 'Build an AI chat app for ',
             icon: 'chat',
             note: 'set up in one step',
@@ -172,6 +256,8 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         add(16 + 50 * like('extension'), {
             id: 'extension',
             label: 'Build a Chrome or Edge extension',
+            category: 'build',
+            ...lately('extension'),
             prompt: 'Build a Chrome extension that ',
             icon: 'puzzle',
             note: 'loads first time',
@@ -179,11 +265,13 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
             why: 'A finished Manifest V3 extension with a popup and options, and a check that catches what stops extensions loading.',
         });
     } else {
-        const runnable = ['dev', 'start', 'serve', 'preview'].some((s) => project.scripts.includes(s));
-        if (runnable && fyx) {
+        const runScript = ['dev', 'start', 'serve', 'preview'].find((s) => project.scripts.includes(s));
+        if (runScript && fyx) {
             add(52 + 30 * like('run'), {
                 id: 'run',
                 label: `Run ${project.name} locally`,
+                category: 'check',
+                because: `Has a "${runScript}" script`,
                 prompt: 'Run the website locally',
                 icon: 'play',
                 note: 'Instant · no AI tokens',
@@ -192,33 +280,40 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
             });
         }
         if (input.canTest) {
+            const script = CHECK_SCRIPTS.find((s) => project.scripts.includes(s));
             add(48 + 30 * Math.max(like('test'), like('fix')), {
                 id: 'test',
                 label: 'Test my project and explain any failures',
+                category: 'check',
+                because: project.tests ? 'Tests found in the project' : script ? `Has a "${script}" script` : project.stack && STACK[project.stack] ? `${STACK[project.stack]} checks to run` : undefined,
                 action: 'test',
                 icon: 'shield',
                 line: 'Build, types, lint and tests',
                 why: 'Runs the build, type check, lint and tests the project has, and explains each failure with a fix.',
             });
         }
-        add(36 + 40 * like('fix'), { id: 'fix', label: 'Find and fix bugs in the current code', prompt: 'Find and fix bugs in the current code', icon: 'bug', line: 'Reads the errors, fixes, re-checks', why: 'Reads the code and the editor’s errors, fixes the bugs, and runs the checks after.' });
+        add(36 + 40 * like('fix'), { id: 'fix', label: 'Find and fix bugs in the current code', category: 'fix', prompt: 'Find and fix bugs in the current code', icon: 'bug', line: 'Reads the errors, fixes, re-checks', why: 'Reads the code and the editor’s errors, fixes the bugs, and runs the checks after.' });
         const explained = here.some((h) => h.kind === 'explain');
-        add(explained ? 14 : 34, { id: 'explain', label: 'Explain how this project is structured', prompt: 'Explain how this project is structured', icon: 'layers', line: 'A map of what each part does', why: 'A map of the project: what each part does and where to start.' });
+        add(explained ? 14 : 34, { id: 'explain', label: 'Explain how this project is structured', category: 'learn', prompt: 'Explain how this project is structured', icon: 'layers', line: 'A map of what each part does', why: 'A map of the project: what each part does and where to start.' });
         if (project.stack && WEB.has(project.stack)) {
             add(30 + 40 * like('design'), {
                 id: 'design',
                 label: 'Make it look better, on phones too',
+                category: 'build',
+                because: SITE[project.stack],
                 prompt: 'Improve the design of this site and make it work well on phones',
                 icon: 'palette',
                 line: 'Desktop and phone, checked live',
                 why: 'A design pass in a direction made for the site, checked in a browser at desktop and phone widths.',
             });
-            add(24, { id: 'check', label: 'Check every page in a browser and fix what is broken', prompt: 'Check every page in a browser and fix what is broken', icon: 'eye', line: 'Opens each page, fixes what breaks', why: 'Opens the pages in a hidden browser, reads their errors and layout problems, and fixes them.' });
+            add(24, { id: 'check', label: 'Check every page in a browser and fix what is broken', category: 'check', because: SITE[project.stack], prompt: 'Check every page in a browser and fix what is broken', icon: 'eye', line: 'Opens each page, fixes what breaks', why: 'Opens the pages in a hidden browser, reads their errors and layout problems, and fixes them.' });
         }
         if (project.stack === 'fullstack' || project.stack === 'node' || project.stack === 'python' || project.stack === 'dotnet') {
             add(26 + 30 * like('test'), {
                 id: 'api-tests',
                 label: project.tests ? 'Add tests for what is not covered yet' : 'Add tests for the API and run them',
+                category: 'check',
+                because: project.tests ? 'Some tests already' : 'No tests yet',
                 prompt: project.tests ? 'Add tests for the parts that have none yet, and run them' : 'Add tests for the API and run them',
                 icon: 'flask',
                 line: 'Written for the code, then run',
@@ -228,30 +323,36 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         add(10 + 45 * like('zip'), {
             id: 'zip',
             label: 'Zip this project',
+            category: 'ship',
             prompt: 'Zip this project',
             icon: 'archive',
             note: 'Instant · no AI tokens',
             line: 'No node_modules, no .env secrets',
             why: 'An archive that opens to the project folder, without node_modules, .env secrets or older zips.',
         });
-        if (project.git) {
-            add(8 + 45 * like('git'), { id: 'commit', label: 'Commit my changes with a clear message', prompt: 'Commit my changes with a clear message', icon: 'commit', line: 'Reads the change, writes the message', why: 'Reads what changed and commits it with a message that says so.' });
+        // Only when git says there is something to commit: "Commit my changes" on a clean tree commits nothing, and when
+        // git could not tell (it timed out, or the folder only looks like a repository) it is not offered either.
+        if (project.git && project.changes === true) {
+            add(8 + 45 * like('git'), { id: 'commit', label: 'Commit my changes with a clear message', category: 'ship', because: 'Uncommitted changes in git', prompt: 'Commit my changes with a clear message', icon: 'commit', line: 'Reads the change, writes the message', why: 'Reads what changed and commits it with a message that says so.' });
         }
-        add(6 + 45 * like('deploy'), { id: 'deploy', label: 'Put it online and give me a link', prompt: 'Deploy this project and give me the live link', icon: 'cloudUp', line: 'Builds, hosts, gives you the link', why: 'Builds it and puts it on a host you are signed in to, then gives you the link.' });
+        // Only what the one-step publish handles itself; a server app or an extension is not one click.
+        if (project.hostable) {
+            add(6 + 45 * like('deploy'), { id: 'deploy', label: 'Put it online and give me a link', category: 'ship', because: 'A site that goes online in one step', prompt: 'Deploy this project and give me the live link', icon: 'cloudUp', line: 'Builds, hosts, gives you the link', why: 'Builds it and puts it on a host you are signed in to, then gives you the link.' });
+        }
     }
 
     // What this person asks again and again, in their own words.
-    const asked = new Map<string, { prompt: string; n: number }>();
+    const asked = new Map<string, { prompt: string; n: number; kind: string }>();
     for (const habit of habits.filter((h) => now - h.at < 30 * DAY && h.outcome === 'completed' && h.prompt.length <= 60)) {
         const key = normal(habit.prompt);
         // "open it", "run it again", "fix that": clear in the chat they were typed in, meaningless as a suggestion.
         if (key.split(' ').length < 2 || /^continue\b/.test(key) || VAGUE.test(key)) {continue;}
-        asked.set(key, { prompt: asked.get(key)?.prompt ?? habit.prompt.trim(), n: (asked.get(key)?.n ?? 0) + 1 });
+        asked.set(key, { prompt: asked.get(key)?.prompt ?? habit.prompt.trim(), n: (asked.get(key)?.n ?? 0) + 1, kind: asked.get(key)?.kind ?? habit.kind });
     }
-    for (const [key, { prompt, n }] of asked) {
+    for (const [key, { prompt, n, kind }] of asked) {
         if (n >= 3 && !scored.some((s) => normal(s.prompt ?? s.label) === key)) {
             const label = short(prompt);
-            add(58 + n, { id: `again-${key}`, label: label.charAt(0).toUpperCase() + label.slice(1), prompt, icon: 'refresh', note: 'you ask this often', line: `Asked ${n} times this month`, why: `You asked this ${n} times this month.` });
+            add(58 + n, { id: `again-${key}`, label: label.charAt(0).toUpperCase() + label.slice(1), category: categoryOf(kind), because: `Asked ${n} times this month`, prompt, icon: 'refresh', note: 'you ask this often', line: `Asked ${n} times this month`, why: `You asked this ${n} times this month.` });
         }
     }
 

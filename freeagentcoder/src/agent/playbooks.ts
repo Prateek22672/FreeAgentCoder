@@ -295,8 +295,9 @@ const CHAT: Playbook = {
         'The key goes in .env, put there by the user: never ask for it in this chat and never write one into a file. Never write a model name from memory into the code (models are retired); the server asks the provider for its current one.',
         'Tests go in tests/ (Python) or test/ (Node) and run with the project\'s test command; write no throwaway scripts (tmp_test.py, test_groq.py).',
         "Check it like a person: start the server with background=true, then check_page http://localhost:8000/ with a script that fills 'Message', clicks 'Send' and waits for the answer (\"Demo mode\" until there is a key).",
+        'Asked for with sign-in, create_project writes the whole chatbot with accounts (React and Express, other files and ports): follow what its reply says in place of the lines above.',
     ],
-    gates: [{ id: 'test', label: 'Tests', command: 'the project\'s tests (pytest or npm test)', matches: new RegExp(String.raw`\bpytest\b|\b${PM}\s+(?:run\s+)?test\b|\bnode\s+--test\b`), required: 'always' }],
+    gates: [{ id: 'test', label: 'Tests', command: 'npm test (in server/ when there is one) or pytest', matches: new RegExp(String.raw`\bpytest\b|\b${PM}\s+(?:run\s+)?test\b|\bnode\s+--test\b`), required: 'always' }],
     security: ['The API key only in .env on the server, .env in .gitignore, never in the page or in git.', 'Questions are size-limited and the conversation sent is capped.'],
     release: ['.env.example lists every variable.', 'A health endpoint (GET /api/health).'],
 };

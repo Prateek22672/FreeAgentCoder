@@ -1,9 +1,9 @@
-import type { WelcomeSuggestion } from '../welcome/suggest';
+import type { SuggestionCategory, WelcomeSuggestion } from '../welcome/suggest';
 export type PermissionMode = 'ask' | 'auto-edit' | 'auto';
 export type Tier = 'fast' | 'deep';
 export type KeyStatus = 'active' | 'cooldown' | 'invalid' | 'disabled' | 'unverified';
 export type KeySource = 'extension' | 'env' | 'config';
-export type SettingsSection = 'overview' | 'keys' | 'mcp' | 'plans' | 'usage' | 'health' | 'learning' | 'history' | 'model' | 'permissions' | 'logs';
+export type SettingsSection = 'overview' | 'keys' | 'mcp' | 'plans' | 'usage' | 'health' | 'learning' | 'history' | 'model' | 'permissions' | 'logs' | 'agent' | 'quality' | 'desktop';
 
 /** A connected MCP server, as Settings shows it: checked when the section opens. */
 export interface McpServerView {
@@ -50,7 +50,37 @@ export interface PreviewView {
     /** Opened without being asked: the task made it new. */
     auto: boolean;
 }
+
+/**
+ * A next step offered under a task that ended (agent/nextActions.ts), from what the task did and how the project is now;
+ * the same list goes to Fyx on the desktop (fyx/live.ts).
+ */
+export interface NextAction {
+    id: 'continue' | 'retry' | 'wrap-up' | 'fix' | 'preview' | 'test' | 'commit' | 'deploy';
+    label: string;
+    /** Why it is offered now, in a few plain words ("3 changed files not committed yet"). */
+    because: string;
+    category: SuggestionCategory;
+    /** What it asks the agent, sent as a message; Fyx sends this too. */
+    prompt?: string;
+    /** One of the panel's own buttons does it instead: Continue, Wrap up, the project's checks, or the preview. */
+    action?: 'continue' | 'wrapUp' | 'test' | 'preview';
+    preview?: PreviewView;
+}
 export type FeatureId = 'seniorMode' | 'autoRecovery' | 'codeSearch' | 'readAttachments' | 'localOcr' | 'learning';
+/** The VS Code settings the panel shows and may change (settings/config.ts holds the list and checks every change). */
+export type ConfigKey = 'fyx' | 'fyxWithVSCode' | 'notifyWhenAway' | 'autoResume' | 'openPreview' | 'checkPages' | 'taskTokenLimit' | 'freeTrial';
+/** One of them as the panel shows it: a switch for a yes/no, a choice for a number. */
+export interface ConfigView {
+    key: ConfigKey;
+    /** The Settings page it is on. */
+    section: SettingsSection;
+    label: string;
+    description: string;
+    value: boolean | number;
+    /** Its value when nobody changed it. */
+    fallback: boolean | number;
+}
 export type AttachmentKind = 'image' | 'document' | 'text';
 export type LessonScope = 'project' | 'global';
 
@@ -206,6 +236,10 @@ export interface SettingsView {
     health: HealthView;
     /** Which build is running: the version and when it was built. */
     about: { version: string; built: string; vscode: string };
+    /** The VS Code settings shown in the panel, with their values now. */
+    config?: ConfigView[];
+    /** Long tasks carry on by themselves without asking (the "every long task" answer to the offer at a task's start). */
+    keepGoing?: boolean;
 }
 
 export type HealthStatus = 'healthy' | 'untested' | 'cooldown' | 'exhausted' | 'failing' | 'invalid' | 'disabled';
@@ -540,7 +574,21 @@ export type ToWebview =
     | { type: 'resumeCancelled'; turnId: string }
     | { type: 'todos'; turnId: string; todos: TodoView[] }
     /** Answers to the question just asked, as buttons: each one sends its prompt. */
-    | { type: 'choices'; turnId: string; choices: { label: string; detail?: string; prompt: string }[] }
+    | { type: 'choices'; turnId: string; ask?: string; choices: { label: string; detail?: string; prompt: string }[] }
+    /**
+     * Before a new build whose keys look short (usage/buildCheck.ts): what it needs against what each key has left
+     * today, held until the person chooses Start anyway or adds keys.
+     */
+    | {
+          type: 'keyCheck';
+          turnId: string;
+          level: 'tight' | 'short';
+          title: string;
+          detail: string;
+          need: number;
+          strongLeft: number;
+          sources: { name: string; left?: number; models: number; spentModels: number; backAt?: number }[];
+      }
     /** "Grill me": a few questions before a big build that says little, the usual answers picked; one press sends them. */
     | { type: 'grill'; turnId: string; prompt: string; intro: string; questions: { id: string; question: string; choices: string[]; pick: number }[] }
     /** The agentic test: every button and link pressed in a real browser, counted as it goes. */
@@ -590,6 +638,8 @@ export type ToWebview =
            * tester's upgrade (22 Nov) ended nine times on "Paused after 1M tokens" with no word of what was done.
            */
           standing?: { done: number; total: number; doing?: string; left: string[]; problem?: string };
+          /** Two or three next steps that follow from what the task did and how the project is now (agent/nextActions.ts). */
+          next?: NextAction[];
       }
     | { type: 'undone'; turnId: string; restored: string[]; deleted: string[] }
     | { type: 'fileUndone'; turnId: string; path: string }
@@ -635,6 +685,8 @@ export type FromWebview =
     | { type: 'ready' }
     | { type: 'openPlans' }
     | { type: 'send'; text: string; attachments?: AttachmentInput[]; correction?: boolean }
+    /** The build held by a key check: start it as the keys are now (and do not ask again for these keys). */
+    | { type: 'keyCheckGo' }
     | { type: 'findFiles'; id: number; query: string }
     | { type: 'testProject' }
     | { type: 'stop' }
@@ -698,6 +750,10 @@ export type FromWebview =
     | { type: 'copyDiagnostics' }
     | { type: 'logError'; message: string }
     | { type: 'setFeature'; id: FeatureId; on: boolean }
+    /** A VS Code setting changed in the panel: written only when the key is on settings/config.ts's list and the value fits. */
+    | { type: 'setConfig'; key: ConfigKey; value: boolean | number }
+    /** Long tasks carry on by themselves from now on, or ask again (the running task is left as it is). */
+    | { type: 'setKeepGoing'; on: boolean }
     | { type: 'addLesson'; text: string; scope: LessonScope }
     | { type: 'deleteLesson'; id: string }
     | { type: 'forgetShortcut'; prompt: string }

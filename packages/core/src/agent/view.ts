@@ -75,6 +75,9 @@ export const NOT_READ_AGAIN = 'Not read again: ';
  */
 function isWholeRead(call: ToolCall | undefined, content: string): boolean {
   if (content.startsWith(NOT_READ_AGAIN)) return false;
+  // A finished file's outline or the kit's parts (tools/outline.ts, kitCard.ts) is not its code: counted as a whole read,
+  // the next read of it was refused as "in full above, every line numbered", and on 17 Dec a gym build ran `cat` to see it.
+  if (/instead of the code:$/.test(content.split('\n', 1)[0] ?? '')) return false;
   return (call?.args.offset === undefined && call?.args.limit === undefined) || content.startsWith(WHOLE_READ);
 }
 const WRITES = new Set(['write_file', 'edit_file']);

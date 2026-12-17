@@ -1,8 +1,10 @@
 import { compactNumber, formatAgo, formatDate, formatDuration, formatLatency, formatUsd, fullNumber } from '../../shared/format';
-import { detectProvider, FREE_KEYS, KEY_STEPS, NOT_FREE_KEYS, RECOMMENDED_SETUP, SHARED_KEY_WARNING } from '../../shared/keyFormat';
+import { detectProvider, FREE_KEYS, KEY_STEPS, KEYS_CHECKED, NOT_FREE_KEYS, RECOMMENDED_SETUP, SHARED_KEY_WARNING } from '../../shared/keyFormat';
 import type {
     PlansView,
     CapacityWindow,
+    ConfigKey,
+    ConfigView,
     HealthEntry,
     HealthStatus,
     KeyView,
@@ -24,34 +26,26 @@ import { button, fill, h, handleContentClick, iconButton, send } from './dom';
 import { byProvider, healthSummary, keepTogether, lastTryFailed, plainError, type ProviderHealth, type ProviderState } from './healthView';
 import { icon, type IconName } from './icons';
 import { keyAdvice } from './keyAdvice';
+import { ALWAYS_ASKS, MODES } from './modes';
+import { groupOf, NAV_GROUPS, TABS, tabOf } from './settingsNav';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 
-const TABS: [SettingsSection, string, IconName][] = [
-    ['overview', 'Overview', 'grid'],
-    ['keys', 'API Keys', 'key'],
-    ['model', 'Model', 'spark'],
-    ['permissions', 'Permissions', 'shield'],
-    ['history', 'History', 'history'],
-    ['mcp', 'MCP servers', 'target'],
-    ['plans', 'Plans', 'layers'],
-    ['usage', 'Usage', 'gauge'],
-    ['health', 'Health', 'health'],
-    ['learning', 'Learning', 'brain'],
-    ['logs', 'Logs', 'pulse'],
-];
+/** The features each Behaviour page shows (the rest of a page is the VS Code settings with that page's name). */
+const AGENT_FEATURES = new Set<string>(['autoRecovery']);
+const QUALITY_FEATURES = new Set<string>(['seniorMode', 'codeSearch', 'readAttachments', 'localOcr', 'learning']);
 
-/**
- * What a newcomer needs, always in view; the rest under More (0.6.9 plan: eleven sections were heavy for someone new).
- * A section under More is shown while it is open, and More says when Logs has errors not recovered.
- */
-const ESSENTIAL = new Set<SettingsSection>(['overview', 'keys', 'model', 'permissions', 'history']);
+/** The token limit's choices; a value set by hand in settings.json is offered too. */
+const TOKEN_LIMITS = [250_000, 500_000, 1_000_000, 2_000_000, 5_000_000];
 
 const DESCRIPTIONS: Record<SettingsSection, string> = {
     learning: 'What FreeAgentCoder has learned from your tasks on this computer, and whether it is getting better at them.',
     plans: 'What is free, and what the paid tier offers when your free limits run out.',
-    overview: "Prompts left today, this project's status, and the features you can turn on or off.",
-    keys: 'Add several keys per provider: when one hits its limit, the next takes over.',
+    overview: "Prompts left today, and this project's status.",
+    agent: 'How it works through a task: what it does without asking, and what happens when limits run out.',
+    quality: 'What it does to get the work right: checks, helpers and learning. Each one can be turned off.',
+    desktop: 'Fyx on this computer, and how you hear about a task while you are in another app.',
+    keys: 'One key from each provider: when one is busy or used up for the day, the next takes over.',
     mcp: 'Services the agent can use as it works: GitHub issues, a Supabase database, Vercel deploys, current docs, a real browser. Each starts only when a task uses it.',
     usage: 'Counted on this machine from every provider response, with advice on how many keys you need.',
     health: 'Each job FreeAgentCoder gives to its own models, and whether every key and model serving it is working right now.',
@@ -181,6 +175,32 @@ function switchRow(label: string, on: boolean, description: string, onChange: (o
     return h('div', { class: 'switch-row' }, h('div', { class: 'switch-text' }, h('strong', { text: label }), h('span', { class: 'muted small', text: description })), toggle);
 }
 
+/** A token count in words for the limit's choices: "500K tokens", "1M tokens". */
+function tokenWords(value: number): string {
+    return value >= 1_000_000 ? `${Number((value / 1_000_000).toFixed(1))}M tokens` : `${Math.round(value / 1_000)}K tokens`;
+}
+
+/**
+ * One VS Code setting in the panel: a switch for a yes/no, a choice for the token limit. `onChange` sends it; the host
+ * checks the key against its list before writing.
+ */
+function configRow(view: ConfigView, onChange: (value: boolean | number) => void): HTMLElement {
+    if (typeof view.value === 'boolean') {
+        return switchRow(view.label, view.value, view.description, (on) => onChange(on));
+    }
+    const current = view.value;
+    const choices = [...new Set([0, ...TOKEN_LIMITS, current])].sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b));
+    const select = h('select', { class: 'input config-select', attrs: { 'aria-label': view.label } });
+    for (const value of choices) {
+        const words = value === 0 ? 'No limit' : tokenWords(value);
+        const option = h('option', { text: value === view.fallback ? `${words} (default)` : words, attrs: { value: String(value) } });
+        option.selected = value === current;
+        select.append(option);
+    }
+    select.addEventListener('change', () => onChange(Number(select.value)));
+    return h('div', { class: 'switch-row config-row' }, h('div', { class: 'switch-text' }, h('strong', { text: view.label }), h('span', { class: 'muted small', text: view.description })), select);
+}
+
 function trustCard(): HTMLElement {
     return h(
         'div',
@@ -208,19 +228,21 @@ function suggestionCard(s: SettingsView['suggestions'][number], onAddKey: (provi
     );
 }
 
-/** Placed before every key link: one key per account, and why. */
+/**
+ * Beside the link to get a key: one key from each provider, and why. Said calmly, as information (the owner, 17 Dec: a
+ * yellow warning twice on one page felt alarming). Provider terms, read 17 Dec: Google limits free use by project and
+ * restricts several run as one; OpenRouter, Cohere and DeepSeek forbid extra accounts.
+ */
 export function oneKeyNote(): HTMLElement {
     return h(
         'div',
         { class: 'one-key-note' },
-        icon('alert'),
+        icon('info'),
         h(
             'div',
             {},
-            h('strong', { text: 'Get one key per account.' }),
-            h('span', {
-                text: " A second key from the same account shares that account's limits, so it adds nothing. Add a different provider instead. Provider terms don't allow making extra accounts to get around limits.",
-            }),
+            h('strong', { text: 'One key from each provider is all you need.' }),
+            h('span', { text: " A second key from the same provider shares its limit, and providers don't allow extra accounts to get around their limits." }),
         ),
     );
 }
@@ -234,23 +256,26 @@ export function setupCount(data: SettingsView): number {
     return RECOMMENDED_SETUP.filter(({ id }) => have.has(id)).length;
 }
 
-/** One free key from each provider, with direct links. Undefined once all of them are added. */
-/** Which keys work free and which do not, so nobody pastes a key that will only fail. */
+/**
+ * Which providers give free keys and which need billing, as a quiet reference: a short table, each provider on its own
+ * line, and when it was checked (the owner, 17 Dec: the old ticks and crosses in green and orange capitals read like an
+ * old website; this is a guide sheet for Settings, not what greets someone).
+ */
 export function freeKeysCard(): HTMLElement {
-    const list = (items: { name: string; note: string }[], cls: string) =>
-        h('ul', { class: `keys-list ${cls}` }, ...items.map((k) => h('li', {}, h('strong', { text: k.name }), h('span', { class: 'muted', text: ` · ${k.note}` }))));
+    const rows = (items: { name: string; note: string }[], free: boolean) =>
+        h('ul', { class: `keys-table${free ? ' free' : ''}` }, ...items.map((k) => h('li', {}, h('i', { class: 'keys-dot' }), h('strong', { text: k.name }), h('span', { text: k.note }))));
     return h(
         'div',
         { class: 'card free-keys' },
-        h('div', { class: 'card-head' }, icon('key'), h('span', { class: 'card-title', text: 'Which keys work for free' })),
+        h('div', { class: 'card-head' }, icon('key'), h('span', { class: 'card-title', text: 'Which providers are free' }), h('span', { class: 'keys-checked', text: `Checked ${KEYS_CHECKED}` })),
         h(
             'div',
             { class: 'card-body' },
-            h('p', { class: 'keys-label ok', text: 'Free, no card needed' }),
-            list(FREE_KEYS, 'ok'),
-            h('p', { class: 'keys-label no', text: 'Not free: these keys fail without billing' }),
-            list(NOT_FREE_KEYS, 'no'),
-            h('p', { class: 'keys-warning' }, icon('alert'), h('span', { text: SHARED_KEY_WARNING })),
+            h('p', { class: 'keys-label', text: 'Free, no card' }),
+            rows(FREE_KEYS, true),
+            h('p', { class: 'keys-label', text: 'Need billing first' }),
+            rows(NOT_FREE_KEYS, false),
+            h('p', { class: 'keys-foot' }, icon('info'), h('span', { text: SHARED_KEY_WARNING })),
         ),
     );
 }
@@ -342,8 +367,7 @@ export function setupGuide(data: SettingsView, onAdd: (provider: string) => void
         h(
             'div',
             { class: 'card-body' },
-            h('p', { class: 'muted small', text: "Each provider has its own separate free limits, so every provider you add is extra capacity, and when one is busy the next takes over. Click a link, sign in, copy the key, then click Add and paste it." }),
-            oneKeyNote(),
+            h('p', { class: 'muted small', text: 'Each provider gives you its own free limit, and when one is busy the next takes over. Open a link, sign in, copy the key, then click Add.' }),
             h('div', { class: 'setup-rows' }, ...rows),
         ),
     );
@@ -685,7 +709,16 @@ const link = (text: string, url: string): HTMLAnchorElement => {
 
 export class SettingsPanel {
     readonly el = h('div', { class: 'settings' });
-    private readonly nav = h('nav', { class: 'settings-nav', attrs: { role: 'tablist' } });
+    private readonly nav = h('nav', { class: 'settings-nav', attrs: { role: 'tablist', 'aria-label': 'Settings sections' } });
+    /**
+     * A narrow panel has no room for a rail of names beside the page: this button names the page open and its group,
+     * and opens the same named list over the page (styles.css, "Settings in named groups").
+     */
+    private readonly switcher = h('button', { class: 'settings-switcher', title: 'All settings sections', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-haspopup': 'true' } });
+    private readonly body = h('div', { class: 'settings-body' });
+    private navOpen = false;
+    /** The free trial's switch, under the keys. */
+    private readonly keyExtras = h('div', { class: 'feature-list' });
     private readonly plansBody = h('div', { class: 'plans' });
     private readonly mcpBody = h('div', { class: 'mcp' });
     private readonly scroller = h('div', { class: 'settings-scroll' });
@@ -714,7 +747,7 @@ export class SettingsPanel {
     constructor(private readonly options: { close: () => void; toast: (message: string, level: 'info' | 'error') => void }) {
         const make = (id: SettingsSection, ...children: HTMLElement[]) => {
             const content = h('div', { class: 'section-content' }, ...children);
-            const [, label, iconName] = TABS.find(([tab]) => tab === id)!;
+            const [, label, iconName] = tabOf(id);
             const el = h(
                 'section',
                 { class: 'settings-section', attrs: { role: 'tabpanel', 'aria-label': label } },
@@ -727,7 +760,7 @@ export class SettingsPanel {
         this.sections = {
             overview: make('overview'),
             // Your keys come first; what is free and how keys are kept come after them.
-            keys: make('keys', this.keySummary, button('Add API key', 'primary block', () => this.form.open(), 'plus'), this.form.el, this.keyGroups, trustCard()),
+            keys: make('keys', this.keySummary, button('Add API key', 'primary block', () => this.form.open(), 'plus'), this.form.el, this.keyGroups, this.keyExtras, trustCard()),
             mcp: make('mcp', this.mcpBody),
             plans: make('plans', this.plansBody),
             usage: make('usage'),
@@ -737,23 +770,49 @@ export class SettingsPanel {
             model: make('model'),
             permissions: make('permissions'),
             logs: make('logs'),
+            agent: make('agent'),
+            quality: make('quality'),
+            desktop: make('desktop'),
         };
         this.historySearch.addEventListener('input', () => this.renderHistoryList());
         this.scroller.append(...Object.values(this.sections).map((s) => s.el));
         this.scroller.addEventListener('click', handleContentClick);
         const back = h('button', { class: 'settings-back', title: 'Back to chat (Esc)', attrs: { type: 'button' } }, icon('back'), h('span', { text: 'Back' }));
         back.addEventListener('click', options.close);
+        this.switcher.addEventListener('click', () => this.openNav(!this.navOpen));
+        this.body.append(this.switcher, this.nav, this.scroller);
         this.el.append(
             h('div', { class: 'settings-header' }, back, h('span', { class: 'settings-title', text: 'Settings' }), this.versionTag, button('Done', 'primary small', options.close, undefined, 'Back to chat (Esc)')),
-            h('div', { class: 'settings-body' }, this.nav, this.scroller),
+            this.body,
         );
         this.el.addEventListener('keydown', (event) => {
-            // Escape leaves settings, unless a field is being typed in or a form is open to cancel first.
+            // Escape closes the open list of sections first, then leaves settings, unless a field is being typed in or a form is open to cancel first.
+            if (event.key === 'Escape' && this.navOpen) {
+                event.stopPropagation();
+                this.openNav(false);
+                this.switcher.focus();
+                return;
+            }
             if (event.key === 'Escape' && !(event.target as HTMLElement).closest('input, select, textarea')) {
                 options.close();
             }
         });
+        // A press anywhere else closes the list of sections. The path is the one at the press: More redraws the list, so
+        // the button pressed is no longer in it by the time this runs.
+        this.el.addEventListener('click', (event) => {
+            const path = event.composedPath();
+            if (this.navOpen && !path.includes(this.nav) && !path.includes(this.switcher)) {
+                this.openNav(false);
+            }
+        });
         this.setActive('overview');
+    }
+
+    /** The list of sections over the page, in a narrow panel (a wide one shows it beside the page and ignores this). */
+    private openNav(open: boolean): void {
+        this.navOpen = open;
+        this.body.classList.toggle('nav-open', open);
+        this.switcher.setAttribute('aria-expanded', String(open));
     }
 
     update(data: SettingsView): void {
@@ -767,6 +826,79 @@ export class SettingsPanel {
         this.renderLearning();
         this.renderModel();
         this.renderPermissions();
+        this.renderBehaviour();
+    }
+
+    /** The VS Code settings shown on one page, each sent as it is changed. */
+    private configRows(section: SettingsSection): HTMLElement[] {
+        return (this.data?.config ?? []).filter((view) => view.section === section).map((view) => configRow(view, (value) => this.setConfig(view.key, value)));
+    }
+
+    /**
+     * Changed at once on screen, then sent: the host writes it to VS Code's settings (only a key on its list, with a
+     * value of the right kind) and sends the settings back, which draws the page again from what was saved.
+     */
+    private setConfig(key: ConfigKey, value: boolean | number): void {
+        const view = this.data?.config?.find((v) => v.key === key);
+        if (view) {
+            view.value = value;
+            this.renderBehaviour();
+        }
+        send({ type: 'setConfig', key, value });
+    }
+
+    private featureRows(ids: Set<string>): HTMLElement[] {
+        return (this.data?.overview.features ?? [])
+            .filter((feature) => ids.has(feature.id))
+            .map((feature) =>
+                switchRow(feature.label, feature.on, feature.description, (on) => {
+                    feature.on = on;
+                    this.renderBehaviour();
+                    send({ type: 'setFeature', id: feature.id, on });
+                }),
+            );
+    }
+
+    /** Agent, Quality and Desktop, and the free trial's switch under the keys: the settings that change how it works. */
+    private renderBehaviour(): void {
+        const data = this.data;
+        if (!data) {
+            return;
+        }
+        // Drawn again on every change: the control that had the keyboard keeps it.
+        const focused = document.activeElement instanceof HTMLElement && this.scroller.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+        const mode = MODES[data.mode];
+        const modeRow = h(
+            'div',
+            { class: 'switch-row mode-summary' },
+            h('div', { class: 'switch-text' }, h('strong', {}, icon(mode.icon), h('span', { text: mode.label })), h('span', { class: 'muted small', text: `${mode.description}.` })),
+            button('Change', 'secondary small', () => this.setActive('permissions'), undefined, 'Choose what it may do without asking'),
+        );
+        const keepGoing = switchRow(
+            'Carry on by itself on long tasks',
+            data.keepGoing === true,
+            data.mode === 'auto'
+                ? 'Full auto already works this way. In Manual or Auto-edit: routine steps of a long task go ahead without asking each time; risky ones still wait for you.'
+                : 'Routine steps of a long task go ahead without asking each time. Risky commands and changes outside this folder still wait for you.',
+            (on) => {
+                data.keepGoing = on;
+                this.renderBehaviour();
+                send({ type: 'setKeepGoing', on });
+            },
+        );
+        this.sections.agent.content.replaceChildren(
+            h('div', { class: 'subhead', text: 'What it may do without asking' }),
+            modeRow,
+            keepGoing,
+            h('div', { class: 'subhead', text: 'Limits and pauses' }),
+            h('div', { class: 'feature-list' }, ...this.featureRows(AGENT_FEATURES), ...this.configRows('agent')),
+        );
+        this.sections.quality.content.replaceChildren(h('div', { class: 'feature-list' }, ...this.featureRows(QUALITY_FEATURES), ...this.configRows('quality')));
+        this.sections.desktop.content.replaceChildren(h('div', { class: 'feature-list' }, ...this.configRows('desktop')));
+        this.keyExtras.replaceChildren(...this.configRows('keys'));
+        if (focused) {
+            [...this.scroller.querySelectorAll<HTMLElement>('[aria-label]')].find((el) => el.getAttribute('aria-label') === focused && !el.closest('[hidden]'))?.focus();
+        }
     }
 
     /** The connected MCP servers, each with whether it works now, and the checked ones that can be added. */
@@ -1124,27 +1256,35 @@ export class SettingsPanel {
             section.el.hidden = key !== id;
         }
         this.scroller.scrollTop = 0;
+        this.openNav(false);
         this.renderTabs();
     }
 
+    /**
+     * The pages in their named groups (settingsNav.ts): Essentials and Behaviour always listed, More folded until it is
+     * opened or one of its pages is. More says when Logs has errors not recovered.
+     */
     private renderTabs(): void {
         const unresolved = this.logsState?.stats.unresolved ?? 0;
-        const showMore = this.moreOpen || !ESSENTIAL.has(this.active);
+        const moreGroup = NAV_GROUPS.find((group) => group.id === 'more')!;
+        const inMore = groupOf(this.active).id === 'more';
+        const showMore = this.moreOpen || inMore;
+        const moreNames = moreGroup.sections.map((id) => tabOf(id)[1]).join(', ');
         const more = h(
             'button',
             {
-                class: `nav-chip nav-more${showMore ? ' open' : ''}`,
-                title: showMore ? 'Fewer sections' : `More: MCP servers, Plans, Usage, Health, Learning, Logs${unresolved ? ` (${unresolved} not recovered today)` : ''}`,
+                class: `nav-group-label nav-more${showMore ? ' open' : ''}`,
+                title: showMore ? 'Hide the sections under More' : `More: ${moreNames}${unresolved ? ` (${unresolved} not recovered today)` : ''}`,
                 attrs: { type: 'button', 'aria-expanded': String(showMore), 'aria-label': 'More sections' },
             },
-            icon(showMore ? 'chevronDown' : 'chevron'),
-            h('span', { class: 'nav-label', text: showMore ? 'Fewer' : 'More' }),
+            h('span', { class: 'nav-group-text', text: moreGroup.label }),
             !showMore && unresolved ? h('span', { class: 'nav-count', text: String(unresolved) }) : null,
+            icon(showMore ? 'chevronDown' : 'chevron'),
         );
         more.addEventListener('click', () => {
             // Closing More while one of its sections is open goes back to the overview.
             this.moreOpen = !showMore;
-            if (!this.moreOpen && !ESSENTIAL.has(this.active)) {
+            if (!this.moreOpen && inMore) {
                 this.setActive('overview');
                 return;
             }
@@ -1166,10 +1306,30 @@ export class SettingsPanel {
             el.addEventListener('click', () => this.setActive(id));
             return el;
         };
-        // The essentials first, then More, then what More holds.
-        const essentials = TABS.filter(([id]) => ESSENTIAL.has(id)).map(chip);
-        const rest = showMore ? TABS.filter(([id]) => !ESSENTIAL.has(id)).map(chip) : [];
-        this.nav.replaceChildren(...essentials, more, ...rest);
+        // The group names are read out with the pages they hold (role group), and shown above them.
+        const groups = NAV_GROUPS.map((group) =>
+            group.id === 'more'
+                ? h('div', { class: `nav-group more${showMore ? ' open' : ''}`, attrs: { role: 'group', 'aria-label': group.label } }, more, ...(showMore ? group.sections.map((id) => chip(tabOf(id))) : []))
+                : h(
+                      'div',
+                      { class: 'nav-group', attrs: { role: 'group', 'aria-label': group.label } },
+                      h('div', { class: 'nav-group-label', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'nav-group-text', text: group.label })),
+                      ...group.sections.map((id) => chip(tabOf(id))),
+                  ),
+        );
+        this.nav.replaceChildren(...groups);
+        // The narrow panel's button: the page open, its group, and whether Logs needs a look.
+        const [, label, iconName] = tabOf(this.active);
+        const logsWaiting = unresolved && this.active !== 'logs' ? unresolved : 0;
+        fill(
+            this.switcher,
+            icon(iconName),
+            h('span', { class: 'switcher-page', text: label }),
+            h('span', { class: 'switcher-group', text: groupOf(this.active).label }),
+            logsWaiting ? h('span', { class: 'nav-count', title: `Logs: ${logsWaiting} not recovered today`, text: String(logsWaiting) }) : null,
+            icon('chevronDown', 'caret'),
+        );
+        this.switcher.setAttribute('aria-label', `Settings section: ${label}, in ${groupOf(this.active).label}. Show all sections`);
     }
 
     private openAddKey(provider?: string): void {
@@ -1208,7 +1368,7 @@ export class SettingsPanel {
                     { class: 'empty-card' },
                     icon('key'),
                     h('strong', { text: 'No API keys yet' }),
-                    h('span', { text: 'Gemini, Groq and OpenRouter give free keys that work straight away, with no card. Each takes about a minute.' }),
+                    h('span', { text: 'Gemini, NVIDIA, Groq and OpenRouter give free keys that work straight away, with no card. Each takes about a minute.' }),
                 ),
             );
         }
@@ -1700,12 +1860,14 @@ export class SettingsPanel {
                 : h('p', { class: 'muted small', text: 'Stats appear after your first task.' }),
         );
 
+        // The feature switches that were here are on the Behaviour pages now (Quality, and Agent for recovery): a pointer
+        // for anyone who looks for them here.
         parts.push(
-            h('div', { class: 'subhead', text: 'Features' }),
             h(
                 'div',
-                { class: 'feature-list' },
-                ...overview.features.map((feature) => switchRow(feature.label, feature.on, feature.description, (on) => send({ type: 'setFeature', id: feature.id, on }))),
+                { class: 'callout' },
+                icon('info'),
+                h('span', {}, 'The switches for checks, helpers and learning are in Quality. Limits and working alone are in Agent. ', button('Open Quality', 'link-button', () => this.setActive('quality'))),
             ),
             trustCard(),
         );
@@ -1846,7 +2008,7 @@ export class SettingsPanel {
                 empty = h(
                     'div',
                     { class: 'health-empty' },
-                    h('span', { class: 'muted small', text: off ? 'Turned off in Overview → Features.' : needs }),
+                    h('span', { class: 'muted small', text: off ? 'Turned off in Settings → Quality.' : needs }),
                     off ? null : button('Add a key', 'secondary small', () => this.openAddKey(role.id === 'quick' ? 'groq' : 'gemini'), 'plus'),
                 );
             }
@@ -1980,18 +2142,21 @@ export class SettingsPanel {
         if (!data) {
             return;
         }
-        const modes: [PermissionMode, IconName, string, string][] = [
-            ['ask', 'shield', 'Manual', 'Reads files freely. Asks before every file change, command and web request.'],
-            ['auto-edit', 'pencil', 'Auto-edit', 'Changes files automatically. Still asks before running commands or fetching web pages.'],
-            ['auto', 'bolt', 'Full auto', 'Changes files and runs commands automatically. Always asks before risky commands (deleting files, git push, deploys, system-wide installs) and anything outside this folder.'],
-        ];
+        // One line each, the same words as the menu under the chat box (modes.ts); what asks in every mode is said once, below.
+        const choose = (mode: PermissionMode) => {
+            data.mode = mode;
+            this.renderPermissions();
+            this.renderBehaviour();
+            send({ type: 'setMode', mode });
+        };
         this.sections.permissions.content.replaceChildren(
-            ...modes.map(([mode, iconName, title, description]) => radioCard(data.mode === mode, iconName, title, description, () => send({ type: 'setMode', mode }))),
+            ...(Object.keys(MODES) as PermissionMode[]).map((mode) => radioCard(data.mode === mode, MODES[mode].icon, MODES[mode].label, `${MODES[mode].description}.`, () => choose(mode))),
+            h('div', { class: 'callout' }, icon('shield'), h('span', { text: ALWAYS_ASKS })),
             h(
                 'div',
                 { class: 'callout' },
                 icon('info'),
-                h('span', { text: 'Commands that could wreck a disk or delete everything are always blocked, in every mode. Undo is available after each task that changes files.' }),
+                h('span', {}, 'Long tasks can also carry on by themselves without asking at each routine step. ', button('Agent settings', 'link-button', () => this.setActive('agent'))),
             ),
         );
     }

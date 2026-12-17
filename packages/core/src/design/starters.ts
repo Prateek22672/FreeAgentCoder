@@ -11,8 +11,10 @@
  */
 
 export interface Look {
-  /** One Google Fonts stylesheet with every family and weight the look uses. */
+  /** The stylesheet with every family and weight the look uses (Google Fonts, or Fontshare for a Fontshare-only look). */
   fonts: string;
+  /** A second stylesheet when the families come from two services (a Fontshare heading over a Google body). */
+  fontsMore?: string;
   display: string;
   body: string;
   mono: string;
@@ -340,7 +342,7 @@ const INDEX_HTML = (look: Look, name: string, description: string) => `<!doctype
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="${look.fonts}" />
+    <link rel="stylesheet" href="${look.fonts}" />${look.fontsMore ? `\n    <link rel="stylesheet" href="${look.fontsMore}" />` : ''}
   </head>
   <body>
     <div id="root"></div>

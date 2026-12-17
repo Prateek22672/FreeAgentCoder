@@ -3,6 +3,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import { answerWait, PHONE_PATH, phoneFrame, WAIT_PATH } from './checkPage';
+import { SAMPLE_PATH, sampleArticle } from './extensionShim';
 import { injectInto } from './probeProxy';
 
 /**
@@ -98,6 +99,10 @@ export function startStaticServer(folder: string, options: { inject?: string; ea
             if (options.inject && request.url?.startsWith(`${PHONE_PATH}?`)) {
                 return send(200, phoneFrame(new URL(request.url, 'http://x').searchParams.get('path') ?? '/'), 'text/html; charset=utf-8');
             }
+            // The "current tab" a browser extension's popup acts on in a check (extensionShim.ts).
+            if (options.early && request.url?.startsWith(SAMPLE_PATH)) {
+                return send(200, sampleArticle(request.url), 'text/html; charset=utf-8');
+            }
             let file = resolveInside(root, request.url ?? '/');
             if (!file) {
                 return send(403, 'Outside the previewed folder.');
@@ -108,8 +113,8 @@ export function startStaticServer(folder: string, options: { inject?: string; ea
                 }
                 const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
                 const content = await fs.readFile(file);
-                if (options.inject && type.startsWith('text/html')) {
-                    return send(200, injectInto(content.toString('utf8'), options.inject, options.early), type);
+                if ((options.inject || options.early) && type.startsWith('text/html')) {
+                    return send(200, injectInto(content.toString('utf8'), options.inject ?? '', options.early), type);
                 }
                 send(200, content, type);
             } catch {

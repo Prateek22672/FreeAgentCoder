@@ -1,40 +1,33 @@
 import { FYX_BETA } from '../../fyx/beta';
 import { button, h } from './dom';
 import { icon } from './icons';
+import { type Ended, type IslandActionId, type IslandFyx, islandView, type Live } from './islandView';
+
+export { type Ended, type IslandFyx, liveOf } from './islandView';
 
 /**
  * Fyx's island at the top of the panel, for everyone, nothing to install (the owner, 28 Nov, asked again and again:
  * "the moment we open the agent, Fyx should greet as a dynamic island"). When the panel opens it grows from a dot into
  * a capsule that says hello, then settles into a small pill that stays. The pill says something worth a glance (the
- * owner, 28 Nov: "Ready is not good, and hovered there is no valuable info"): at work the step and the time left with the
- * progress round its border, then Done, then when the last task finished. Pointed at, the task, its step, a progress bar
- * and the time; only its × puts it away, until VS Code starts again. Fyx is the blue sphere, as on the desktop.
+ * owner, 28 Nov: "Ready is not good, and hovered there is no valuable info"): at work the step, with the plan's progress
+ * round its border, then Needs your OK, Done or how it stopped, then when the last task ended. Pointed at or pressed,
+ * the task, its step, what it is doing now and the time so far, and one or two things to do (Continue, Try again, Show
+ * in chat); only its × puts it away, until VS Code starts again. Fyx is the blue sphere, as on the desktop.
+ *
+ * It mirrors the task, it does not compete with it (the redesign brief, 17 Dec): the plan in the chat is where progress
+ * is read, and the island says the same numbers (islandView.ts). It never opens by itself for a task's news ("Do not
+ * automatically expand or repeatedly interrupt users"): its pill changes and glows once, and the chat has the rest.
  */
 
-export interface IslandFyx {
-    installed: boolean;
-    running: boolean;
-    /** Fyx beside VS Code is on now. */
-    beside: boolean;
-    /** A public download exists. */
-    out: boolean;
-}
-
-type Live = { kind: 'idle' } | { kind: 'working'; done: number; total: number; now?: string } | { kind: 'waiting' } | { kind: 'done' };
-
 const GREET_MS = 6_500;
-const NEWS_MS = 4_000;
 /** While a task works, how often the time on the pill moves. */
 const TICK_MS = 5_000;
+/** The pill's glow when something worth a look happens (it needs an OK, or the task ended). */
+const NUDGE_MS = 1_600;
 
 const shortTask = (prompt: string) => {
     const line = prompt.split('\n').find((part) => part.trim())?.trim() ?? '';
     return line.length > 70 ? `${line.slice(0, 69)}…` : line;
-};
-const minutes = (ms: number) => Math.max(0, Math.round(ms / 60_000));
-const clock = (ms: number) => {
-    const s = Math.max(0, Math.round(ms / 1000));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
 export class FyxIsland {
@@ -43,6 +36,8 @@ export class FyxIsland {
     private readonly label = h('span', { class: 'isle-label' });
     private readonly title = h('b', { class: 'isle-title' });
     private readonly line = h('span', { class: 'isle-line' });
+    /** Open, with a plan: what it is doing right now, under the step. */
+    private readonly doingLine = h('span', { class: 'isle-doing', hidden: true });
     private readonly fill = h('i');
     private readonly meta = h('span', { class: 'isle-meta' });
     private readonly progress = h('div', { class: 'isle-progress' }, h('div', { class: 'isle-bar' }, this.fill), this.meta);
@@ -54,15 +49,28 @@ export class FyxIsland {
     private task = '';
     private startedAt = 0;
     private endedAt = 0;
-    /** The estimate's upper end, in minutes, when the task has one. */
-    private high = 0;
+    /** How the last task ended when it did not finish, for "Paused 3m ago" in place of "Done 3m ago". */
+    private lastEnd: Ended | undefined;
+    /** Its estimate went past 15 minutes: a time left may be said up to 25 (taskTime.ts). */
+    private big = false;
+    /** What the task is doing right now, from its latest step. */
+    private doing: string | undefined;
+    /** A pause that picks itself up again at this time. */
+    private resumeAt: number | undefined;
+    /** Continue was pressed here: its button waits, greyed, for the task to start again. */
+    private starting = false;
+    /** The actions drawn last, so the 5-second tick does not rebuild buttons under the pointer. */
+    private actionsKey = '';
     /** Get Fyx at work: its download's progress, then the installer running, or a failure. */
     private install: { stage: 'downloading' | 'installing' | 'failed'; got?: number; total?: number } | undefined;
     private installDone: ReturnType<typeof setTimeout> | undefined;
     private closeTimer: ReturnType<typeof setTimeout> | undefined;
+    private nudgeTimer: ReturnType<typeof setTimeout> | undefined;
     private tick: ReturnType<typeof setInterval> | undefined;
     /** Told when the island comes on screen or goes: the header's Fyx button stands in for it only while it is away. */
     onShown: (shown: boolean) => void = () => undefined;
+    /** One of its task buttons was pressed: Continue, Continue now, or Show in chat (fyxCard.ts does it). */
+    onAction: (id: Exclude<IslandActionId, 'getFyx' | 'card'>) => void = () => undefined;
     private greeted = false;
     private pinned = false;
     private closed = false;
@@ -97,13 +105,14 @@ export class FyxIsland {
             'div',
             { class: 'isle-capsule', attrs: { role: 'button', tabindex: '0', 'aria-label': 'Fyx' } },
             this.ring as unknown as HTMLElement,
-            h('div', { class: 'isle-row' }, this.orb, h('span', { class: 'isle-text' }, this.title, this.label, this.line), closeButton),
+            h('div', { class: 'isle-row' }, this.orb, h('span', { class: 'isle-text' }, this.title, this.label, this.line, this.doingLine), closeButton),
             this.progress,
             this.actions,
         );
         capsule.addEventListener('click', () => (this.el.classList.contains('open') ? this.settle() : this.open(true)));
         capsule.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
+            // Enter on one of its buttons (Continue, Show in chat) presses that button, not the capsule round it.
+            if ((event.key === 'Enter' || event.key === ' ') && event.target === capsule) {
                 event.preventDefault();
                 capsule.click();
             } else if (event.key === 'Escape') {
@@ -126,19 +135,75 @@ export class FyxIsland {
         this.draw();
     }
 
-    /** A task began: its words, for the island's title, and its clock. */
-    setTask(prompt: string): void {
-        this.task = shortTask(prompt);
-        this.startedAt = Date.now();
+    /**
+     * A task began: its words, for the island's title, and its clock from when it really began (a chat shown again
+     * replays its tasks). A continued part keeps the words of the task it carries on.
+     */
+    setTask(prompt: string, at = Date.now(), continued = false): void {
+        if (!continued || !this.task) {
+            this.task = shortTask(prompt);
+            this.big = false;
+        }
+        this.startedAt = at;
         this.endedAt = 0;
-        this.high = 0;
+        this.lastEnd = undefined;
+        this.doing = undefined;
+        this.resumeAt = undefined;
+        this.starting = false;
         this.draw();
     }
 
-    /** The task's estimate, from its "Estimate: about 9 to 13 minutes" line. */
-    setEstimate(highMinutes: number): void {
-        this.high = highMinutes;
+    /** The task's estimate went past 15 minutes (taskTime.ts parseEstimate): a time left may be said up to 25. */
+    setEstimate(big: boolean): void {
+        this.big = big;
         this.draw();
+    }
+
+    /** What the task is doing right now ("Editing src/App.tsx…"), for the open island. */
+    setDoing(text: string | undefined): void {
+        this.doing = text;
+        if (this.el.classList.contains('open')) {
+            this.draw();
+        }
+    }
+
+    /** A pause that picks itself up again at this time, or none (called off). */
+    setResumeAt(at: number | undefined): void {
+        this.resumeAt = at;
+        this.draw();
+    }
+
+    /**
+     * The task ended, `endedAt` from its own clock. A pause or a failure stays in sight until something new starts; Done
+     * and a Stop go quiet after a moment. An end from long ago (a chat shown again) is only "when the last task ended".
+     */
+    finish(why: Ended | undefined, endedAt: number): void {
+        const fresh = Date.now() - endedAt < 60_000;
+        this.doing = undefined;
+        this.starting = false;
+        if (!fresh) {
+            this.endedAt = endedAt;
+            this.lastEnd = why;
+            this.setLive({ kind: 'idle' });
+            return;
+        }
+        this.setLive(why ? { kind: 'ended', why } : { kind: 'done' });
+        this.endedAt = endedAt;
+        this.lastEnd = why;
+        this.draw();
+    }
+
+    /** A new chat, or another one opened: nothing of the last task's stays on the island. */
+    reset(): void {
+        this.task = '';
+        this.startedAt = 0;
+        this.endedAt = 0;
+        this.lastEnd = undefined;
+        this.big = false;
+        this.doing = undefined;
+        this.resumeAt = undefined;
+        this.starting = false;
+        this.setLive({ kind: 'idle' });
     }
 
     /**
@@ -177,12 +242,19 @@ export class FyxIsland {
         });
     }
 
-    /** A task's progress: the pill says it, and opens a moment when something changes that matters. */
+    /**
+     * A task's progress: the pill says it. It never opens by itself for it (the redesign brief, 17 Dec: "Do not
+     * automatically expand or repeatedly interrupt users"); when the task needs an OK or ends, the pill glows once.
+     */
     setLive(next: Live): void {
         const before = this.live.kind;
         this.live = next;
-        if (next.kind === 'done' && before !== 'done') {
+        if ((next.kind === 'done' || next.kind === 'ended') && before !== next.kind) {
             this.endedAt = Date.now();
+            this.lastEnd = next.kind === 'ended' ? next.why : undefined;
+        }
+        if (next.kind === 'working') {
+            this.starting = false;
         }
         // While it works, the time on the pill moves by itself.
         clearInterval(this.tick);
@@ -190,11 +262,12 @@ export class FyxIsland {
             this.tick = setInterval(() => this.draw(), TICK_MS);
         }
         this.draw();
-        if (this.closed || this.el.hidden) {
-            return;
-        }
-        if (next.kind !== before && (next.kind === 'waiting' || next.kind === 'done' || (next.kind === 'working' && before !== 'working'))) {
-            this.open(false, NEWS_MS);
+        if (next.kind !== before && (next.kind === 'waiting' || next.kind === 'done' || next.kind === 'ended') && !this.closed && !this.el.hidden) {
+            clearTimeout(this.nudgeTimer);
+            this.el.classList.remove('nudge');
+            // A frame later, so the glow runs again when two pieces of news come close together.
+            requestAnimationFrame(() => this.el.classList.add('nudge'));
+            this.nudgeTimer = setTimeout(() => this.el.classList.remove('nudge'), NUDGE_MS);
         }
     }
 
@@ -222,56 +295,40 @@ export class FyxIsland {
     }
 
     private draw(): void {
-        const hello = this.el?.classList.contains('hello');
-        const live = this.live;
-        const now = Date.now();
-        const took = this.startedAt ? now - this.startedAt : 0;
-        const left = this.high ? Math.round((this.high * 60_000 - took) / 60_000) : undefined;
-        const step = live.kind === 'working' && live.total ? { at: Math.min(live.done + 1, live.total), of: live.total } : undefined;
-        const pct = live.kind === 'working' ? (step ? Math.max(6, Math.round((live.done / step.of) * 100)) : this.high ? Math.min(96, Math.round((took / (this.high * 60_000)) * 100)) : 0) : live.kind === 'done' ? 100 : 0;
-        this.el?.setAttribute('data-live', live.kind);
-        this.el?.classList.toggle('spin', live.kind === 'working' && !pct);
-        // The border: as far as the plan has got (a short arc running round when there is nothing to count yet).
-        this.arc.setAttribute('stroke-dasharray', live.kind === 'working' && !pct ? '18 82' : `${pct} 100`);
-
-        // The pill at rest: the step and the time left, Needs you, Done, or when the last task finished.
-        const leftShort = left === undefined ? '' : left >= 1 ? `${left}m` : 'soon';
-        this.label.textContent =
-            live.kind === 'working'
-                ? [step ? `${step.at}/${step.of}` : 'Working', leftShort].filter(Boolean).join(' · ')
-                : live.kind === 'waiting'
-                  ? 'Needs you'
-                  : live.kind === 'done'
-                    ? 'Done'
-                    : this.endedAt
-                      ? `Done ${minutes(now - this.endedAt) || '<1'}m ago`
-                      : 'Start a task';
-
-        // Opened: the task itself, what it is doing now, and how far along.
-        const doing = live.kind === 'working' ? [step ? `Step ${step.at} of ${step.of}` : 'Working', live.now].filter(Boolean).join(' · ') : '';
-        this.title.textContent = hello ? 'Hi, I’m Fyx' : live.kind === 'waiting' ? 'Your OK is needed' : live.kind !== 'idle' || this.endedAt ? this.task || 'Your task' : 'Fyx';
-        this.line.textContent = hello
-            ? this.fyx.installed && this.fyx.running
-                ? 'I’m on your desktop too. Start a task and step away: I’ll keep you posted.'
-                : 'Not an ordinary assistant. I follow your tasks, on your screen, never in your stream.'
-            : live.kind === 'working'
-              ? doing
-              : live.kind === 'waiting'
-                ? `${this.task ? `${this.task}: ` : ''}answer it in the chat to carry on.`
-                : live.kind === 'done'
-                  ? `Done${took ? ` in ${minutes((this.endedAt || now) - this.startedAt) || '<1'} min` : ''}. See it in the chat.`
-                  : this.endedAt
-                    ? `Finished ${minutes(now - this.endedAt) || '<1'} min ago. Start the next one any time.`
-                    : this.fyx.installed
-                      ? 'Your teammate on this desktop: ask anything, or start a task.'
-                      : this.fyx.out
-                        ? 'Get Fyx for your desktop with ease: your task, timers and music in one island. Free.'
-                        : 'Start a task: I show its steps and the time left here.';
-        // The bar and the time, at work and when done.
-        const showBar = !hello && (live.kind === 'working' || live.kind === 'done');
-        this.progress.hidden = !showBar;
-        this.fill.style.width = `${pct || 8}%`;
-        this.meta.textContent = [step ? `${step.at} of ${step.of}` : '', took ? clock(live.kind === 'done' && this.endedAt ? this.endedAt - this.startedAt : took) : '', live.kind === 'working' && left !== undefined ? (left >= 1 ? `about ${left} min left` : 'finishing') : ''].filter(Boolean).join(' · ');
+        const view = islandView({
+            live: this.live,
+            task: this.task,
+            startedAt: this.startedAt,
+            endedAt: this.endedAt,
+            lastEnd: this.lastEnd,
+            big: this.big,
+            doing: this.doing,
+            resumeAt: this.resumeAt,
+            starting: this.starting,
+            hello: !!this.el?.classList.contains('hello'),
+            fyx: this.fyx,
+            now: Date.now(),
+        });
+        this.el?.setAttribute('data-live', view.kind);
+        if (view.why) {
+            this.el?.setAttribute('data-why', view.why);
+        } else {
+            this.el?.removeAttribute('data-why');
+        }
+        // Only a plan's steps fill the border and the bar: with no plan they run round, never a share made up from the
+        // clock (the audit, 16 Dec: the time against the estimate read as real progress).
+        this.el?.classList.toggle('spin', view.spin);
+        this.arc.setAttribute('stroke-dasharray', view.spin ? '18 82' : `${view.pct} 100`);
+        // The pill at rest: one short status. Opened: the task, its step, what it is doing now, the time so far.
+        this.label.textContent = view.label;
+        this.title.textContent = view.title;
+        this.line.textContent = view.line;
+        this.doingLine.textContent = view.doing;
+        this.doingLine.hidden = !view.doing;
+        this.progress.hidden = !view.progress;
+        // With no plan the bar's piece runs to and fro (styles.css), it does not sit at a share it does not know.
+        this.fill.style.width = view.spin ? '' : `${view.pct}%`;
+        this.meta.textContent = view.meta;
 
         // Get Fyx at work: its progress in place of everything else.
         const install = this.install;
@@ -291,29 +348,39 @@ export class FyxIsland {
             this.fill.style.width = `${Math.max(4, share)}%`;
             this.meta.textContent = install.stage === 'downloading' ? (install.total ? `${mb(install.got)} of ${mb(install.total)} MB` : `${mb(install.got)} MB`) : install.stage === 'installing' ? 'Downloaded' : '';
             this.arc.setAttribute('stroke-dasharray', `${share} 100`);
+            this.doingLine.hidden = true;
             this.actions.replaceChildren();
             this.actions.hidden = true;
+            this.actionsKey = '';
             return;
         }
-        // Things to do only when nothing is going on: at work, the island is the task's, not an advert.
-        const items: HTMLElement[] = [];
-        if (hello || live.kind === 'idle') {
-            // One action without Fyx (30 Nov 2026, the owner: "a Get Fyx button, white with black text, and words that
-            // make you want it"): getting it. Trying it beside VS Code is in the Fyx card, one press away.
-            if (!this.fyx.installed && this.fyx.out) {
-                items.push(button('Get Fyx for your desktop', 'primary small isle-cta', () => this.getFyx()));
-            }
-            items.push(button(this.fyx.installed ? 'Open Fyx card' : 'What is Fyx?', 'secondary small', () => this.openCard()));
+        // Idle, the Fyx card or Get Fyx; at work, the task's own (Continue, Try again, Show in chat): the island is the
+        // task's then, not an advert. Built again only when they change, not under the pointer every five seconds.
+        const key = JSON.stringify(view.actions);
+        if (key === this.actionsKey) {
+            return;
         }
-        this.actions?.replaceChildren(...items);
+        this.actionsKey = key;
+        const items = view.actions.map((action) => {
+            const variant = action.id === 'getFyx' ? 'primary small isle-cta' : action.primary ? 'primary small' : 'secondary small';
+            const press = () => {
+                if (action.id === 'getFyx') {
+                    this.getFyx();
+                } else if (action.id === 'card') {
+                    this.openCard();
+                } else {
+                    if (action.id === 'continue' || action.id === 'resume') {
+                        // Pressed once: it waits, greyed, for the task to start again (no second Continue on the way).
+                        this.starting = true;
+                    }
+                    this.onAction(action.id);
+                }
+            };
+            const el = button(action.label, variant, press, undefined, action.title);
+            el.disabled = !!action.disabled;
+            return el;
+        });
+        this.actions.replaceChildren(...items);
         this.actions.hidden = !items.length;
     }
-}
-
-/** A plan's state as the island counts it, with the step being worked on. */
-export function liveOf(todos: { status: string; content?: string }[]): Live {
-    const total = todos.length;
-    const done = todos.filter((t) => t.status === 'completed').length;
-    const now = todos.find((t) => t.status === 'in_progress')?.content;
-    return { kind: 'working', done, total, ...(now ? { now } : {}) };
 }

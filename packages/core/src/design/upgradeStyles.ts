@@ -1,8 +1,10 @@
 import { contrast, hexOklch, readable } from './color';
 import { fontHas, fontHrefs } from './fonts';
 import { dnaFor, type DesignDna } from './designDna';
+import { pickNav } from './deskFrame';
+import { DESIGN_LABELS, readBrief } from './director';
 import { dashboardThemeFor } from './referenceScheme';
-import type { ThemeReference } from './referenceThemes';
+import { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
 
 /**
  * The design an app that already exists is given when its styling is bare (14 Dec 2026). Upgrading a shop app, the
@@ -57,6 +59,30 @@ export interface UpgradeDesign {
   themeId: string;
   /** The colour taken from the request, when it named one. */
   colour?: string;
+  /** Why this design, in a few words from the request and the design's labels: "suits education; feels calm, clean". */
+  why: string;
+}
+
+/** Why a reference suits a request: the kinds of product and the feel they share (director.ts's labels). */
+export function whyDesign(brief: string, id: string, named = false): string {
+  if (named) return 'the design asked for';
+  const profile = readBrief(brief);
+  const label = DESIGN_LABELS[id];
+  const domains = Object.keys(profile.domains).filter((d) => label?.domains.includes(d as never));
+  const moods = Object.keys(profile.moods).filter((m) => label?.moods.includes(m as never));
+  return [domains.length ? `suits ${domains.join(' and ')}` : label?.domains.includes('general') ? 'suits any kind of business' : '', moods.length ? `feels ${moods.slice(0, 3).join(', ')}` : ''].filter(Boolean).join('; ') || 'a good fit for a working desk';
+}
+
+/** `from` moved toward `to` (sRGB) by the least step that stands apart from `from` by `min` contrast. */
+function apart(from: string, to: string, min: number): string {
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  if (!/^#[0-9a-f]{6}$/i.test(from) || !/^#[0-9a-f]{6}$/i.test(to)) return from;
+  const [a, b] = [rgb(from), rgb(to)];
+  let out = from;
+  for (let t = 0.01; t <= 0.5 && contrast(out, from) < min; t += 0.01) {
+    out = `#${a.map((c, i) => Math.round(c + (b[i]! - c) * t).toString(16).padStart(2, '0')).join('')}`;
+  }
+  return out;
 }
 
 /** Grounds that suit any accent colour, for a brief that names its own. */
@@ -65,15 +91,24 @@ const NEUTRAL = {
   dark: { page: '#111216', surface: '#1A1C22', surface2: '#242730', ink: '#F2F3F6', muted: '#A4A9B6', line: '#2D303A', positive: '#5FD39A', warning: '#E6B85C', negative: '#FF8A80' },
 };
 
-/** The stylesheet for an existing app, from what the person asked and the project's name. */
-export function upgradeDesign(brief: string, seed: string): UpgradeDesign {
+/**
+ * The stylesheet for an existing app, from what the person asked and the project's name. `design` wears one reference
+ * by its id instead of choosing (the kit lab and its tests render the same app in each design).
+ */
+export function upgradeDesign(brief: string, seed: string, design?: string): UpgradeDesign {
   const colour = namedColour(brief);
-  const ref: ThemeReference = dashboardThemeFor(brief, seed);
+  const ref: ThemeReference = (design && REFERENCE_THEMES.find((r) => r.id === design)) || dashboardThemeFor(brief, seed);
   const dark = colour ? /\bdark\b/i.test(brief) : ref.mode === 'dark';
   const p = colour ? { ...ref.palette, ...NEUTRAL[dark ? 'dark' : 'light'], accent: colour.hex, onAccent: '#FFFFFF' } : ref.palette;
+  // A dark design's cards measured off a photo can sit on the page's own colour (Financia: #181818 on #161616), so they
+  // vanish: lifted toward the ink only until they show as cards, as they do in the picture (16 Dec).
+  const flat = dark && contrast(p.surface, p.page) < 1.06;
+  const surface = flat ? apart(p.page, p.ink, 1.12) : p.surface;
+  const surface2 = flat ? apart(surface, p.ink, 1.08) : p.surface2;
+  const line = flat ? apart(surface, p.ink, 1.22) : p.line;
   const against = dark ? '#FFFFFF' : '#000000';
   const worst = (list: string[]) => list.reduce((a, b) => (contrast(b, against) < contrast(a, against) ? b : a));
-  const ground = worst([p.page, p.surface, p.surface2]);
+  const ground = worst([p.page, surface, surface2]);
   // Kept as measured when it reads; moved in lightness only as far as it must.
   const keep = (hex: string, min: number, on = ground) => (contrast(hex, on) >= min ? hex : readable(hexOklch(hex), on, min));
 
@@ -94,7 +129,9 @@ export function upgradeDesign(brief: string, seed: string): UpgradeDesign {
           { name: body, weights: [400, 600] },
         ],
   );
-  const dna = dnaFor(ref);
+  // The design's shape, with its menu where the person works best with it: at the side unless they asked otherwise.
+  const nav = pickNav(brief);
+  const dna = { ...dnaFor(ref), frame: nav === 'sidebar' ? ('side' as const) : nav === 'rail' ? ('rail' as const) : ('top' as const) };
   const radius = Math.max(4, Math.min(20, Math.round(ref.radius.card)));
   const control = { pill: 999, rounded: 12, square: 6 }[dna.buttons];
   const chart = [accent, ...ref.palette.chart.filter((c) => c.toLowerCase() !== accent.toLowerCase())];
@@ -102,12 +139,12 @@ export function upgradeDesign(brief: string, seed: string): UpgradeDesign {
 
   const tokens = [
     ['page', p.page],
-    ['surface', p.surface],
-    ['surface-2', p.surface2],
+    ['surface', surface],
+    ['surface-2', surface2],
     ['ink', keep(p.ink, 7)],
     ['muted', keep(p.muted, 4.5)],
-    ['line', p.line],
-    ['field-line', keep(p.line, 3, p.surface)],
+    ['line', line],
+    ['field-line', keep(line, 3, surface)],
     ['accent', accent],
     ['on-accent', onAccent],
     ['accent-text', keep(accent, 4.6)],
@@ -122,6 +159,12 @@ export function upgradeDesign(brief: string, seed: string): UpgradeDesign {
     ['c2', chart[1] ?? accent],
     ['c3', chart[2] ?? p.positive],
     ['c4', chart[3] ?? p.warning ?? accent],
+    // The design's further colours, for pastel tiles: Intelly's olive and periwinkle came fifth and sixth, so its tiles
+    // showed only pink and yellow (16 Dec).
+    ['c5', chart[4] ?? chart[1] ?? accent],
+    ['c6', chart[5] ?? chart[2] ?? accent],
+    // How much of a chart colour a quiet bar keeps: more on a dark page, where a third of it is nearly black.
+    ['bar-mix', dark ? '62%' : '34%'],
     ['font-head', `"${heading}", system-ui, sans-serif`],
     ['font', `"${body}", system-ui, sans-serif`],
   ];
@@ -136,17 +179,19 @@ ${tokens.map(([name, value]) => `  --${name}: ${value};`).join('\n')}
 }
 ${RULES}${shape(dna)}`;
 
-  return { css, theme: ref.name, themeId: ref.id, ...(colour ? { colour: colour.name } : {}) };
+  return { css, theme: ref.name, themeId: ref.id, why: whyDesign(brief, ref.id, !!design && ref.id === design), ...(colour ? { colour: colour.name } : {}) };
 }
 
 const RULES = `
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--font); }
-h1, h2, h3 { font-family: var(--font-head); line-height: 1.2; margin: 0 0 8px; }
-h1 { font-size: 26px; letter-spacing: -0.02em; }
-h2 { font-size: 18px; }
-h3 { font-size: 15px; }
+/* One type scale for every design, with ceilings (16 Dec: bold everywhere and 43-54px figures read as clumsy, not premium). */
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font); }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 600; line-height: 1.2; margin: 0 0 8px; }
+h1 { font-size: 24px; letter-spacing: -0.02em; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; }
+strong, b { font-weight: 600; }
 p { margin: 0 0 8px; }
 a { color: var(--accent-text); }
 img, svg { max-width: 100%; }
@@ -154,23 +199,23 @@ small, .muted { color: var(--muted); }
 
 button, .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 8px 14px;
-  font: 600 14px/1.2 var(--font); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line);
+  font: 500 14px/1.2 var(--font); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line);
   border-radius: var(--radius-control); cursor: pointer; text-decoration: none;
 }
 button:hover, .btn:hover { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
-button.primary, .btn.primary, button[type="submit"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary, .btn.primary, button[type="submit"] { font-weight: 600; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 button.quiet { background: transparent; border-color: transparent; }
 button.danger, .btn.danger { color: var(--bad); }
 
 input, select, textarea {
-  width: 100%; max-width: 100%; min-height: 38px; padding: 8px 10px; font: 400 15px/1.3 var(--font); color: var(--ink);
+  width: 100%; max-width: 100%; min-height: 38px; padding: 8px 10px; font: 400 14px/1.3 var(--font); color: var(--ink);
   background: var(--surface); border: 1px solid var(--field-line); border-radius: var(--radius-box);
 }
 input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; accent-color: var(--accent); }
 textarea { min-height: 88px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
 
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th { padding: 8px 10px; text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -179,21 +224,21 @@ tr:last-child td { border-bottom: 0; }
 td input, td select { min-width: 72px; }
 
 /* The frame: a side menu on a wide screen, a tab bar along the bottom on a phone. */
-.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+.app { display: grid; grid-template-columns: 244px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 .side {
   position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 4px;
   padding: 20px 12px; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--line);
 }
 .side ul, .side nav { display: contents; }
 .side li { display: contents; }
-.brand { display: flex; align-items: center; gap: 8px; padding: 0 10px 16px; font: 700 17px/1.3 var(--font-head); }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 10px 16px; font: 600 15px/1.3 var(--font-head); }
 .side a, .side button {
   display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 40px; padding: 9px 10px;
-  font: 600 14px/1.2 var(--font); color: var(--muted); background: transparent; border: 0;
+  font: 500 14px/1.2 var(--font); color: var(--muted); background: transparent; border: 0;
   border-radius: var(--radius-box); text-decoration: none;
 }
 .side a:hover, .side button:hover { background: var(--surface-2); color: var(--ink); }
-.side a.active, .side a[aria-current="page"], .side button.active, .side button[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+.side a.active, .side a[aria-current="page"], .side button.active, .side button[aria-current="page"] { font-weight: 600; background: var(--accent); color: var(--on-accent); }
 .main { display: flex; flex-direction: column; gap: 18px; min-width: 0; padding: 24px 28px 40px; }
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .head p { margin: 0; color: var(--muted); }
@@ -207,7 +252,7 @@ td input, td select { min-width: 72px; }
 }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
 .stat span { display: block; font-size: 13px; color: var(--muted); }
-.stat strong { display: block; font: 700 26px/1.2 var(--font-head); }
+.stat strong { display: block; font: 600 24px/1.2 var(--font-head); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 /* A button holding two lines (an item and its price) is a tile, not one run of centred words. */
 .grid > button, .grid > .btn, button:has(> br) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 12px 14px; text-align: left; }
@@ -222,7 +267,7 @@ td input, td select { min-width: 72px; }
 .row > .grow, .list > * > .grow { flex: 1; min-width: 0; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.total { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; font: 700 20px/1.3 var(--font-head); }
+.total { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; font: 600 18px/1.3 var(--font-head); }
 .badge { display: inline-block; padding: 2px 8px; font-size: 12px; font-weight: 600; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
 .badge.good { background: color-mix(in srgb, var(--good) 14%, var(--surface)); color: var(--good); }
 .badge.warn { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); color: var(--warn); }
@@ -243,6 +288,8 @@ td input, td select { min-width: 72px; }
   .main { padding: 16px 14px 92px; }
   .split { grid-template-columns: minmax(0, 1fr); }
   h1 { font-size: 22px; }
+  /* 16px fields on a phone, so iOS does not zoom into one when it is tapped. */
+  input, select, textarea { font-size: 16px; }
 }
 @media print {
   .side, button, .btn { display: none; }
@@ -263,12 +310,12 @@ function shape(dna: DesignDna): string {
 
   if (dna.tiles === 'chip') out.push('.stat span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; background: var(--c1); }\n.stat:nth-child(4n+2) span::before { background: var(--c2); }\n.stat:nth-child(4n+3) span::before { background: var(--c3); }\n.stat:nth-child(4n+4) span::before { background: var(--c4); }');
   if (dna.tiles === 'inline') out.push('.stat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-left: 4px solid var(--accent); }');
-  if (dna.tiles === 'figure') out.push('.stat { display: flex; flex-direction: column; gap: 6px; }\n.stat strong { order: -1; font-size: 36px; line-height: 1; }');
+  if (dna.tiles === 'figure') out.push('.stat { display: flex; flex-direction: column; gap: 6px; }\n.stat strong { order: -1; font-size: 30px; line-height: 1; }');
   if (dna.tiles === 'tint') out.push([1, 2, 3, 4].map((n) => `.stat:nth-child(4n+${n}) { border-color: transparent; background: color-mix(in srgb, var(--c${n}) 20%, var(--surface)); }`).join('\n'));
   if (dna.tiles === 'lead') out.push('.stat:first-child { border-color: transparent; background: var(--accent); }\n.stat:first-child span, .stat:first-child strong { color: var(--on-accent); }');
-  if (dna.tiles === 'strip') out.push('.stats { gap: 0; row-gap: 16px; }\n.stat { padding: 4px 20px; background: transparent; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }\n.stat:first-child { padding-left: 0; border-left: 0; }\n.stat strong { margin-top: 6px; font-size: 38px; line-height: 1; }');
+  if (dna.tiles === 'strip') out.push('.stats { gap: 0; row-gap: 16px; }\n.stat { padding: 4px 20px; background: transparent; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }\n.stat:first-child { padding-left: 0; border-left: 0; }\n.stat strong { margin-top: 6px; font-size: 30px; line-height: 1; }');
 
-  if (dna.title === 'large') out.push('.head h1 { font-size: clamp(28px, 3.8vw, 42px); }');
+  if (dna.title === 'large') out.push('.head h1 { font-size: clamp(26px, 2.4vw, 30px); }');
   if (dna.darkSide) out.push('.side { --page: #15161b; --surface: #15161b; --surface-2: #262933; --ink: #f5f6f8; --muted: #a7abb7; --line: #2b2e38; --accent-soft: #2a2d38; --accent-text: #ffffff; color: var(--ink); }');
   if (dna.active === 'tint') out.push(`${CURRENT} { background: var(--accent-soft); color: var(--accent-text); }`);
   if (dna.active === 'ink') out.push(`${CURRENT} { background: var(--ink); color: var(--page); }`);
@@ -278,10 +325,10 @@ function shape(dna: DesignDna): string {
     if (dna.frame !== 'top') out.push(wide('.side { top: 16px; height: calc(100vh - 32px); height: calc(100dvh - 32px); }'));
   }
   if (dna.frame === 'top') {
-    out.push(wide('.app { grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; }\n.side { z-index: 20; height: auto; flex-direction: row; align-items: center; padding: 12px 28px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }\n.brand { padding: 0 24px 0 0; white-space: nowrap; }\n.side a, .side button { min-height: 36px; padding: 8px 16px; white-space: nowrap; border-radius: 999px; }\n.main { width: 100%; max-width: 1240px; margin: 0 auto; }'));
+    out.push(wide('.app { grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; }\n.side { z-index: 20; height: auto; flex-direction: row; align-items: center; padding: 12px 28px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }\n.brand { padding: 0 24px 0 0; white-space: nowrap; }\n.side a, .side button { min-height: 36px; padding: 8px 16px; white-space: nowrap; border-radius: 999px; }\n.main { width: 100%; max-width: 1240px; margin: 0 auto; }\n.side-label, .side-foot, .brand-text small { display: none; }'));
   }
   if (dna.frame === 'rail') {
-    out.push(wide('.app { grid-template-columns: 96px minmax(0, 1fr); }\n.side { gap: 6px; padding: 16px 8px; }\n.brand { flex-direction: column; padding: 0 0 14px; font-size: 12px; text-align: center; overflow-wrap: anywhere; }\n.side a, .side button { flex-direction: column; justify-content: center; gap: 4px; padding: 10px 4px; font-size: 11px; text-align: center; }'));
+    out.push(wide('.app { grid-template-columns: 96px minmax(0, 1fr); }\n.side { gap: 6px; padding: 16px 8px; }\n.brand { flex-direction: column; padding: 0 0 14px; font-size: 12px; text-align: center; overflow-wrap: anywhere; }\n.side a, .side button { flex-direction: column; justify-content: center; gap: 4px; padding: 10px 4px; font-size: 11px; text-align: center; }\n.side-label, .side-foot, .brand-text small, .side-count { display: none; }\n.brand-text strong { font-size: 12px; }'));
   }
   return `\n/* The shape of the design: its menu, figures, cards and titles. */\n${out.join('\n')}\n`;
 }

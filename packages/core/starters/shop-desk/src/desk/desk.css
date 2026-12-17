@@ -1,4 +1,6 @@
 /* The few things the app's stylesheet does not cover. Colours, fonts and parts come from it. */
+/* One type scale (16 Dec): 11, 12, 13, 14, 16, then the figures. A bare <small> was 11.67px beside 11 and 12. */
+small { font-size: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .desk-items { max-height: 420px; overflow-y: auto; }
 .desk-items { gap: 8px; }
@@ -10,14 +12,108 @@
 .desk-figures { margin: 0; padding: 0; list-style: none; }
 .desk-figures li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; color: var(--muted); }
 .desk-figures li strong { color: var(--ink); }
-.desk-change { font-weight: 700; }
+.desk-change { font-weight: 600; }
 .desk-change.short { color: var(--bad); }
 .desk-problem { padding: 10px 12px; border-radius: var(--radius-box); color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
 .desk-row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .desk-row-actions button, .desk-row-actions a { min-height: 34px; padding: 6px 10px; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 
+.desk-chips { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+.desk-chips button { min-height: 34px; padding: 6px 14px; white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); }
+.desk-chips button.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.desk-restock { display: flex; gap: 6px; align-items: center; }
+.desk-cards .desk-restock input, .desk-restock input { width: 72px; min-width: 0; }
+.desk-margin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 96px auto; gap: 8px; align-items: center; }
+.desk-margin strong { overflow-wrap: anywhere; }
+details > summary { cursor: pointer; font-weight: 600; }
+details[open] > summary { margin-bottom: 12px; }
+.desk-month { align-self: center; min-width: 150px; text-align: center; }
+.desk-method { max-width: 240px; }
+.desk-row-actions .desk-amount { width: 110px; min-width: 0; }
+.desk-reminder { flex-wrap: wrap; }
+.desk-booking { flex-wrap: wrap; }
+.desk-time { min-width: 52px; font-variant-numeric: tabular-nums; }
+.desk-home { display: flex; flex-direction: column; gap: 24px; width: min(960px, 100%); margin: 0 auto; padding: 16px 16px 48px; }
+.desk-home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 600 18px/1.3 var(--font-head); }
+.desk-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 32px 0 8px; }
+.desk-hero h1 { max-width: 16ch; margin: 0; font-size: clamp(30px, 6vw, 52px); line-height: 1.1; }
+.desk-hero p { max-width: 52ch; margin: 0; color: var(--muted); }
+.desk-spread { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.desk-bar { height: 8px; border-radius: 999px; background: var(--surface-2); }
+.desk-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.desk-send { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.desk-send label { flex: 1 1 200px; }
+
+/* A desk with accounts: the sign-in screen (a band in the design's accent beside the form), the account at the foot of
+   the menu, and the line shown while a change is not saved yet. */
+.desk-sign { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: var(--page); }
+.desk-sign-band { display: flex; flex-direction: column; gap: 32px; padding: 32px clamp(28px, 5vw, 72px); color: var(--on-accent); background: var(--accent); }
+.desk-sign-band .brand { padding: 0; }
+.desk-sign-words { max-width: 480px; margin: auto 0; padding-bottom: 6vh; }
+.desk-sign-words h1 { margin: 0 0 12px; font: 600 clamp(28px, 2.8vw, 36px)/1.15 var(--font-head); color: inherit; }
+.desk-sign-words p { margin: 0 0 24px; font-size: 16px; color: inherit; opacity: 0.85; }
+.desk-sign-words ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.desk-sign-words li { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.desk-sign-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px 24px; }
+.desk-sign-form { display: grid; gap: 14px; width: min(420px, 100%); padding: 28px; }
+.desk-sign-form h2 { margin: 0; font-size: 22px; }
+.desk-sign-form p { margin: 0; }
+.desk-sign-form button[type="submit"] { width: 100%; min-height: 44px; }
+.desk-link { display: inline; min-height: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent-text); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.desk-sign-demo { width: min(420px, 100%); margin: 0; font-size: 13px; text-align: center; }
+/* The side menu, made like a designed one: the app's mark and name, a label, counts, one live figure, the account. */
+.side .brand { gap: 10px; min-width: 0; padding: 2px 6px 18px; }
+.brand-mark { display: grid; flex: 0 0 auto; place-items: center; width: 34px; height: 34px; color: var(--on-accent); background: var(--accent); border-radius: min(10px, var(--radius-box)); }
+.brand-text { display: grid; min-width: 0; line-height: 1.25; }
+.brand-text strong { display: -webkit-box; overflow: hidden; font: 600 15px/1.25 var(--font-head); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.brand-text small { overflow: hidden; font: 400 12px/1.3 var(--font); color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.side-label { margin: 4px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.side-count { min-width: 22px; margin-left: auto; padding: 0 7px; font: 600 11px/20px var(--font); font-style: normal; font-variant-numeric: tabular-nums; text-align: center; color: var(--ink); background: var(--surface-2); border-radius: 999px; }
+/* A tint of the warning colour over whatever the menu is, with the menu's own ink: readable on a light or a dark menu. */
+.side-count.tone-warn { color: var(--ink); background: color-mix(in srgb, var(--warn) 30%, transparent); }
+.side a.active .side-count, .side a[aria-current="page"] .side-count { color: inherit; background: color-mix(in srgb, currentColor 18%, transparent); }
+.side-foot { display: grid; gap: 12px; margin-top: auto; padding-top: 18px; }
+.side-card { display: grid; gap: 3px; padding: 14px; background: var(--surface-2); border-radius: var(--radius-box); }
+.menu-pill .side-card { background: var(--surface); border: 1px solid var(--line); }
+/* On a dark menu the accent may be the menu's own colour (Profile, 16 Dec): the mark is the menu's ink instead. */
+.menu-dark .brand-mark { color: var(--rail); background: var(--rail-ink); }
+.side-card-label, .side-card small { font-size: 12px; color: var(--muted); }
+.side-card strong { font: 600 16px/1.25 var(--font-head); font-variant-numeric: tabular-nums; }
+.side-meter { display: block; height: 6px; margin: 6px 0 2px; overflow: hidden; background: color-mix(in srgb, var(--ink) 10%, transparent); border-radius: 999px; }
+.side-meter i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.menu-dark .side-meter i { background: var(--rail-ink); }
+.side-saved { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 8px; font-size: 12px; color: var(--muted); }
+.desk-account { display: flex; align-items: center; gap: 10px; padding: 12px 6px 0; border-top: 1px solid var(--line); }
+.desk-account-mark { display: grid; flex: 0 0 auto; place-items: center; width: 32px; height: 32px; font-size: 12px; font-weight: 600; color: var(--ink); background: var(--surface-2); border-radius: 50%; }
+.desk-account-who { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.desk-account-who strong, .desk-account-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-account-who strong { font-size: 13px; font-weight: 600; }
+.desk-account-who small { font-size: 12px; color: var(--muted); }
+.side .desk-account-out { flex: 0 0 auto; width: 32px; min-height: 32px; padding: 0; justify-content: center; }
+.desk-account-out span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.desk-saving { position: fixed; bottom: 16px; left: 50%; z-index: 60; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 10px 14px; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--warn); border-radius: var(--radius-box); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); transform: translateX(-50%); }
+
 @media (max-width: 760px) {
+  .desk-sign { grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; }
+  .desk-sign-band { gap: 18px; padding: 22px 20px 26px; }
+  .desk-sign-band .brand { display: flex; }
+  .desk-sign-words { padding-bottom: 0; }
+  .desk-sign-words h1 { font-size: 28px; }
+  .desk-sign-words p { margin-bottom: 14px; font-size: 15px; }
+  .desk-sign-side { justify-content: flex-start; padding: 20px 16px 32px; }
+  .desk-sign-form { padding: 20px; }
+  /* The tab bar: only the screens, a count as a small bubble, and Sign out as the last tab. */
+  .side-label, .side-card, .side-saved, .desk-account-mark, .desk-account-who { display: none; }
+  .side-foot, .desk-account { display: contents; }
+  .side a { position: relative; }
+  .side-count { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; margin: 0; padding: 0 4px; font-size: 10px; line-height: 16px; }
+  .side .desk-account-out { flex: 1 0 auto; width: auto; flex-direction: column; gap: 2px; padding: 6px 8px; }
+  .desk-account-out span { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .desk-saving { bottom: 84px; }
+  .desk-margin { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .stat strong { font-size: clamp(20px, 6vw, 26px); overflow-wrap: anywhere; }
+  .side { scrollbar-width: none; }
   /* On a phone the items to pick come first, then the bill. */
   .desk-billing > aside { order: -1; }
   .desk-items { max-height: 300px; }
