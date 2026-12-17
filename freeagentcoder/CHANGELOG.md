@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.1 — not yet released
+## 0.7.1 — 17 December 2026
 
 Finished apps in minutes, a design picked for each, put online from the chat, a warning before your keys run short, big folders zipped in minutes, and GitHub from the chat.
 
