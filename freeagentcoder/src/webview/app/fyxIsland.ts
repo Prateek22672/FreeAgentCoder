@@ -1,7 +1,7 @@
 import { FYX_BETA } from '../../fyx/beta';
 import { button, h } from './dom';
 import { icon } from './icons';
-import { type Ended, type IslandActionId, type IslandFyx, islandView, type Live } from './islandView';
+import { type Ended, type IslandActionId, type IslandFyx, type IslandTrial, islandView, type Live } from './islandView';
 
 export { type Ended, type IslandFyx, liveOf } from './islandView';
 
@@ -70,7 +70,19 @@ export class FyxIsland {
     /** Told when the island comes on screen or goes: the header's Fyx button stands in for it only while it is away. */
     onShown: (shown: boolean) => void = () => undefined;
     /** One of its task buttons was pressed: Continue, Continue now, or Show in chat (fyxCard.ts does it). */
-    onAction: (id: Exclude<IslandActionId, 'getFyx' | 'card'>) => void = () => undefined;
+    onAction: (id: Exclude<IslandActionId, 'getFyx' | 'card' | 'try' | 'notify' | 'notNow'>) => void = () => undefined;
+    /** Try Fyx: one of its small jobs was pressed, to be sent as if typed (fyxCard.ts). */
+    onTry: (prompt: string) => void = () => undefined;
+    /** Try Fyx's one question was answered: tell me when Fyx is out. */
+    onNotify: () => void = () => undefined;
+    /** Try Fyx: the jobs this folder can try, and how far the try has got. */
+    private tries: IslandTrial['tries'] = [];
+    private trialStage: IslandTrial['stage'] = 'offer';
+    private trialTook: number | undefined;
+    /** They asked to hear when Fyx is out, and it is: said once, in this sitting's hello. */
+    private toldOut = false;
+    /** A try was pressed and its task has not started yet: its words, to know it when it does. */
+    private pressed: string | undefined;
     private greeted = false;
     private pinned = false;
     private closed = false;
@@ -109,7 +121,17 @@ export class FyxIsland {
             this.progress,
             this.actions,
         );
-        capsule.addEventListener('click', () => (this.el.classList.contains('open') ? this.settle() : this.open(true)));
+        capsule.addEventListener('click', (event) => {
+            // A try keeps the island open (its press pins it): the click does not close it on its way up.
+            if (event.target instanceof Element && event.target.closest('.isle-try')) {
+                return;
+            }
+            if (this.el.classList.contains('open')) {
+                this.settle();
+            } else {
+                this.open(true);
+            }
+        });
         capsule.addEventListener('keydown', (event) => {
             // Enter on one of its buttons (Continue, Show in chat) presses that button, not the capsule round it.
             if ((event.key === 'Enter' || event.key === ' ') && event.target === capsule) {
@@ -135,11 +157,38 @@ export class FyxIsland {
         this.draw();
     }
 
+    /** Try Fyx's jobs for this folder (none where Fyx's chores are off or no folder is open). */
+    setTries(tries: IslandTrial['tries']): void {
+        this.tries = tries;
+        this.draw();
+    }
+
+    /**
+     * Where Try Fyx stands on this computer: tried before (no offer again), waiting to hear when Fyx is out, or "out":
+     * they asked, and it is now.
+     */
+    setTrial(step: 'tried' | 'waiting' | 'out' | undefined): void {
+        if (step === 'out') {
+            this.toldOut = true;
+        }
+        if (step && this.trialStage === 'offer' && this.pressed === undefined) {
+            this.trialStage = 'over';
+        }
+        this.draw();
+    }
+
     /**
      * A task began: its words, for the island's title, and its clock from when it really began (a chat shown again
      * replays its tasks). A continued part keeps the words of the task it carries on.
      */
     setTask(prompt: string, at = Date.now(), continued = false): void {
+        // The try that was pressed has started; any other task ends the try (its invite is not for that one).
+        if (this.pressed !== undefined) {
+            this.trialStage = prompt.trim().toLowerCase() === this.pressed.trim().toLowerCase() ? 'running' : 'over';
+            this.pressed = undefined;
+        } else if (this.trialStage !== 'offer') {
+            this.trialStage = 'over';
+        }
         if (!continued || !this.task) {
             this.task = shortTask(prompt);
             this.big = false;
@@ -179,6 +228,11 @@ export class FyxIsland {
      */
     finish(why: Ended | undefined, endedAt: number): void {
         const fresh = Date.now() - endedAt < 60_000;
+        // A try that finished: Fyx says what it is, once. One that did not finish asks nothing.
+        if (this.trialStage === 'running') {
+            this.trialStage = why || !fresh ? 'over' : 'invite';
+            this.trialTook = Math.max(0, endedAt - this.startedAt);
+        }
         this.doing = undefined;
         this.starting = false;
         if (!fresh) {
@@ -195,6 +249,9 @@ export class FyxIsland {
 
     /** A new chat, or another one opened: nothing of the last task's stays on the island. */
     reset(): void {
+        if (this.trialStage === 'running' || this.trialStage === 'invite' || this.trialStage === 'thanks') {
+            this.trialStage = 'over';
+        }
         this.task = '';
         this.startedAt = 0;
         this.endedAt = 0;
@@ -289,6 +346,9 @@ export class FyxIsland {
 
     private settle(): void {
         clearTimeout(this.closeTimer);
+        if (this.trialStage === 'thanks') {
+            this.trialStage = 'over';
+        }
         this.pinned = false;
         this.el.classList.remove('open', 'hello');
         this.draw();
@@ -307,8 +367,10 @@ export class FyxIsland {
             starting: this.starting,
             hello: !!this.el?.classList.contains('hello'),
             fyx: this.fyx,
+            trial: { tries: this.tries, stage: this.trialStage, ...(this.trialTook !== undefined ? { took: this.trialTook } : {}), toldOut: this.toldOut },
             now: Date.now(),
         });
+        this.el?.toggleAttribute('data-try', view.tryOffer);
         this.el?.setAttribute('data-live', view.kind);
         if (view.why) {
             this.el?.setAttribute('data-why', view.why);
@@ -362,9 +424,25 @@ export class FyxIsland {
         }
         this.actionsKey = key;
         const items = view.actions.map((action) => {
-            const variant = action.id === 'getFyx' ? 'primary small isle-cta' : action.primary ? 'primary small' : 'secondary small';
+            const variant =
+                action.id === 'getFyx' || action.id === 'notify' ? 'primary small isle-cta' : action.id === 'try' ? 'secondary small isle-try' : action.primary ? 'primary small' : 'secondary small';
             const press = () => {
-                if (action.id === 'getFyx') {
+                if (action.id === 'try') {
+                    // Kept open while it runs: they asked, so the answer and what comes after stay in sight.
+                    if (action.prompt) {
+                        this.pressed = action.prompt;
+                        this.open(true);
+                        this.onTry(action.prompt);
+                    }
+                } else if (action.id === 'notify') {
+                    this.trialStage = 'thanks';
+                    this.onNotify();
+                    this.draw();
+                } else if (action.id === 'notNow') {
+                    this.trialStage = 'over';
+                    this.settle();
+                } else if (action.id === 'getFyx') {
+                    this.trialStage = this.trialStage === 'invite' ? 'over' : this.trialStage;
                     this.getFyx();
                 } else if (action.id === 'card') {
                     this.openCard();
@@ -382,5 +460,7 @@ export class FyxIsland {
         });
         this.actions.replaceChildren(...items);
         this.actions.hidden = !items.length;
+        // The tries stand one under another, like a short menu.
+        this.actions.classList.toggle('tries', view.actions.some((a) => a.id === 'try'));
     }
 }

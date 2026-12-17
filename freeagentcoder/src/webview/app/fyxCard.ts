@@ -35,6 +35,18 @@ island.onAction = (id) => {
         showInChat(id);
     }
 };
+// Try Fyx: its small job goes into the chat as if typed (main.ts sends it), and this computer remembers it was tried,
+// so the offer is made once. "Tell me when it's out" is remembered too: the hello says so the day it is.
+island.onTry = (prompt) => {
+    send({ type: 'fyxTry', step: 'tried' });
+    window.dispatchEvent(new CustomEvent('fac:try', { detail: prompt }));
+};
+island.onNotify = () => send({ type: 'fyxTry', step: 'waiting' });
+
+/** The small jobs Try Fyx offers in this folder (tries.ts): none where Fyx's chores are off or no folder is open. */
+export function fyxTries(tries: { label: string; prompt: string }[]): void {
+    island.setTries(tries);
+}
 
 /** Brings into view in the chat what the island points at, with a moment's outline so the eye finds it. */
 function showInChat(what: 'showWork' | 'showApproval' | 'showEnd'): void {
@@ -333,6 +345,7 @@ export function setFyx(next: FyxState): void {
     headerButton.classList.toggle('on', next.installed && next.running);
     showNew();
     island.setFyx({ installed: next.installed, running: next.running, beside: !!next.companion?.on && !!next.companion.running, out: next.out });
+    island.setTrial(next.trial);
     // The first word about Fyx means the panel is up and knows it: the island comes in and says hello.
     island.greet();
     // Drawn again only when something it says has changed.

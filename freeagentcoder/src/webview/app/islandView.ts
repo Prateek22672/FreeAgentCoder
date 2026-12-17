@@ -69,10 +69,27 @@ export interface IslandState {
     /** Saying hello as the panel opens. */
     hello: boolean;
     fyx: IslandFyx;
+    /** Try Fyx, for someone without it. */
+    trial?: IslandTrial;
     now: number;
 }
 
-export type IslandActionId = 'continue' | 'resume' | 'showWork' | 'showApproval' | 'showEnd' | 'getFyx' | 'card';
+/**
+ * Try Fyx, for someone without it (0.7.1, the owner: "an interactive Fyx you can try, and install if you like it"): one
+ * small job done at once with no AI (tries.ts), then one word about Fyx on the desktop, asked once.
+ */
+export interface IslandTrial {
+    /** The jobs this folder can try. */
+    tries: { label: string; prompt: string }[];
+    /** offer: not tried yet. running: a try is under way. invite: it finished. thanks: asked to hear when Fyx is out. */
+    stage: 'offer' | 'running' | 'invite' | 'thanks' | 'over';
+    /** How long the try took, start to end. */
+    took?: number;
+    /** They asked to hear when Fyx is out, and it is now: the hello says so, once. */
+    toldOut?: boolean;
+}
+
+export type IslandActionId = 'continue' | 'resume' | 'showWork' | 'showApproval' | 'showEnd' | 'getFyx' | 'card' | 'try' | 'notify' | 'notNow';
 
 export interface IslandAction {
     id: IslandActionId;
@@ -80,6 +97,8 @@ export interface IslandAction {
     primary?: boolean;
     disabled?: boolean;
     title?: string;
+    /** A try's request, sent as if typed. */
+    prompt?: string;
 }
 
 export interface IslandView {
@@ -99,7 +118,12 @@ export interface IslandView {
     meta: string;
     progress: boolean;
     actions: IslandAction[];
+    /** The pill offers Try Fyx: it says so in Fyx's blue, with a dot. */
+    tryOffer: boolean;
 }
+
+/** A try's time, as it is: "0.4 s", "12 s", then minutes. */
+const tookWords = (ms: number) => (ms < 10_000 ? `${(Math.max(ms, 100) / 1000).toFixed(1)} s` : ms < 60_000 ? `${Math.round(ms / 1000)} s` : duration(ms));
 
 const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 const endWord = (why?: Ended) => (why === 'paused' ? 'Paused' : why === 'stopped' ? 'Stopped' : why === 'failed' ? 'Not finished' : 'Done');
@@ -185,14 +209,40 @@ export function islandView(s: IslandState): IslandView {
                     : 'Start a task in the chat: I follow its steps here.';
             actions = getFyx();
     }
+    // Try Fyx: offered on a fresh page to someone without Fyx, until one is tried; after it, one word about Fyx.
+    const trial = !s.fyx.installed ? s.trial : undefined;
+    const tryOffer = !!trial && trial.stage === 'offer' && trial.tries.length > 0 && live.kind === 'idle' && !s.endedAt;
+    const tries = (): IslandAction[] => (trial?.tries ?? []).map((t) => ({ id: 'try', label: t.label, prompt: t.prompt }));
+    const tryLine = 'I do small jobs right here, at once: no AI, no tokens. Try one.';
+    if (trial && (live.kind === 'done' || live.kind === 'idle')) {
+        if (trial.stage === 'invite') {
+            title = `Done in ${tookWords(trial.took ?? 0)}, with no AI`;
+            line = `The answer is in the chat. On your desktop, Fyx does jobs like this in every app. ${s.fyx.out ? 'Free, one click to install.' : 'Free, coming soon.'}`;
+            actions = [s.fyx.out ? { id: 'getFyx', label: 'Get Fyx for your desktop', primary: true } : { id: 'notify', label: 'Tell me when it’s out', primary: true }, { id: 'notNow', label: 'Not now' }];
+        } else if (trial.stage === 'thanks') {
+            title = 'Got it';
+            line = 'I’ll say so right here the day Fyx is out.';
+            actions = [{ id: 'card', label: 'What is Fyx?' }];
+        }
+    }
+    if (tryOffer) {
+        label = 'Try Fyx';
+        title = 'Hi, I’m Fyx';
+        line = tryLine;
+        actions = tries();
+    }
     if (s.hello) {
         title = 'Hi, I’m Fyx';
         line =
             s.fyx.installed && s.fyx.running
                 ? 'I’m on your desktop too. Start a task and step away: I’ll keep you posted.'
-                : 'Not an ordinary assistant. I follow your tasks, on your screen, never in your stream.';
+                : s.trial?.toldOut && s.fyx.out && !s.fyx.installed
+                  ? 'Fyx is out, as you asked to hear. Get it for your desktop: free, one click.'
+                  : tryOffer
+                    ? tryLine
+                    : 'Not an ordinary assistant. I follow your tasks, on your screen, never in your stream.';
         doing = '';
-        actions = getFyx();
+        actions = tryOffer && !(s.trial?.toldOut && s.fyx.out) ? tries() : getFyx();
     }
     return {
         kind: live.kind,
@@ -206,5 +256,6 @@ export function islandView(s: IslandState): IslandView {
         meta,
         progress: live.kind === 'working' && !s.hello,
         actions,
+        tryOffer,
     };
 }

@@ -91,6 +91,29 @@ export async function fyxNewDismissed(context: vscode.ExtensionContext): Promise
     await context.globalState.update(NEW_OVER, true);
 }
 
+const TRIAL = 'freeagentcoder.fyxTrial';
+
+/**
+ * Where Try Fyx stands on this computer (0.7.1): tried once (the island offers it no more), or waiting to hear when Fyx
+ * is out. Once a public download exists, a "waiting" is answered once: "out", then it is only "tried".
+ */
+export function fyxTrial(context: vscode.ExtensionContext, out: boolean): 'tried' | 'waiting' | 'out' | undefined {
+    const step = context.globalState.get<'tried' | 'waiting'>(TRIAL);
+    if (step === 'waiting' && out) {
+        void context.globalState.update(TRIAL, 'tried');
+        return 'out';
+    }
+    return step === 'tried' || step === 'waiting' ? step : undefined;
+}
+
+/** A try was pressed (never undoing a "waiting"), or "tell me when it's out". */
+export async function fyxTrialStep(context: vscode.ExtensionContext, step: 'tried' | 'waiting'): Promise<void> {
+    if (step === 'tried' && context.globalState.get(TRIAL)) {
+        return;
+    }
+    await context.globalState.update(TRIAL, step);
+}
+
 interface FyxUsage {
     exe?: unknown;
     keys?: { bar?: unknown; show?: unknown };

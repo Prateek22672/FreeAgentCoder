@@ -125,3 +125,56 @@ describe('how a task ended', () => {
         expect(liveOf([{ status: 'completed' }, { status: 'in_progress', content: 'Bookings page' }, { status: 'pending' }], 1)).toEqual({ kind: 'working', done: 1, total: 3, from: 1, now: 'Bookings page' });
     });
 });
+
+describe('Try Fyx', () => {
+    const tries = [
+        { label: 'What’s running on this computer?', prompt: "What's running on this computer?" },
+        { label: 'What changed in this project?', prompt: 'What changed in this project?' },
+    ];
+    const fresh = { task: '', startedAt: 0, endedAt: 0 };
+
+    it('on a fresh page without Fyx: the pill says Try Fyx and, open, offers each small job', () => {
+        const view = islandView(state({ ...fresh, trial: { tries, stage: 'offer' } }));
+        expect(view).toMatchObject({ label: 'Try Fyx', title: 'Hi, I’m Fyx', tryOffer: true });
+        expect(view.line).toContain('no AI');
+        expect(view.actions.map((a) => [a.id, a.prompt])).toEqual(tries.map((t) => ['try', t.prompt]));
+    });
+
+    it('the hello offers the tries too', () => {
+        const view = islandView(state({ ...fresh, hello: true, trial: { tries, stage: 'offer' } }));
+        expect(view.title).toBe('Hi, I’m Fyx');
+        expect(view.actions.every((a) => a.id === 'try')).toBe(true);
+    });
+
+    it('not offered with Fyx installed, after a task, once tried, or with nothing to try', () => {
+        expect(islandView(state({ ...fresh, fyx: { installed: true, running: true, beside: false, out: false }, trial: { tries, stage: 'offer' } })).tryOffer).toBe(false);
+        expect(islandView(state({ endedAt: NOW - 3 * MIN, trial: { tries, stage: 'offer' } }))).toMatchObject({ tryOffer: false, label: 'Done 3m ago' });
+        expect(islandView(state({ ...fresh, trial: { tries, stage: 'over' } }))).toMatchObject({ tryOffer: false, label: 'No task yet' });
+        expect(islandView(state({ ...fresh, trial: { tries: [], stage: 'offer' } })).tryOffer).toBe(false);
+    });
+
+    it('a try that finished: its time, no AI, and one ask, Tell me when it’s out', () => {
+        const view = islandView(state({ live: { kind: 'done' }, endedAt: NOW, trial: { tries, stage: 'invite', took: 420 } }));
+        expect(view.title).toBe('Done in 0.4 s, with no AI');
+        expect(view.line).toContain('Free, coming soon.');
+        expect(view.actions.map((a) => [a.id, a.label])).toEqual([
+            ['notify', 'Tell me when it’s out'],
+            ['notNow', 'Not now'],
+        ]);
+        // Still there once the pill goes quiet, until it is answered.
+        expect(islandView(state({ endedAt: NOW - MIN, trial: { tries, stage: 'invite', took: 420 } })).actions[0]?.id).toBe('notify');
+    });
+
+    it('once Fyx is out, the ask is Get Fyx', () => {
+        const view = islandView(state({ live: { kind: 'done' }, endedAt: NOW, fyx: { installed: false, running: false, beside: false, out: true }, trial: { tries, stage: 'invite', took: 12_300 } }));
+        expect(view.title).toBe('Done in 12 s, with no AI');
+        expect(view.actions.map((a) => a.id)).toEqual(['getFyx', 'notNow']);
+    });
+
+    it('asked to hear: a thank-you, then the day Fyx is out the hello says so with Get Fyx', () => {
+        expect(islandView(state({ live: { kind: 'done' }, endedAt: NOW, trial: { tries, stage: 'thanks' } }))).toMatchObject({ title: 'Got it' });
+        const out = islandView(state({ ...fresh, hello: true, fyx: { installed: false, running: false, beside: false, out: true }, trial: { tries, stage: 'over', toldOut: true } }));
+        expect(out.line).toContain('Fyx is out, as you asked');
+        expect(out.actions[0]?.id).toBe('getFyx');
+    });
+});

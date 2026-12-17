@@ -42,7 +42,7 @@ import { FYX_BETA } from './fyx/beta';
 import { watchTasks } from './guard/guard';
 import { logGuardError } from './guard/guardLog';
 import { inSafeMode } from './guard/safeMode';
-import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, startFyxWithVSCode, type PillOffer } from './fyx/offer';
+import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, fyxTrial, fyxTrialStep, getFyx, offerAt, startFyxWithVSCode, type PillOffer } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { factsNow, Habits, projectFacts, projectLine } from './welcome/facts';
 import { checkable, welcomeHeading, welcomeSuggestions } from './welcome/suggest';
@@ -366,7 +366,9 @@ export class Controller implements vscode.Disposable {
     }
 
     private postFyx(): void {
-        this.sink?.post({ type: 'fyx', ...fyxState(), fresh: fyxIsNew(this.context), companion: companionState(this.context) });
+        const state = fyxState();
+        const trial = fyxTrial(this.context, state.out);
+        this.sink?.post({ type: 'fyx', ...state, fresh: fyxIsNew(this.context), companion: companionState(this.context), ...(trial ? { trial } : {}) });
     }
 
     /** Fyx beside VS Code for an offer: whether it can be tried and has not been, and how to start it. */
@@ -698,6 +700,9 @@ export class Controller implements vscode.Disposable {
             case 'fyxNewDismissed':
                 await fyxNewDismissed(this.context);
                 this.postFyx();
+                return;
+            case 'fyxTry':
+                await fyxTrialStep(this.context, message.step === 'waiting' ? 'waiting' : 'tried');
                 return;
             case 'send':
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);

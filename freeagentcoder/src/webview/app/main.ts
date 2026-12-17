@@ -7,7 +7,8 @@ import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, Sett
 import { runningWords } from '../../servers/view';
 import type { SuggestionCategory, WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
-import { fyxButton, fyxEdge, fyxInstall, fyxIslandEl, fyxIslandLive, fyxOut, fyxPage, fyxTask, setFyx } from './fyxCard';
+import { triesFor } from '../../fyx/tries';
+import { fyxButton, fyxEdge, fyxInstall, fyxIslandEl, fyxIslandLive, fyxOut, fyxPage, fyxTask, fyxTries, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -1719,6 +1720,17 @@ window.addEventListener('fac:edit', (event) => {
     input.setSelectionRange(input.value.length, input.value.length);
 });
 
+// Try Fyx on the island: its small job sent as if typed, straight away (fyxCard.ts). Never over a running task.
+window.addEventListener('fac:try', (event) => {
+    const prompt = String((event as CustomEvent<string>).detail ?? '').trim();
+    if (running || !prompt) {
+        return;
+    }
+    lastPrompt = prompt;
+    send({ type: 'send', text: prompt });
+    playSendGlow();
+});
+
 function submit(): void {
     if (running) {
         const typed = input.value.trim();
@@ -1863,6 +1875,9 @@ function applySettings(): void {
     }
     setCrocsSharing(settings.overview.learning.sharing);
     settingsPanel.update(settings);
+    // Try Fyx's small jobs: only where Fyx does chores and a folder is open (the git ones in a repository).
+    const project = settings.welcome?.project;
+    fyxTries(settings.fyx && project ? triesFor(!!project.branch) : []);
     renderComposer();
     renderBanner();
     updateEmpty();

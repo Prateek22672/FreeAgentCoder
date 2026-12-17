@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext } from './plan';
 import { FyxProvider } from './provider';
+import { FYX_TRIES, triesFor } from './tries';
+import { quickReply } from '../agent/quickReply';
+import { isReadOnlyCommand } from '@agentic/core';
 import { LocalWorkspace, makeZipTool } from '@agentic/core/node';
 
 const win: FyxContext = {
@@ -401,6 +404,26 @@ describe('planFyx: what is running', () => {
         }
         for (const prompt of ['open port 3000 in the firewall', 'is the server running slow because of the database?', 'are any servers running out of memory', 'make the app run on port 8080']) {
             expect(asksWhatIsRunning(prompt), prompt).toBe(false);
+        }
+    });
+});
+
+describe('Try Fyx: every try is a chore Fyx does at once, with no AI and no OK to give', () => {
+    for (const t of FYX_TRIES) {
+        it(t.prompt, () => {
+            // Nothing answers it before Fyx does (a greeting or a yes would).
+            expect(quickReply(t.prompt, { project: 'shop', hasHistory: false })).toBeUndefined();
+            const plan = planFyx(t.prompt, { ...win, running: [] });
+            expect(plan).toBeDefined();
+            expect(plan?.steps.every((step) => isReadOnlyCommand(step.command))).toBe(true);
+        });
+    }
+
+    it('the git ones only in a repository', () => {
+        expect(triesFor(false).map((t) => t.prompt)).toEqual(["What's running on this computer?"]);
+        expect(triesFor(true)).toHaveLength(3);
+        for (const t of FYX_TRIES.filter((x) => x.git)) {
+            expect(planFyx(t.prompt, { ...win, git: false, running: [] })).toBeUndefined();
         }
     });
 });

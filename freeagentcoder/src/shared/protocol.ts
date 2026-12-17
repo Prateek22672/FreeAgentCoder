@@ -595,7 +595,18 @@ export type ToWebview =
     | { type: 'agenticTest'; turnId: string; state: 'running' | 'done' | 'stopped'; done: number; total: number; now?: string; page?: string; pages: number; problems: { where: string; what: string }[]; watching?: boolean }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn'; action?: { label: string; mcp: string } }
     /** Fyx on the desktop, for the header's button and its card. */
-    | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; os?: 'win' | 'mac' | 'linux'; fresh: boolean; keys: { bar: string; show: string }; companion?: { available: boolean; on: boolean; running: boolean } }
+    | {
+          type: 'fyx';
+          out: boolean;
+          installed: boolean;
+          running: boolean;
+          os?: 'win' | 'mac' | 'linux';
+          fresh: boolean;
+          keys: { bar: string; show: string };
+          companion?: { available: boolean; on: boolean; running: boolean };
+          /** Try Fyx on this computer: tried once already, waiting to hear when Fyx is out, or "out": they asked, and it is. */
+          trial?: 'tried' | 'waiting' | 'out';
+      }
     /** Get Fyx at work: the installer's download (bytes so far of all), then the installer running, or a failure. */
     | { type: 'fyxInstall'; stage: 'downloading' | 'installing' | 'failed'; got?: number; total?: number }
     | {
@@ -709,6 +720,8 @@ export type FromWebview =
     | { type: 'fyxState' }
     | { type: 'fyxOpened' }
     | { type: 'fyxNewDismissed' }
+    /** Try Fyx: one of its small jobs was tried, or "tell me when it's out" was pressed. */
+    | { type: 'fyxTry'; step: 'tried' | 'waiting' }
     /** A server added by hand: a command, an address (with an optional token) or a README's JSON. */
     | { type: 'mcpAdd'; name: string; input: string; token?: string }
     | { type: 'openServer'; url: string }
