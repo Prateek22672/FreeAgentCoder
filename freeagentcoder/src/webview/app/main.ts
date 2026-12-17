@@ -8,6 +8,7 @@ import { runningWords } from '../../servers/view';
 import type { SuggestionCategory, WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
 import { triesFor } from '../../fyx/tries';
+import { Pet } from './pet';
 import { fyxButton, fyxEdge, fyxInstall, fyxIslandEl, fyxIslandLive, fyxOut, fyxPage, fyxTask, fyxTries, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
@@ -317,6 +318,8 @@ function runningLine(): HTMLElement | null {
 const banner = h('button', { class: 'banner', hidden: true, attrs: { type: 'button' } });
 banner.addEventListener('click', () => openSettings(settings?.usableKeys ? 'usage' : 'keys'));
 
+/** Bit, the pixel pet on the box's top edge: only on a fresh page with no task (pet.ts). */
+const pet = new Pet();
 const welcome = h('div', { class: 'welcome' });
 const list = h('div', { class: 'transcript' });
 const scroller = h('main', { class: 'scroller' }, welcome, list);
@@ -392,7 +395,7 @@ const foot = h('div', { class: 'composer-foot' });
 const toast = h('div', { class: 'toast', hidden: true, attrs: { role: 'status' } });
 
 const settingsPanel = new SettingsPanel({ close: closeSettings, toast: showToast });
-app.append(h('div', { class: 'chat' }, header, updateBox, banner, h('div', { class: 'chat-body' }, fyxIslandEl(), scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, runningPanel, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
+app.append(h('div', { class: 'chat' }, header, updateBox, banner, h('div', { class: 'chat-body' }, fyxIslandEl(), scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, runningPanel, h('div', { class: 'composer-shell' }, sendGlow, pet.el, composer), foot)), settingsPanel.el, toast);
 
 function openSettings(section?: SettingsSection): void {
     closeMenu();
@@ -956,6 +959,7 @@ function updateEmpty(): void {
     chatName.textContent = title ?? 'New chat';
     chatButton.title = title ? `${title}\n\nClick for all chats` : 'All chats';
     welcome.hidden = !empty;
+    pet.show(empty && !running);
     fyxPage(empty);
     if (empty) {
         renderWelcome();
@@ -970,6 +974,7 @@ function renderComposer(): void {
     // While a task runs, Fyx's tab sits at the top of the chat and offers to follow it outside VS Code; the home screen
     // puts it back in its own corner when it is drawn.
     fyxTask(running);
+    pet.show(transcript.isEmpty && !running);
     if (running) {
         document.querySelector('.chat-body')?.append(fyxEdge());
     }

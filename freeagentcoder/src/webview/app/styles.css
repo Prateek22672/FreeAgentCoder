@@ -2130,3 +2130,31 @@ button.nav-group-label:focus-visible { outline: 1px solid var(--focus); outline-
 .isle-target { outline: 2px solid color-mix(in srgb, #5468ef 70%, transparent); outline-offset: 3px; border-radius: var(--radius); }
 @media (prefers-reduced-motion: reduce) { .fyx-island.nudge .isle-capsule { animation: none; } }
 /* ===== end of one progress, the changes so far, the island's states ===== */
+
+/*
+ * Bit, the pixel pet (pet.ts): sits on the chat box's top edge on a fresh page, its feet just over the border. Only its
+ * painted pixels take the pointer, so the empty space round it never blocks a click.
+ */
+.pet { position: absolute; bottom: 100%; z-index: 40; width: 42px; height: 60px; margin-bottom: -3px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pet svg { display: block; overflow: visible; }
+.pet .pet-body, .pet .pet-legs, .pet .pet-eyes { pointer-events: visiblePainted; cursor: grab; }
+.pet.held, .pet.held * { cursor: grabbing; }
+.pet-inner { transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 24px; transition: transform 0.18s ease-out; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.18)); }
+.pet .pet-umbrella { opacity: 0; transform: scaleY(0.15); transform-box: fill-box; transform-origin: 50% 100%; transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.pet.floating .pet-umbrella { opacity: 1; transform: none; }
+.pet.floating .pet-inner { transform-origin: 50% 0; animation: pet-sway 1.3s ease-in-out infinite alternate; }
+@keyframes pet-sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.pet.held .pet-legs { animation: pet-kick 0.22s steps(1) infinite alternate; }
+@keyframes pet-kick { from { transform: translateY(0); } to { transform: translateY(1px); } }
+.pet .pet-eyes { transform-box: fill-box; transform-origin: 50% 50%; }
+.pet.blink .pet-eyes { animation: pet-blink 0.2s steps(1) 1; }
+@keyframes pet-blink { 0% { transform: scaleY(0.5); } 50% { transform: scaleY(0.5); } 100% { transform: none; } }
+.pet.look-left .pet-eyes { animation: pet-look-left 1.6s steps(1) 1; }
+.pet.look-right .pet-eyes { animation: pet-look-right 1.6s steps(1) 1; }
+@keyframes pet-look-left { 0%, 99% { transform: translateX(-1px); } }
+@keyframes pet-look-right { 0%, 99% { transform: translateX(1px); } }
+.pet.hop .pet-inner { animation: pet-hop 0.42s cubic-bezier(0.3, 0.7, 0.4, 1) 1; }
+@keyframes pet-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-12px); } }
+.pet.land .pet-inner { transform-origin: 50% 100%; animation: pet-land 0.26s ease-out 1; }
+@keyframes pet-land { 40% { transform: scale(1.08, 0.9); } }
+@media (prefers-reduced-motion: reduce) { .pet *, .pet-inner { animation: none !important; transition: none !important; } }
