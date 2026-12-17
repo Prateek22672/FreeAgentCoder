@@ -10,6 +10,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { glowComposition } from './glow.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ext = path.resolve(here, '..', '..');
@@ -17,6 +18,7 @@ const out = path.join(ext, 'media', 'gallery');
 const work = mkdtempSync(path.join(tmpdir(), 'fac-gallery-'));
 mkdirSync(out, { recursive: true });
 for (const file of ['webview.js', 'webview.css']) copyFileSync(path.join(ext, 'dist', file), path.join(work, file));
+copyFileSync(path.join(ext, 'dist', 'fonts', 'Switzer-Variable.woff2'), path.join(work, 'Switzer-Variable.woff2'));
 for (const file of ['3-crocs-security.png', '4-free-keys.png', '5-learns.png']) copyFileSync(path.join(ext, 'media', 'screenshots', file), path.join(work, file));
 
 const chrome = [
@@ -196,7 +198,8 @@ const SCENES = {
     title: 'Your code. Your keys.<br><em>Your control.</em>',
     sub: 'Chats stay on your computer, keys stay in your OS keychain, and secrets are masked before anything reaches a model.',
     bullets: ['<b>Local-first:</b> no account, no server keeping your work', '<b>Secrets hidden</b> from the model: keys, tokens, passwords', '<b>Sharing is optional</b>, off unless you choose it'],
-    capture: '3-crocs-security.png',
+    // Live since 17 Dec, so it wears the same window as the rest.
+    panel: panelPage(SETTINGS(), [{ type: 'state', running: false, hasWorkspace: true }, { type: 'crocs' }]),
   },
   learns: {
     chip: 'Gets better with every task',
@@ -337,7 +340,7 @@ function tourGif(id, scene) {
   if (!existsSync(scene.video)) throw new Error(`The short is not at ${scene.video}.`);
   const ffmpeg = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' });
   const seconds = String(Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', scene.video]).toString().trim()));
-  const background = shoot(composition(id, scene), id, '1920,1200');
+  const background = shoot(compose(id, scene), id, '1920,1200');
   const mask = shoot(`<!doctype html><html><body style="margin:0;background:#000"><div style="width:${SLOT.width}px;height:${SLOT.height}px;border-radius:${SLOT.radius}px;background:#fff"></div></body></html>`, `${id}-mask`, `${SLOT.width},${SLOT.height}`);
   const card = path.join(work, `${id}.mkv`);
   ffmpeg('-loop', '1', '-framerate', '12', '-t', seconds, '-i', background, '-i', scene.video, '-loop', '1', '-framerate', '12', '-t', seconds, '-i', mask, '-filter_complex', [
@@ -348,12 +351,20 @@ function tourGif(id, scene) {
   ].join(';'), '-an', '-c:v', 'ffv1', card);
   const palette = path.join(work, `${id}-palette.png`);
   ffmpeg('-i', card, '-vf', 'palettegen=max_colors=200:stats_mode=diff', palette);
-  const gif = path.join(out, `${id}.gif`);
+  const gif = path.join(into, `${id}.gif`);
   ffmpeg('-i', card, '-i', palette, '-lavfi', 'paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', gif);
   return gif;
 }
 
-const only = process.argv.slice(2);
+// The launch-poster look (glow.mjs, the owner's pick, 17 Dec) unless --look classic; --out <folder>: somewhere other
+// than media/gallery, for a demo.
+const argv = process.argv.slice(2);
+const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv.splice(i, 2)[1] : undefined; };
+const look = flag('--look');
+const into = flag('--out') ?? out;
+mkdirSync(into, { recursive: true });
+const compose = (id, scene) => (look === 'classic' ? composition(id, scene) : glowComposition(id, scene, { MARK, PANEL_SCALE, SLOT }));
+const only = argv;
 for (const [id, scene] of Object.entries(SCENES)) {
   if (only.length && !only.includes(id)) continue;
   if (scene.video) {
@@ -361,6 +372,6 @@ for (const [id, scene] of Object.entries(SCENES)) {
     continue;
   }
   if (scene.panel) writeFileSync(path.join(work, `${id}-panel.html`), scene.panel);
-  copyFileSync(shoot(composition(id, scene), id, '1920,1200'), path.join(out, `${id}.png`));
+  copyFileSync(shoot(compose(id, scene), id, '1920,1200'), path.join(into, `${id}.png`));
   console.log(`${id}.png`);
 }
