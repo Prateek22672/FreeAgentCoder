@@ -24,6 +24,8 @@ import {
     exploreTool,
     pageReloads,
     ROUTE_INSTEAD,
+    unmetAsks,
+    unmetAsksFeedback,
 } from '@agentic/core';
 import { createLocalAgent, detectShell, loadConfig, madeScriptIn, pageIdNote, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
@@ -209,6 +211,8 @@ interface ActiveTurn {
     planOnly?: boolean;
     /** Sent back because the file the user asked for (a PDF, a deck) was never made: at most twice. */
     deliverableRaised?: number;
+    /** The person's asks were checked against the code before it finished (asks.ts): once a task. */
+    asksChecked?: boolean;
     /** Pages fetched in this task, and the last thing searched for (what a page is read for when the model does not say). */
     fetches?: number;
     lastSearch?: string;
@@ -1748,6 +1752,21 @@ export class AgentSession implements vscode.Disposable {
                     feedback: `Not done yet: the user asked for ${names}, and no ${endings} file was made in this task. A script, a draft or a description is not what they asked for. Make the file itself now (make_deck for a presentation, which also writes its PDF; otherwise run the build script so it writes the file into the project folder), check it, then finish by saying where it is.`,
                     notice: `${names.charAt(0).toUpperCase()}${names.slice(1)} was asked for and not made yet, so FreeAgentCoder sent the task back to make it.`,
                 };
+            }
+        }
+        // The product manager's look: each feature the person named is in the code written for it. Once a task.
+        if (!turn.asksChecked && turn.files.size && this.localRoot && !message.content.trim().endsWith('?')) {
+            turn.asksChecked = true;
+            const root = this.localRoot;
+            const texts = await Promise.all(
+                [...turn.files]
+                    .filter(([, file]) => !file.deleted)
+                    .slice(0, 300)
+                    .map(async ([file, touched]) => touched.after || (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => ''))),
+            );
+            const missing = unmetAsks(turn.said, texts.join('\n'));
+            if (missing.length) {
+                return unmetAsksFeedback(missing);
             }
         }
         // Sign-in details are tried in the app's own form before they are handed over.

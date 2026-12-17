@@ -19,6 +19,7 @@ export { componentName } from './jsx';
 export { describeSignature, KIND_NAMES, landingDirection, landingHtml, landingKind, landingPhotoNotes, landingReact, photoQuery, placeholderTexts, planLanding, type Picture, sectionCatalog, signatureAttributes, signatureFor, tokensCss, type Signature, usedAtTheTable, usedNotRead } from './sections';
 export { cleanWords, type SiteWords } from './siteWords';
 export { SECTIONS_CSS } from './sectionStyles';
+export { TOOL_CSS, TOOL_JS, toolCurrency, toolDirection, toolKind, toolNextSteps, toolPageFiles, toolPlace, type ToolKind } from './toolPage';
 export { APP_FAMILIES, appFamily, briefColour, composeScheme, pickAppFamily, designMd, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from './appFamilies';
 export { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
 export { APP_KIT_TSX, KIT_API } from './appKit';

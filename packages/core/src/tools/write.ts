@@ -15,6 +15,7 @@ import { emojiProblem } from '../util/emoji';
 import { keepsJavaScript, sameNameModule } from '../util/projectLanguage';
 import { kitIconNote } from '../util/kitIcons';
 import { toolError, type Tool } from './types';
+import { toolKind } from '../design/toolPage';
 
 /** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
 export const FRONT_END_ONLY = /\b(?:front[\s-]?end[\s-]?only|only\s+(?:a\s+)?front[\s-]?end|client[\s-]?side\s+only)\b/i;
@@ -131,6 +132,8 @@ const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|go|rs|java|kt|rb|php|cs)$/i;
 const STATEMENT = /(?:^|[;{}\s])(?:import|export|const|let|function|interface|type|return|class|def|from)\s/g;
 /** Content refused once as one line, per file: sent again unchanged, it is saved (a minified file is allowed). */
 const oneLineRefused = new Map<string, string>();
+/** Requests whose tool page was begun by hand and pointed to create_project: once each. */
+const toolPageRefused = new Set<string>();
 
 /**
  * A code file that came with its line breaks lost: several statements on one line. On 15 Nov a model's whole files came
@@ -217,6 +220,15 @@ export const writeFileTool: Tool<Args> = {
       const host = ctx.guardWrite?.(abs, args.content);
       if (host) return toolError(host);
       if (plainForRecords(ctx.request)) return toolError(`Not written: ${plainRefusal(ctx.request)}`);
+      // A page people use (a calculator, a weather page, a menu at the table), begun by hand: 17 Dec, the EMI page skipped
+      // create_project, wrote an 867-line stylesheet and spent 60 steps and 1.5M tokens fixing its own layout, while the
+      // café and weather pages took the finished starter and passed in 313K and 118K. Said once; asked again, it is written.
+      const tool = /\.html?$/i.test(abs) && ctx.request ? toolKind(ctx.request) : undefined;
+      if (tool && !toolPageRefused.has(ctx.request!)) {
+        toolPageRefused.add(ctx.request!);
+        const what = { calculator: 'a working calculator', weather: 'a working weather page on Open-Meteo', menu: 'a working menu to order from at the table' }[tool];
+        return toolError(`Not written: this is a page people use, and create_project with kind "static" sets it up as ${what}, finished from tested parts in a designed look (fields, results, table, states, phone layout). Call create_project first, then change its words, fields and sums with edit_file. Writing it by hand costs far more steps and looks patched together.`);
+      }
     }
     const first = unwrapContent(abs, args.content);
     const repaired = repairEscaped(abs, first.content);

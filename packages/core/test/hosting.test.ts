@@ -179,6 +179,9 @@ describe('reading a host', () => {
 
   it('turns common failures into what to do', () => {
     expect(deployProblem('cloudflare', 'You need to register a workers.dev subdomain before publishing')).toContain('dash.cloudflare.com');
+    // 17 Dec, a real publish: an old sign-in had run out, the check said "not logged in", the temporary publish was refused.
+    const refused = "X [ERROR] You're already authenticated with Cloudflare, so `--temporary` can't be used. Temporary preview accounts are only for unauthenticated use.";
+    expect(deployProblem('cloudflare', refused)).toBe('Your Cloudflare sign-in on this computer has run out, so it cannot publish yet. Run “npx --yes wrangler@4 login” in a terminal to sign in again, then say “host it” again. Or pick Netlify or Vercel.');
     expect(deployProblem('vercel', "'npx' is not recognized as an internal command")).toContain('nodejs.org');
     expect(siteName('@me/My Cool_App!!')).toBe('me-my-cool-app');
   });

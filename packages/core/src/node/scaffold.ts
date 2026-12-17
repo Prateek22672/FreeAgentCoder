@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, pickNav, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, referenceScheme, schemeCss, schemeNotes, themeFor, landingThemeFor, landingTouches, themeById, themeLook, rememberDesign, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { cleanWords, groundWords, type SiteWords } from '../design/siteWords';
-import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, usedAtTheTable, usedNotRead, type Look, type Picture, type Signature } from '../design';
+import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, toolDirection, toolKind, toolNextSteps, toolPageFiles, TOOL_CSS, TOOL_JS, usedAtTheTable, usedNotRead, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
 import { designGiven } from '../tools/write';
@@ -1322,6 +1322,15 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     return written;
   }
   if (kind === 'static') {
+    // A page people use (a calculator, a weather page, a menu at the table) comes finished as a tool, not as a
+    // placeholder hero to write 1,100 lines over (toolPage.ts).
+    const tool = toolKind(`${name}. ${description} ${request ?? ''}`);
+    if (tool) {
+      const files = toolPageFiles(tool, toolDirection(name, direction), name, description, request ?? '', (look) => tokensCss(look));
+      for (const [relative, content] of Object.entries(files)) await put(relative, content);
+      await put('favicon.svg', FAVICON(name));
+      return written;
+    }
     let landing = landingPlan(name, description, starter, direction, request, words);
     if (landing) {
       // The design this project wears is kept, so the next one differs and this one keeps it (director.ts).
@@ -1940,7 +1949,10 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       // An app that keeps records, set up as a plain page: it gets none of the kit, the app frame or their checks. The
       // tuition release check (22 Nov) did, and spent 3.4M tokens hand-writing students and fees in one app.js. Said
       // once; a person who asked for plain HTML gets it when the call comes again.
-      if (args.kind === 'static' && plainForRecords(ctx.request)) return toolError(`Not set up: ${plainRefusal(ctx.request)}`);
+      // A menu ordered from at the table keeps an order, but in the browser for one visit, and is sent on: a page, not
+      // records (17 Dec: the café's "add items to an order" was refused as plain HTML and became a React app).
+      const tool = args.kind === 'static' ? toolKind(`${args.name ?? ''}. ${args.description ?? ''} ${ctx.request ?? ''}`) : undefined;
+      if (args.kind === 'static' && !tool && plainForRecords(ctx.request)) return toolError(`Not set up: ${plainRefusal(ctx.request)}`);
       // A chatbot whose users sign in: the chat starter has no users or database, so it is the full-stack one with the
       // chat written on it (chat-kit.ts).
       const accounts = ['chat', 'fullstack', 'react'].includes(args.kind) && wantsChatAccounts(ctx.request ?? '');
@@ -1962,6 +1974,8 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       if (problem) return toolError(problem);
       const name = args.name?.trim() || path.basename(dir).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       const description = args.description?.trim() || `${name}.`;
+      // The same test writeFiles makes, so what is said matches what was written.
+      const pageTool = args.kind === 'static' ? toolKind(`${name}. ${description} ${ctx.request ?? ''}`) : undefined;
       // A request that keeps repeating (a shop's billing, monthly fees, bookings) gets the finished app from tested
       // files, not a bare template to fill.
       const wanted = (args.kind === 'react' || args.kind === 'fullstack') && !args.starter && !accounts ? pickKit(ctx.request ?? '') : undefined;
@@ -2040,6 +2054,8 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
             // The kit's screens and rules are tested; config.js holds the settings and is there to be changed.
             const content = kit?.files[file];
             if (content && /^(?:client\/)?src\/desk\/.*\.jsx?$/.test(file) && !/config\.js$|\.test\./.test(file)) ctx.files.markTested?.(abs, content);
+            // The tool kit is read for its parts, not changed.
+            if (pageTool && (file === 'css/tool.css' || file === 'js/tool.js')) ctx.files.markTested?.(abs, file.endsWith('.css') ? TOOL_CSS : TOOL_JS);
           }
           const report = [
             // Said first, because the call and its label still read "in portfolio": the model then cd'd into a folder that is not there.
@@ -2063,7 +2079,9 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
                   ? kit.words(folder)
                   : accounts
                     ? chatKitWords(folder)
-                    : nextSteps(
+                    : pageTool
+                      ? toolNextSteps(pageTool, folder, toolDirection(name, args.direction))
+                      : nextSteps(
                       args.kind,
                       folder,
                       args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? withLeft(landingPlan(name, description, args.starter, args.direction, ctx.request, words), grounded?.left) : undefined,

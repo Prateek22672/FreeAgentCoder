@@ -174,9 +174,22 @@ export function readDeploy(host: Host, output: string): { url?: string; claim?: 
   return { url, claim, claimWithin };
 }
 
+/**
+ * A sign-in on this computer that has run out: the tool's account check says "not logged in", yet a temporary publish
+ * is refused because a sign-in is stored (17 Dec, wrangler 4.152: "You're already authenticated with Cloudflare, so
+ * `--temporary` can't be used").
+ */
+const SIGN_IN_EXPIRED = /token has expired|could not be refreshed|already authenticated with Cloudflare, so `?--temporary/i;
+
+export function signInExpired(host: Host): string {
+  const others = (Object.keys(HOSTS) as Host[]).filter((h) => h !== host).map((h) => HOSTS[h].label).join(' or ');
+  return `Your ${HOSTS[host].label} sign-in on this computer has run out, so it cannot publish yet. Run “${npx(host, 'login')}” in a terminal to sign in again, then say “host it” again. Or pick ${others}.`;
+}
+
 /** What went wrong, in words the person can act on. */
 export function deployProblem(host: Host, output: string): string {
   const label = HOSTS[host].label;
+  if (SIGN_IN_EXPIRED.test(output)) return signInExpired(host);
   if (/'npx' is not recognized|npx: (?:command )?not found/i.test(output)) return 'Node.js is not installed. Install it from nodejs.org, restart VS Code, then say “host it” again.';
   if (/register a workers\.dev subdomain|need a workers\.dev subdomain|workers\.dev subdomain before/i.test(output)) {
     return 'Cloudflare needs you to pick your free address once: open dash.cloudflare.com, then Workers & Pages. Then say “host it” again.';
@@ -309,6 +322,7 @@ export async function preparePublish(site: Site, host: Host, steps: Steps & { to
   say(`Checking for a ${HOSTS[host].label} account (the first time, its tool is downloaded; that can take a few minutes)…`);
   const who = await run(npx(host, WHOAMI[host]), cwd, 420_000, steps.signal);
   if (/'npx' is not recognized|npx: (?:command )?not found/i.test(who.output)) return { ok: false, problem: deployProblem(host, who.output) };
+  if (SIGN_IN_EXPIRED.test(who.output)) return { ok: false, problem: signInExpired(host) };
   const signedIn = signedInFrom(who.code, who.output);
   const linked = await exists(path.join(cwd, host === 'netlify' ? '.netlify/state.json' : '.vercel/project.json'));
   const command = npx(host, deployArgs(host, { signedIn, linked, name: site.name, next: site.kind === 'next', suffix: steps.suffix }));
