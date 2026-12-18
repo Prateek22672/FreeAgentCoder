@@ -390,7 +390,7 @@ describe('planFyx: what is running', () => {
         for (const prompt of ["what's running?", 'show running ports', 'which servers are running', 'running links', 'what is running on my computer', 'list the running servers and their links', 'current ports?']) {
             expect(planFyx(prompt, running), prompt).toMatchObject({ kind: 'running', steps: [] });
         }
-        expect(planFyx("what's running?", running)?.done).toContain('- http://localhost:5173/ · new2 · client (Vite)');
+        expect(planFyx("what's running?", running)?.done).toContain('| http://localhost:5173/ | new2 · client | Vite |');
         expect(planFyx("what's running?", { ...win, running: [] })?.done).toBe('No dev server is running on this computer.');
         expect(asksWhatIsRunning('which ports are open')).toBe(true);
         expect(asksWhatIsRunning('make the running man animation smoother')).toBe(false);

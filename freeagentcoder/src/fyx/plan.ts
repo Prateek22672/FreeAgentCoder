@@ -524,8 +524,10 @@ export function asksWhatIsRunning(prompt: string): boolean {
 
 function runningPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
     if (!ctx.running || !isRunningAsk(text)) {return undefined;}
+    // A table: three things about each, read down as well as across. A "|" in a name would break its row.
+    const cell = (text: string) => text.replace(/\|/g, '/');
     const done = ctx.running.length
-        ? `Running on this computer:\n${ctx.running.map((server) => `- ${server.url} · ${server.project} (${server.tool})`).join('\n')}\n\nOpen or stop each one from the green "running" button at the top of the chat.`
+        ? `Running on this computer:\n\n| Address | Project | Tool |\n| --- | --- | --- |\n${ctx.running.map((server) => `| ${server.url} | ${cell(server.project)} | ${cell(server.tool)} |`).join('\n')}\n\nOpen or stop each one from the green "running" button at the bottom of the chat.`
         : 'No dev server is running on this computer.';
     return { kind: 'running', intro: 'Checking what runs on this computer.', steps: [], done };
 }
