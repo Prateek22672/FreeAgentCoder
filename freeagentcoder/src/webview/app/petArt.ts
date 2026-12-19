@@ -1,39 +1,34 @@
 /**
- * The pet's drawing (pet.ts): our own panda bot in FreeAgentCoder's orange and white. Fixed markup, no user text.
- * Colours and which pose shows are set in styles.css by the classes here.
+ * The pet's drawing (pet.ts): our own little panda, black and white, round eye patches and big shiny eyes. Fixed markup,
+ * no user text. Colours and which pose shows are set in styles.css by the classes here.
  *
  * Both arms are drawn twice: down, in front of the body, and up, behind it, so a raised paw shows beside the head and
  * never over the face.
  */
 export const PANDA_SVG = `<svg viewBox="0 0 100 106" xmlns="http://www.w3.org/2000/svg" focusable="false">
-<g class="pet-up pet-l"><path class="pp-dark" d="M36 64C26 62 16 56 10 46C5 38-7 40-7 50C-7 61 8 73 32 76Z"/><circle class="pp-orange" cx="1" cy="49" r="4.6"/></g>
-<g class="pet-up pet-r"><path class="pp-dark" d="M64 64C74 62 84 56 90 46C95 38 107 40 107 50C107 61 92 73 68 76Z"/><circle class="pp-orange" cx="99" cy="49" r="4.6"/></g>
-<path class="pp-white" d="M31 62C27 76 27 91 39 95L61 95C73 91 73 76 69 62Z"/>
-<circle class="pp-badge" cx="50" cy="78" r="9"/>
-<rect class="pp-orange" x="44.6" y="72.6" width="10.8" height="10.8" rx="2.6"/>
-<rect class="pp-light" x="47.8" y="75.8" width="4.4" height="4.4" rx="1"/>
-<ellipse class="pp-dark" cx="30" cy="93" rx="13" ry="10.5"/><ellipse class="pp-orange" cx="30" cy="94.5" rx="6" ry="4.8"/>
-<ellipse class="pp-dark" cx="70" cy="93" rx="13" ry="10.5"/><ellipse class="pp-orange" cx="70" cy="94.5" rx="6" ry="4.8"/>
-<g class="pet-down pet-l"><path class="pp-dark" d="M33 64C23 64 14 71 13 80C12 89 22 90 26 83C28 79 31 74 36 71Z"/></g>
-<g class="pet-down pet-r"><path class="pp-dark" d="M67 64C77 64 86 71 87 80C88 89 78 90 74 83C72 79 69 74 64 71Z"/></g>
-<circle class="pp-dark" cx="21" cy="17" r="13"/><circle class="pp-orange" cx="21" cy="17" r="5.6"/>
-<circle class="pp-dark" cx="79" cy="17" r="13"/><circle class="pp-orange" cx="79" cy="17" r="5.6"/>
-<path class="pp-white" d="M50 11C77 11 92 25 92 42C92 60 73 69 50 69C27 69 8 60 8 42C8 25 23 11 50 11Z"/>
-<rect class="pp-cap" x="41" y="8" width="18" height="8" rx="4"/>
-<path class="pp-visor" d="M50 29C63 25 83 25 83 41C83 54 68 56 61 52C56 49.5 54 48 50 48C46 48 44 49.5 39 52C32 56 17 54 17 41C17 25 37 25 50 29Z"/>
+<g class="pet-up pet-l"><g><path class="pp-black" d="M36 64C26 62 14 56 7 46C2 38-12 40-11 51C-10 62 6 74 32 77Z"/><circle class="pp-pad" cx="-1.5" cy="50" r="4.8"/></g></g>
+<g class="pet-up pet-r"><g transform="matrix(-1 0 0 1 100 0)"><path class="pp-black" d="M36 64C26 62 14 56 7 46C2 38-12 40-11 51C-10 62 6 74 32 77Z"/><circle class="pp-pad" cx="-1.5" cy="50" r="4.8"/></g></g>
+<path class="pp-white" d="M32 64C22 76 23 97 40 98L60 98C77 97 78 76 68 64Z"/>
+<g><ellipse class="pp-black" cx="29" cy="94" rx="14" ry="11"/><ellipse class="pp-pad" cx="29" cy="97" rx="5.6" ry="4.4"/><circle class="pp-pad" cx="22.3" cy="91.2" r="2.1"/><circle class="pp-pad" cx="29" cy="89" r="2.3"/><circle class="pp-pad" cx="35.7" cy="91.2" r="2.1"/></g>
+<g transform="matrix(-1 0 0 1 100 0)"><ellipse class="pp-black" cx="29" cy="94" rx="14" ry="11"/><ellipse class="pp-pad" cx="29" cy="97" rx="5.6" ry="4.4"/><circle class="pp-pad" cx="22.3" cy="91.2" r="2.1"/><circle class="pp-pad" cx="29" cy="89" r="2.3"/><circle class="pp-pad" cx="35.7" cy="91.2" r="2.1"/></g>
+<g class="pet-down pet-l"><g><path class="pp-black" d="M31 65C22 68 20 79.5 28 83.5C35 86.5 45 83.5 46 77.5C46.5 72.5 41 71 37 72.5C36.5 69 34.5 66 31 65Z"/></g></g>
+<g class="pet-down pet-r"><g transform="matrix(-1 0 0 1 100 0)"><path class="pp-black" d="M31 65C22 68 20 79.5 28 83.5C35 86.5 45 83.5 46 77.5C46.5 72.5 41 71 37 72.5C36.5 69 34.5 66 31 65Z"/></g></g>
+<circle class="pp-black" cx="20" cy="17" r="13.5"/><circle class="pp-black" cx="80" cy="17" r="13.5"/>
+<path class="pp-white" d="M50 9C73 9 92 23 92 43C93 61 76 72 50 72C24 72 7 61 8 43C8 23 27 9 50 9Z"/>
+<ellipse class="pp-patch" cx="32" cy="43" rx="10.5" ry="13.5" transform="rotate(38 32 43)"/><ellipse class="pp-patch" cx="68" cy="43" rx="10.5" ry="13.5" transform="rotate(-38 68 43)"/>
 <g class="pet-eyes">
-<g class="pet-open"><g class="pet-eye"><ellipse class="pp-eye" cx="34" cy="40" rx="5" ry="6.6"/><circle class="pp-glint" cx="35.8" cy="37.4" r="1.8"/></g><g class="pet-eye"><ellipse class="pp-eye" cx="66" cy="40" rx="5" ry="6.6"/><circle class="pp-glint" cx="67.8" cy="37.4" r="1.8"/></g></g>
-<g class="pet-happy"><path class="pp-arc" d="M27.5 43Q34 33 40.5 43"/><path class="pp-arc" d="M59.5 43Q66 33 72.5 43"/></g>
+<g class="pet-open"><g class="pet-eye"><circle class="pp-white-of-eye" cx="34" cy="42" r="5.8"/><circle class="pp-pupil" cx="34.4" cy="42.4" r="4.5"/><circle class="pp-glint" cx="36" cy="40.4" r="1.9"/><circle class="pp-glint" cx="33" cy="44.4" r="0.9"/></g><g class="pet-eye"><circle class="pp-white-of-eye" cx="66" cy="42" r="5.8"/><circle class="pp-pupil" cx="65.6" cy="42.4" r="4.5"/><circle class="pp-glint" cx="67.2" cy="40.4" r="1.9"/><circle class="pp-glint" cx="64.2" cy="44.4" r="0.9"/></g></g>
+<g class="pet-happy"><path class="pp-arc" d="M28 45Q34 36 40 45"/><path class="pp-arc" d="M60 45Q66 36 72 45"/></g>
 </g>
-<ellipse class="pp-ink" cx="50" cy="56.5" rx="4.6" ry="3.1"/>
-<path class="pet-smile pp-mouth" d="M45.5 61.5Q50 65 54.5 61.5"/>
-<g class="pet-laugh"><path class="pp-ink" d="M43.5 60.5H56.5C56 66 53.5 68 50 68C46.5 68 44 66 43.5 60.5Z"/><path class="pp-tongue" d="M46.5 66Q50 63.8 53.5 66Q51.8 67.4 50 67.4Q48.2 67.4 46.5 66Z"/></g>
-<ellipse class="pp-blush" cx="18" cy="56" rx="4.6" ry="3"/><ellipse class="pp-blush" cx="82" cy="56" rx="4.6" ry="3"/>
+<path class="pp-ink" d="M45 53.5Q50 51 55 53.5Q54 58 50 59Q46 58 45 53.5Z"/>
+<path class="pet-smile pp-mouth" d="M50 59V61.5M44 61.5Q47 66 50 61.5Q53 66 56 61.5"/>
+<g class="pet-laugh"><path class="pp-ink" d="M43.5 61H56.5C56 67.5 53.5 69.5 50 69.5C46.5 69.5 44 67.5 43.5 61Z"/><path class="pp-tongue" d="M46 67Q50 64 54 67Q52 69 50 69Q48 69 46 67Z"/></g>
+<ellipse class="pp-blush" cx="19" cy="57" rx="6" ry="3.6"/><ellipse class="pp-blush" cx="81" cy="57" rx="6" ry="3.6"/>
 </svg>`;
 
 /** The parachute it comes down under, drawn behind it: canopy above, a cord from it to each raised paw. */
 export const PARACHUTE_SVG = `<svg viewBox="-16 -80 132 132" xmlns="http://www.w3.org/2000/svg" focusable="false">
-<path class="pp-cord" d="M-14-36L1 48M37.2-36L1 48M62.8-36L99 48M114-36L99 48"/>
+<path class="pp-cord" d="M-14-36L-2 49M37.2-36L-2 49M62.8-36L102 49M114-36L102 49"/>
 <path class="pp-gore" d="M50-78C12.9-78 -14-64 -14-36Q-1.2-47 11.6-36C11.6-64 27.7-78 50-78Z"/>
 <path class="pp-gore-light" d="M50-78C27.7-78 11.6-64 11.6-36Q24.4-47 37.2-36C37.2-64 42.6-78 50-78Z"/>
 <path class="pp-gore" d="M50-78C42.6-78 37.2-64 37.2-36Q50-47 62.8-36C62.8-64 57.4-78 50-78Z"/>

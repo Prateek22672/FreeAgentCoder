@@ -1,7 +1,7 @@
 /**
- * Fyxie on the new-chat page (the owner, 17 Dec: "a pet you can drag and drop", in orange and white; 19 Dec: "a perfect
- * animal or bot, this kind of panda works"): a small panda bot (petArt.ts) sitting on the top edge of the chat box.
- * On a fresh page it lives a little:
+ * Fyxie on the new-chat page (the owner, 17 Dec: "a pet you can drag and drop"; 19 Dec: "this kind of panda works",
+ * then "cute, black and white"): a little panda (petArt.ts) sitting on the top edge of the chat box. On a fresh page it
+ * lives a little:
  *
  * - its eyes follow the pointer round the panel, and look down at the box while you type;
  * - still most of the time; every few seconds one short move: a blink, a look round, a wave or a hop;
@@ -165,8 +165,8 @@ export class Pet {
             }
             const box = this.eyes.getBoundingClientRect();
             const [ex, ey] = eyesToward(x - (box.left + box.width / 2), y - (box.top + box.height / 2));
-            // The drawing is 100 units wide, so a hundredth of an em is one unit.
-            this.eyes.style.translate = `${(ex * 100).toFixed(1)}px ${(ey * 100).toFixed(1)}px`;
+            // In the drawing's units (100 to an em), and less of it: its eyes must stay inside their black patches.
+            this.eyes.style.translate = `${(ex * 60).toFixed(1)}px ${(ey * 60).toFixed(1)}px`;
         });
     }
 
