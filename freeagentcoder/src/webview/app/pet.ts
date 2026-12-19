@@ -1,7 +1,7 @@
 /**
- * Fyxie on the new-chat page (the owner, 17 Dec: "a pet you can drag and drop", then "a bot like this, orange and white"):
- * Fyx's soft bot from the desktop island (the owner's pick, 30 Nov), in FreeAgentCoder's orange and white. It sits on the
- * top edge of the chat box on a fresh page and lives a little, as on the desktop:
+ * Fyxie on the new-chat page (the owner, 17 Dec: "a pet you can drag and drop", in orange and white; 19 Dec: "a perfect
+ * animal or bot, this kind of panda works"): a small panda bot (petArt.ts) sitting on the top edge of the chat box.
+ * On a fresh page it lives a little:
  *
  * - its eyes follow the pointer round the panel, and look down at the box while you type;
  * - still most of the time; every few seconds one short move: a blink, a look round, a wave or a hop;
@@ -12,6 +12,8 @@
  * not hear it (it says nothing). With reduced motion it sits still, and a drop puts it straight back.
  */
 
+import { PANDA_SVG } from './petArt';
+
 /** How long each move lasts, in ms (the desktop bot's own). */
 export const PET_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720, read: 1300, poke: 650, dizzy: 1500 } as const;
 export type PetMove = keyof typeof PET_MOVES;
@@ -20,10 +22,12 @@ const IDLE: PetMove[] = ['blink', 'blink', 'look', 'wave', 'hop'];
 /** Three pokes this close together and it is dizzy. */
 const DIZZY_WITHIN = 2_500;
 
-/** Its size: 1em of the bot, in pixels. */
-const SIZE = 48;
+/** Its width, 1em, in pixels; the drawing is 1.06em tall. */
+const SIZE = 58;
 /** The room above its head that the umbrella opens into, in pixels (0.68em in styles.css). */
 const UMBRELLA = Math.round(SIZE * 0.68);
+/** The umbrella's room and the panda under it. */
+const HEIGHT = Math.round(SIZE * 1.74);
 /** How fast it floats down under the umbrella, in pixels a second. */
 const FLOAT_SPEED = 120;
 
@@ -44,18 +48,12 @@ export function eyesToward(dx: number, dy: number): [number, number] {
 }
 
 const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-const part = (className: string, ...children: HTMLElement[]) => {
-    const el = document.createElement('i');
-    el.className = className;
-    el.append(...children);
-    return el;
-};
 
 export class Pet {
     readonly el: HTMLElement;
     private readonly inner: HTMLElement;
     private readonly bot: HTMLElement;
-    private readonly eyes: HTMLElement;
+    private readonly eyes: SVGGElement;
     /** Where it sits along the box's top edge, from the left, in pixels; undefined: near the right end. */
     private left: number | undefined;
     /** How high above its seat it is: 0 sitting, negative in the air. */
@@ -71,13 +69,15 @@ export class Pet {
     private drag: { id: number; dx: number; dy: number; startX: number; startY: number; moved: boolean; lastX: number; lastT: number } | undefined;
 
     constructor() {
-        this.eyes = part('pet-eyes', part('pet-eye'), part('pet-eye'));
         this.bot = document.createElement('span');
         this.bot.className = 'pet-bot';
-        this.bot.append(part('pet-stick'), part('pet-orb'), part('pet-body', this.eyes, part('pet-mouth')), part('pet-hand l'), part('pet-hand r'));
+        this.bot.innerHTML = PANDA_SVG;
+        this.eyes = this.bot.querySelector<SVGGElement>('.pet-eyes')!;
+        const umbrella = document.createElement('i');
+        umbrella.className = 'pet-umbrella';
         this.inner = document.createElement('div');
         this.inner.className = 'pet-inner';
-        this.inner.append(part('pet-umbrella'), this.bot);
+        this.inner.append(umbrella, this.bot);
         this.el = document.createElement('div');
         this.el.className = 'pet';
         this.el.hidden = true;
@@ -164,7 +164,8 @@ export class Pet {
             }
             const box = this.eyes.getBoundingClientRect();
             const [ex, ey] = eyesToward(x - (box.left + box.width / 2), y - (box.top + box.height / 2));
-            this.eyes.style.translate = `${ex.toFixed(3)}em ${ey.toFixed(3)}em`;
+            // The drawing is 100 units wide, so a hundredth of an em is one unit.
+            this.eyes.style.translate = `${(ex * 100).toFixed(1)}px ${(ey * 100).toFixed(1)}px`;
         });
     }
 
@@ -223,7 +224,7 @@ export class Pet {
         if (!shell) {
             return;
         }
-        const seatTop = shell.top - (SIZE + UMBRELLA);
+        const seatTop = shell.top - HEIGHT;
         this.left = Math.min(Math.max(0, event.clientX - drag.dx - shell.left), Math.max(0, shell.width - SIZE));
         // Anywhere in the panel above the box; never into it.
         this.y = Math.min(0, Math.max(-seatTop - UMBRELLA, event.clientY - drag.dy - seatTop));
