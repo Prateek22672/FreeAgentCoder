@@ -30,3 +30,13 @@ export const PANDA_SVG = `<svg viewBox="0 0 100 106" xmlns="http://www.w3.org/20
 <g class="pet-laugh"><path class="pp-ink" d="M43.5 60.5H56.5C56 66 53.5 68 50 68C46.5 68 44 66 43.5 60.5Z"/><path class="pp-tongue" d="M46.5 66Q50 63.8 53.5 66Q51.8 67.4 50 67.4Q48.2 67.4 46.5 66Z"/></g>
 <ellipse class="pp-blush" cx="18" cy="56" rx="4.6" ry="3"/><ellipse class="pp-blush" cx="82" cy="56" rx="4.6" ry="3"/>
 </svg>`;
+
+/** The parachute it comes down under, drawn behind it: canopy above, a cord from it to each raised paw. */
+export const PARACHUTE_SVG = `<svg viewBox="-16 -80 132 132" xmlns="http://www.w3.org/2000/svg" focusable="false">
+<path class="pp-cord" d="M-14-36L1 48M37.2-36L1 48M62.8-36L99 48M114-36L99 48"/>
+<path class="pp-gore" d="M50-78C12.9-78 -14-64 -14-36Q-1.2-47 11.6-36C11.6-64 27.7-78 50-78Z"/>
+<path class="pp-gore-light" d="M50-78C27.7-78 11.6-64 11.6-36Q24.4-47 37.2-36C37.2-64 42.6-78 50-78Z"/>
+<path class="pp-gore" d="M50-78C42.6-78 37.2-64 37.2-36Q50-47 62.8-36C62.8-64 57.4-78 50-78Z"/>
+<path class="pp-gore-light" d="M50-78C57.4-78 62.8-64 62.8-36Q75.6-47 88.4-36C88.4-64 72.3-78 50-78Z"/>
+<path class="pp-gore" d="M50-78C72.3-78 88.4-64 88.4-36Q101.2-47 114-36C114-64 87.1-78 50-78Z"/>
+</svg>`;

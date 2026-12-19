@@ -6,13 +6,13 @@
  * - its eyes follow the pointer round the panel, and look down at the box while you type;
  * - still most of the time; every few seconds one short move: a blink, a look round, a wave or a hop;
  * - poke it and it squints and shakes its head; three quick pokes and it is dizzy;
- * - pick it up and drop it anywhere: let go in the air and it floats back down under its umbrella.
+ * - pick it up and drop it anywhere: let go in the air and it floats back down under a parachute.
  *
  * Only on the home screen with no task running; it never sits inside the box or over its buttons, and screen readers do
  * not hear it (it says nothing). With reduced motion it sits still, and a drop puts it straight back.
  */
 
-import { PANDA_SVG } from './petArt';
+import { PANDA_SVG, PARACHUTE_SVG } from './petArt';
 
 /** How long each move lasts, in ms (the desktop bot's own). */
 export const PET_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720, read: 1300, poke: 650, dizzy: 1500 } as const;
@@ -24,11 +24,11 @@ const DIZZY_WITHIN = 2_500;
 
 /** Its width, 1em, in pixels; the drawing is 1.06em tall. */
 const SIZE = 58;
-/** The room above its head that the umbrella opens into, in pixels (0.68em in styles.css). */
-const UMBRELLA = Math.round(SIZE * 0.68);
-/** The umbrella's room and the panda under it. */
-const HEIGHT = Math.round(SIZE * 1.74);
-/** How fast it floats down under the umbrella, in pixels a second. */
+/** The room above its head that the parachute opens into, in pixels (0.8em in styles.css). */
+const CHUTE = Math.round(SIZE * 0.8);
+/** The parachute's room and the panda under it. */
+const HEIGHT = Math.round(SIZE * 1.86);
+/** How fast it floats down under the parachute, in pixels a second. */
 const FLOAT_SPEED = 120;
 
 /** The next move: a poke, or dizzy on the third poke within DIZZY_WITHIN; the pokes still counting. */
@@ -73,11 +73,12 @@ export class Pet {
         this.bot.className = 'pet-bot';
         this.bot.innerHTML = PANDA_SVG;
         this.eyes = this.bot.querySelector<SVGGElement>('.pet-eyes')!;
-        const umbrella = document.createElement('i');
-        umbrella.className = 'pet-umbrella';
+        const chute = document.createElement('i');
+        chute.className = 'pet-chute';
+        chute.innerHTML = PARACHUTE_SVG;
         this.inner = document.createElement('div');
         this.inner.className = 'pet-inner';
-        this.inner.append(umbrella, this.bot);
+        this.inner.append(chute, this.bot);
         this.el = document.createElement('div');
         this.el.className = 'pet';
         this.el.hidden = true;
@@ -227,7 +228,7 @@ export class Pet {
         const seatTop = shell.top - HEIGHT;
         this.left = Math.min(Math.max(0, event.clientX - drag.dx - shell.left), Math.max(0, shell.width - SIZE));
         // Anywhere in the panel above the box; never into it.
-        this.y = Math.min(0, Math.max(-seatTop - UMBRELLA, event.clientY - drag.dy - seatTop));
+        this.y = Math.min(0, Math.max(-seatTop - CHUTE, event.clientY - drag.dy - seatTop));
         // It dangles a little the way it is swung.
         const now = performance.now();
         const speed = (event.clientX - drag.lastX) / Math.max(1, now - drag.lastT);
@@ -264,7 +265,7 @@ export class Pet {
         this.act(next.move);
     }
 
-    /** Back down to its seat under the umbrella, slowly, swaying a little; at once with reduced motion. */
+    /** Back down to its seat under the parachute, slowly, swaying a little; at once with reduced motion. */
     private fall(): void {
         cancelAnimationFrame(this.falling);
         if (still()) {
@@ -279,7 +280,7 @@ export class Pet {
         const step = () => {
             // Its own clock, not the frame's: the two can differ, and the fall must end on time.
             const t = Math.min(1, (performance.now() - start) / ms);
-            // Eased at both ends: the umbrella catches the air, then it settles.
+            // Eased at both ends: the parachute catches the air, then it settles.
             this.y = from * (0.5 + Math.cos(Math.PI * t) / 2);
             this.draw();
             if (t < 1) {

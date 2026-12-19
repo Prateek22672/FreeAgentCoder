@@ -2138,9 +2138,9 @@ button.nav-group-label:focus-visible { outline: 1px solid var(--focus); outline-
  * Fyxie, the pet on a new chat (pet.ts): a panda bot (petArt.ts) in FreeAgentCoder's orange and white. Sizes are in em
  * of its own --pet, and inside the drawing in its own units (100 wide). Positions are set from script (CSSOM).
  */
-.pet { --pet-white: #fffaf6; --pet-ink: #2b2533; --pet-dark: #3b3446; --pet-stick: rgba(255, 253, 250, 0.8); position: absolute; bottom: 100%; z-index: 40; width: 1em; height: 1.74em; margin-bottom: -0.05em; font-size: var(--pet, 58px); pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-body.vscode-light .pet { --pet-stick: #c9b8a6; }
-.pet-inner { position: relative; width: 1em; height: 100%; transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 0.68em; transition: transform 0.18s ease-out; }
+.pet { --pet-white: #fffaf6; --pet-ink: #2b2533; --pet-dark: #3b3446; --pet-stick: rgba(255, 253, 250, 0.8); position: absolute; bottom: 100%; z-index: 40; width: 1em; height: 1.86em; margin-bottom: -0.05em; font-size: var(--pet, 58px); pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+body.vscode-light .pet { --pet-stick: #a8937e; }
+.pet-inner { position: relative; width: 1em; height: 100%; transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 0.8em; transition: transform 0.18s ease-out; }
 .pet-bot { position: absolute; left: 0; bottom: 0; width: 1em; height: 1.06em; transform-origin: 50% 80%; pointer-events: auto; cursor: grab; }
 .pet.held .pet-bot { cursor: grabbing; }
 .pet-bot svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28)); }
@@ -2169,10 +2169,13 @@ body.vscode-light .pet-bot svg { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.1
 .pet.m-wave .pet-open, .pet.m-hop .pet-open, .pet.floating .pet-open { display: none; }
 .pet.m-wave .pet-laugh, .pet.m-hop .pet-laugh, .pet.held .pet-laugh { display: inline; }
 .pet.m-wave .pet-smile, .pet.m-hop .pet-smile, .pet.held .pet-smile { display: none; }
-.pet-umbrella { position: absolute; display: block; box-sizing: border-box; left: -0.1em; top: 0; width: 1.2em; height: 0.5em; border-radius: 0.6em 0.6em 0 0; background: repeating-conic-gradient(from 270deg at 50% 100%, var(--accent) 0deg 22.5deg, var(--pet-white) 22.5deg 45deg); box-shadow: 0 0.03em 0.08em rgba(0, 0, 0, 0.25); opacity: 0; transform: scaleY(0.15); transform-origin: 50% 100%; transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1); }
-.pet-umbrella::after { content: ''; position: absolute; left: calc(50% - 0.0175em); top: 100%; width: 0.035em; height: 0.27em; background: var(--pet-stick); }
-.pet.floating .pet-umbrella { opacity: 1; transform: none; }
-.pet.floating .pet-inner { animation: pet-sway 1.3s ease-in-out infinite alternate; }
+.pet-chute { position: absolute; display: block; left: -0.16em; top: 0; width: 1.32em; height: 1.32em; opacity: 0; transform: scale(0.3, 0.15); transform-origin: 50% 90%; transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.pet-chute svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.22)); }
+.pet .pp-gore { fill: var(--accent); stroke: var(--pet-ink); stroke-width: 2; stroke-linejoin: round; }
+.pet .pp-gore-light { fill: var(--pet-white); stroke: var(--pet-ink); stroke-width: 2; stroke-linejoin: round; }
+.pet .pp-cord { fill: none; stroke: var(--pet-stick); stroke-width: 1.8; stroke-linecap: round; }
+.pet.floating .pet-chute { opacity: 1; transform: none; }
+.pet.floating .pet-inner { transform-origin: 50% 0.3em; animation: pet-sway 1.3s ease-in-out infinite alternate; }
 @keyframes pet-sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
 /* While someone types, it looks down at the box. */
 .pet.reading .pet-eyes { translate: -2px 3.5px !important; }
