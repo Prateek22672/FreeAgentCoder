@@ -845,6 +845,8 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
     paths: (a, workspace) => (plainDelete(a.command) ?? []).map((target) => workspace.resolve(target)),
     async prepare(args, ctx) {
       const cwd = ctx.workspace.root;
+      const refused = ctx.guardCommand?.(args.command);
+      if (refused) return toolError(refused);
       const deleting = plainDelete(args.command);
       if (deleting) {
         return {

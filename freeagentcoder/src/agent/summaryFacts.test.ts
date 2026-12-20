@@ -40,6 +40,16 @@ describe('a summary checked against what the task did (9 Nov audit)', () => {
         expect(await summaryMismatches(reply, [], onDisk([]), new Set(['check_page']))).toEqual(['It marks `test_app` ✓, but that did not run in this task.']);
     });
 
+    it('names a ✓ for the page when the last look at it found errors, in code or in plain words', async () => {
+        const reply = '### Verification\n- ✓ `check_page` — the home page loads\n- ✓ Nothing broke: every page renders with no console errors\n- ✓ `npm run build` passes';
+        const runs = [run('npm run build')];
+        expect(await summaryMismatches(reply, runs, onDisk([]), new Set(['check_page']))).toEqual([]);
+        expect(await summaryMismatches(reply, runs, onDisk([]), new Set(['check_page']), true)).toEqual([
+            'It marks "`check_page` — the home page loads" ✓, but the last check of the page in this task found errors.',
+            'It marks "Nothing broke: every page renders with no console errors" ✓, but the last check of the page in this task found errors.',
+        ]);
+    });
+
     it('names a ✓ check whose last run failed', async () => {
         const wrong = await summaryMismatches(SUMMARY, [run('npm run build'), run('npm test', 1)], onDisk(['server/models/Expense.js', 'server/routes/expenses.js', 'client/src/seed.js']));
         expect(wrong).toEqual(['It marks `npm test` ✓, but its last run failed (exit 1).']);

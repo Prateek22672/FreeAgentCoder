@@ -624,7 +624,7 @@ export type ToWebview =
           turnId: string;
           reason: TurnEndReason;
           /**
-           * Why a task that did not finish stopped: "same-error", "repeat-call", "all-failing", "context-full",
+           * Why a task that did not finish stopped: "same-error", "repeat-call", "all-failing", "weak-edits", "context-full",
            * "provider:<kind>", "agent-error", "session-error"; for a pause, "looping", "no-progress" or "ceiling".
            */
           cause?: string;
@@ -640,6 +640,11 @@ export type ToWebview =
           worked?: boolean;
           /** It should have built something and did nothing: shown as not finished, never as "Done". */
           idle?: boolean;
+          /**
+           * A change to the look of a site ended with the page showing errors, so the site was put back as it was before
+           * the task (the changed version kept as a checkpoint). Never continued by itself.
+           */
+          restored?: boolean;
           /** An answer given at once on this computer: no "Done" line under it. */
           quiet?: boolean;
           /** What was really checked and how it went (types, build, server, API, page…), from tool results only. */

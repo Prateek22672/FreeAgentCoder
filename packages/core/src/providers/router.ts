@@ -338,6 +338,19 @@ export class ModelRouter {
     if (until > this.now()) this.cooldownUntil.set(entry, Math.max(this.cooldownUntil.get(entry) ?? 0, until));
   }
 
+  /**
+   * Set aside the model that answered the last step, for a while, so another takes the next one: its edits kept failing
+   * to go in (20 Dec). Returns its name, or undefined when no step has been answered yet.
+   */
+  setAsideAnswering(ms: number): string | undefined {
+    const entry = this.lastGood;
+    if (!entry) return undefined;
+    this.setAside(entry, this.now() + ms);
+    this.lastGood = undefined;
+    if (this.leftBusy === entry) this.leftBusy = undefined;
+    return nameOf(entry);
+  }
+
   /** A new task: it starts on the best model again, not on the one the last task ended on. */
   newTask(): void {
     this.lastGood = undefined;

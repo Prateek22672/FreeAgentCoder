@@ -84,6 +84,9 @@ function whyStopped(task: TaskEnd): string {
     if (cause === 'all-failing') {
         return 'Every step was failing';
     }
+    if (cause === 'weak-edits') {
+        return 'Too many of its edits did not go in';
+    }
     return 'It stopped on an error';
 }
 

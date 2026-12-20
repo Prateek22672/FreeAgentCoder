@@ -36,6 +36,13 @@ describe('toolsFor', () => {
         expect(toolsFor({ tier: 'deep', design: true, explain: true })).not.toContain('add_design');
     });
 
+    it('offers add_motion only for making a site that is there look better, on a task that can write files', () => {
+        expect(toolsFor({ tier: 'deep', motion: true })).toContain('add_motion');
+        expect(toolsFor({ tier: 'fast', motion: true })).toContain('add_motion');
+        expect(toolsFor({ tier: 'deep' })).not.toContain('add_motion');
+        expect(toolsFor({ tier: 'deep', motion: true, explain: true })).not.toContain('add_motion');
+    });
+
     it('offers add_shop_desk in place of add_design when a bare app is to become a billing desk', () => {
         const tools = toolsFor({ tier: 'deep', design: true, shopDesk: true });
         expect(tools).toContain('add_shop_desk');

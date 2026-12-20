@@ -13,6 +13,7 @@ import { diagnoseTool } from './diagnose';
 import type { ApiContract } from './bootCheck';
 import { addResourceTool } from './resource';
 import { addDesignTool, bareWebApp } from './design-tool';
+import { addMotionTool } from './motion-tool';
 import { addShopDeskTool } from './shop-desk';
 import { addRecordsTool } from './records';
 import { libraryDocsTool } from './library-docs';
@@ -27,6 +28,7 @@ export { LocalWorkspace } from './local-workspace';
 export { detectShell, execShell, killTree, portBusy, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
 export { createProjectTool, landingPlan, type ProjectKind } from './scaffold';
 export { addDesignTool, bareWebApp, type BareApp } from './design-tool';
+export { addMotionTool } from './motion-tool';
 export { addShopDeskTool, deskSettings, wantsShopDesk, type DeskSettings } from './shop-desk';
 export { checkZip, gb, makeZipTool, planZip, zipCommandMistake, zipFolder, ZIP_LEAVE_OUT, type ZipPlan, type ZipResult } from './zip';
 export { gitMistake, GITHUB_FILE_LIMIT, GITHUB_PUSH_LIMIT } from './git-guard';
@@ -88,6 +90,10 @@ export interface LocalAgentOptions {
   afterEdit?: AgentOptions['afterEdit'];
   /** See AgentOptions.guardWrite. */
   guardWrite?: AgentOptions['guardWrite'];
+  /** See AgentOptions.guardCommand. */
+  guardCommand?: AgentOptions['guardCommand'];
+  /** See AgentOptions.carefulEdits. */
+  carefulEdits?: AgentOptions['carefulEdits'];
   /** See AgentOptions.request. */
   request?: AgentOptions['request'];
   /** See AgentOptions.said. */
@@ -140,6 +146,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
         addResourceTool,
         addRecordsTool,
         addDesignTool,
+        addMotionTool,
         addShopDeskTool,
         processTool(processes),
         makeZipTool(),
@@ -161,6 +168,8 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
     settlePlan: opts.settlePlan,
     afterEdit: opts.afterEdit,
     guardWrite: opts.guardWrite,
+    guardCommand: opts.guardCommand,
+    carefulEdits: opts.carefulEdits,
     request: opts.request,
     said: opts.said,
   });

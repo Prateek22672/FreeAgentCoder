@@ -70,8 +70,15 @@ function sameCommand(run: string, claimed: string): boolean {
     return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
 }
 
-/** What a summary says that the task did not do; empty when it matches. */
-export async function summaryMismatches(reply: string, runs: CommandRun[], exists: (file: string) => Promise<boolean>, used: ReadonlySet<string> = new Set()): Promise<string[]> {
+/** A ✓ in plain words about the page itself ("loads with no errors", "nothing broke", "UI renders"). */
+const ABOUT_THE_PAGE = /\b(?:page|pages|site|screen|ui|layout|console|errors?|loads?|loading|renders?|rendered|blank|visual(?:ly)?|looks?|works|broke|breaks|broken|responsive)\b/i;
+
+/**
+ * What a summary says that the task did not do; empty when it matches. `pageFailed`: the latest look at the page in
+ * this task found errors, so a ✓ for the page is not true yet (20 Dec: a restyle's report ticked checks its last page
+ * check had failed).
+ */
+export async function summaryMismatches(reply: string, runs: CommandRun[], exists: (file: string) => Promise<boolean>, used: ReadonlySet<string> = new Set(), pageFailed = false): Promise<string[]> {
     const wrong: string[] = [];
     for (const line of sectionLines(reply, 'Changes')) {
         const file = firstCode(line);
@@ -93,6 +100,11 @@ export async function summaryMismatches(reply: string, runs: CommandRun[], exist
             continue;
         }
         const claimed = firstCode(line);
+        if (pageFailed && (claimed ? /^check_page\b/.test(claimed) : ABOUT_THE_PAGE.test(line))) {
+            const said = line.replace(/^[\s*-]*(?:✓|✅|✔)\s*/, '').trim().slice(0, 90);
+            wrong.push(`It marks "${said}" ✓, but the last check of the page in this task found errors.`);
+            continue;
+        }
         if (!claimed || claimed.length < 3) {
             continue;
         }

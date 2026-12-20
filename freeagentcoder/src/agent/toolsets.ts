@@ -159,6 +159,11 @@ export interface TaskShape {
      * brings the design with the screens (15 Dec: written by hand, the desk took 20 minutes and 1.75M tokens and broke).
      */
     shopDesk?: boolean;
+    /**
+     * Making a site that is there, with a design of its own, look or move better: add_motion is offered (20 Dec: asked for a
+     * smoother, better-looking site, a run rewrote its stylesheet for its animations and lost seven of its classes).
+     */
+    motion?: boolean;
 }
 
 /**
@@ -179,7 +184,7 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (!tools?.includes('run_command')) {
         return tools;
     }
-    const extra = [...(task.archives ? ['make_zip'] : []), ...(task.github ? ['github'] : []), ...(task.design && tools.includes('write_file') ? [task.shopDesk ? 'add_shop_desk' : 'add_design'] : [])].filter((name) => !tools.includes(name));
+    const extra = [...(task.archives ? ['make_zip'] : []), ...(task.github ? ['github'] : []), ...(task.design && tools.includes('write_file') ? [task.shopDesk ? 'add_shop_desk' : 'add_design'] : []), ...(task.motion && tools.includes('write_file') ? ['add_motion'] : [])].filter((name) => !tools.includes(name));
     return extra.length ? [...tools, ...extra] : tools;
 }
 

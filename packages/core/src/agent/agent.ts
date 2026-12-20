@@ -5,6 +5,7 @@ import { validateArgs } from '../tools/schema';
 import { cascadeNote } from '../tools/css-layers';
 import { importsNote } from '../tools/imports';
 import { fieldsNote } from '../util/fields';
+import { isStyleFile } from '../util/styleKeep';
 import { addMissingEnvKeys, keysLine } from '../util/envKeys';
 import { sendsLinkNote } from '../util/sendsLink';
 import { kitNote } from '../tools/kit-misuse';
@@ -86,6 +87,13 @@ export interface AgentOptions {
    * the write (the model gets it as the tool's error); undefined lets it through.
    */
   guardWrite?: (absPath: string, content: string) => string | undefined;
+  /** Asked before a command runs: a message refuses it (the model gets it as the tool's error). */
+  guardCommand?: (command: string) => string | undefined;
+  /**
+   * Whether this task changes a finished site, where patching on with edits that keep failing does more harm than
+   * stopping: with no other model free, it stops (cause 'weak-edits') instead.
+   */
+  carefulEdits?: () => boolean;
   /**
    * The task's request in the person's own words (not the prompt with the editor's notes around it), for tools that
    * plan from it: create_project lays out a back office's parts from what was asked, not from the model's one line.
@@ -205,6 +213,7 @@ export type StopCause =
   | 'repeat-call'
   | 'all-failing'
   | 'context-full'
+  | 'weak-edits'
   | `provider:${string}`
   | 'agent-error'
   | 'looping'
@@ -259,7 +268,7 @@ const PROGRESS_WINDOW = 3;
 const BUDGET_STRETCH = 4;
 const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
 /** Tools that write a project's files in one call: progress like a write. */
-const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'add_design', 'add_shop_desk', 'make_zip']);
+const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'add_design', 'add_motion', 'add_shop_desk', 'make_zip']);
 /** Checks: progress when they pass. */
 const CHECKING_TOOLS = new Set(['check_page', 'test_app', 'diagnose']);
 
@@ -299,6 +308,25 @@ export function progressCounter(): (call: { name: string; args: Record<string, u
     return true;
   };
 }
+/**
+ * Edits that do not go in, model by model. A model that failed WEAK_SWITCH of the last WEAK_WINDOW edits is set aside
+ * for a while when another can answer; on a finished site with none free, the task stops at WEAK_STOP. 20 Dec: a
+ * restyle went on for an hour on a model whose edits kept missing, and it wrote a site's stylesheet again whole nine
+ * times, each time with less in it.
+ */
+const WEAK_WINDOW = 6;
+const WEAK_SWITCH = 3;
+const WEAK_STOP = 4;
+/** Times a turn a model is set aside for its edits, and for how long. */
+const WEAK_SWITCHES = 2;
+const WEAK_REST_MS = 10 * 60_000;
+const EDIT_TOOLS = new Set(['edit_file', 'write_file']);
+
+/** How many of the last WEAK_WINDOW edits this model made failed. */
+export function failedEdits(log: readonly { ref: string; failed: boolean }[], ref: string): number {
+  return log.slice(-WEAK_WINDOW).filter((e) => e.ref === ref && e.failed).length;
+}
+
 /** Steps in a row where every call failed: guidance at the first, a stop at the second. */
 const FAILED_STEPS_GUIDE = 3;
 const FAILED_STEPS_STOP = 6;
@@ -688,6 +716,10 @@ export class Agent {
     /** Per error: the calls that hit it and what came back, newest last (for the second opinion's brief). */
     const errorTries = new Map<string, { call: string; result: string }[]>();
     let strongSteps = 0;
+    /** This turn's edits, newest last, with the model that made each: see failedEdits. */
+    let editLog: { ref: string; failed: boolean }[] = [];
+    let weakSwitches = 0;
+    let answeredBy = '';
     /** Limits run past so far: each one granted only while the task is still landing changes. */
     let stretches = 0;
     /** The last step that changed a file or ran a command successfully. */
@@ -830,6 +862,7 @@ export class Agent {
               yield { type: 'usage', usage: ev.usage, total: this.usage };
               break;
             case 'model':
+              answeredBy = ev.ref;
               yield { type: 'model', ref: ev.ref, step };
               break;
             case 'notice':
@@ -1002,6 +1035,7 @@ export class Agent {
           if (!result.isError && CHANGING_TOOLS.has(call.name)) looked = undefined;
           else if (LOOKING_TOOLS.has(call.name)) looked++;
         }
+        if (EDIT_TOOLS.has(call.name) && answeredBy) editLog = [...editLog, { ref: answeredBy, failed: !!result.isError }].slice(-WEAK_WINDOW);
         if (result.isError) {
           failed++;
           lastError = `${call.name}: ${result.content.split('\n')[0]!.slice(0, 200)}`;
@@ -1038,6 +1072,19 @@ export class Agent {
         yield { type: 'done', reason: 'completed', steps: step };
         return;
       }
+      // A model whose edits keep missing hands the next steps to another (see failedEdits).
+      const missed = answeredBy ? failedEdits(editLog, answeredBy) : 0;
+      const switched = missed >= WEAK_SWITCH && weakSwitches < WEAK_SWITCHES && this.router.otherReady() ? this.router.setAsideAnswering(WEAK_REST_MS) : undefined;
+      if (switched) {
+        weakSwitches++;
+        editLog = [];
+        yield { type: 'notice', message: `${missed} of the last ${WEAK_WINDOW} edits by ${switched} did not go in, so another model takes the next steps.` };
+      } else if (missed >= WEAK_STOP && this.opts.carefulEdits?.()) {
+        const why = weakSwitches ? 'a change of model did not help' : 'no other model is free to take over';
+        yield { type: 'error', message: `Stopped: ${missed} of the last ${WEAK_WINDOW} edits did not go in, and ${why}. Going on would risk the site, so it stops here.` };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'weak-edits' };
+        return;
+      }
       if (repeated && repeated.count >= SAME_ERROR_STOP) {
         yield {
           type: 'error',
@@ -1055,7 +1102,9 @@ export class Agent {
         // whole block at a time by line numbers.
         const text = await this.workspace.readFile(this.workspace.resolve(editPath)).catch(() => '');
         const lines = text ? text.split('\n').length : 0;
-        const small = lines > 0 && lines <= 300;
+        // Never a stylesheet: retyped whole by a model that cannot place an edit, a finished design loses half its rules
+        // (20 Dec: a site's index.css, nine times). It is changed a block at a time instead, and styleKeep guards each one.
+        const small = lines > 0 && lines <= 300 && !isStyleFile(editPath);
         this.messages.push({
           role: 'user',
           synthetic: true,
@@ -1137,6 +1186,7 @@ export class Agent {
       files: this.files,
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
+      guardCommand: this.opts.guardCommand,
       request: this.opts.request?.(),
       said: this.opts.said?.(),
       offered: new Set(this.turnSchemas.map((t) => t.name)),

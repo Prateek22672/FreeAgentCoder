@@ -17,7 +17,7 @@ import { LabRecorder } from './lab/recorder';
 import { CONTINUE_PROMPT, PAUSED, takeJob, WRAP_UP_PROMPT, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { bestMatches, hideSecrets, ModelRouter, PRESETS, readAsk, setDesignMemory, setThemesOff, tokenize, type DesignMemory, type SearchHit } from '@agentic/core';
+import { asksRestyle, asksUiOnly, bestMatches, designBrief, hideSecrets, ModelRouter, PRESETS, readAsk, readSiteDesign, setDesignMemory, setThemesOff, tokenize, type DesignMemory, type SearchHit } from '@agentic/core';
 import { bareWebApp, configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, LocalWorkspace, readPage, repoMap, useImageSearch, wantsShopDesk, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
@@ -1629,11 +1629,26 @@ export class Controller implements vscode.Disposable {
             notes.push('This app has no design of its own yet: it gets one before the screens are built');
         }
 
+        // A site that is there, with a design of its own, asked to look or move better: its design is read by code and
+        // handed over, add_motion is offered, and "only the UI" is held to (20 Dec: asked to improve a finished site's UI,
+        // a run rewrote its stylesheet, lost seven classes its pages used, and took 7.7M tokens to leave it worse).
+        const restyleAsk = !bare && !test && !general && !machine && !explaining && !documentEdit && !planned && !webPages.length && asksRestyle(prompt) && !asksForSomethingNew(prompt) && understood?.kind !== 'build';
+        const site = restyleAsk ? await readSiteDesign(new LocalWorkspace(cwd)).catch(() => undefined) : undefined;
+        const keepDesign = site && (site.classes.length || site.stylesheets.length) ? { folder: site.folder, uiOnly: asksUiOnly(prompt) } : undefined;
+        if (site && keepDesign) {
+            agentPrompt += `\n\n${designBrief(site)}`;
+            const read = [site.fonts[0], site.accent, site.classes.length ? `${site.classes.length} of its own classes` : undefined].filter(Boolean).join(', ');
+            notes.push(`Read this site's own design first${read ? ` (${read})` : ''}, so the changes build on it`);
+            if (keepDesign.uiOnly) {
+                notes.push('Only the look changes: the setup, packages and workings stay as they are');
+            }
+        }
+
         // Complex work gets the know-how that fits it: the spec method for a requirements document, and the blueprints for its kind of project.
         // Anything new with a screen gets a design reference too, however small, so it is designed rather than plain.
         const withReferences =
             // An app given add_design takes its look from that, not from a second brief.
-            !bare && !followUp && !test && !correction && (understood ? wantsReferences(understood.kind) : tier === 'deep' || (asksForSomethingNew(prompt) && wantsDesign(prompt)));
+            !bare && !keepDesign && !followUp && !test && !correction && (understood ? wantsReferences(understood.kind) : tier === 'deep' || (asksForSomethingNew(prompt) && wantsDesign(prompt)));
         if (withReferences && !attachments.length) {
             // An app made with create_project, full stack or front end only: its look is composed in code (21 Nov: a
             // front-end booking app got a website direction to copy by hand, and no starter).
@@ -1758,6 +1773,7 @@ export class Controller implements vscode.Disposable {
             agentPrompt: planned ? planPrompt(agentPrompt) : agentPrompt,
             playbooks: planned ? [] : playbooks,
             planOnly: planned ? true : undefined,
+            keepDesign,
             release,
             correction,
             attachments: attachmentViews(attachments),
@@ -1798,6 +1814,7 @@ export class Controller implements vscode.Disposable {
                 links: /\bhttps?:\/\/|\bwww\.[a-z0-9-]+\./i.test(prompt),
                 design: !!bare,
                 shopDesk,
+                motion: !!keepDesign,
                 archives: wantsZip(`${prompt}\n${understood?.request ?? ''}`),
                 github: wantsGitHub(`${prompt}\n${understood?.request ?? ''}`),
             }))),
@@ -2304,7 +2321,7 @@ export class Controller implements vscode.Disposable {
                     this.scheduleResume(turnId, ready.at + AFTER_RESET_MS, ready.why);
                 }
             });
-        } else if (message.reason === 'budget') {
+        } else if (message.reason === 'budget' && !message.restored) {
             // Asked once, it finishes by itself while it makes progress; a part that went round in circles stops and says so.
             const next = afterTokenLimit({ worked: message.worked, files: message.files.length }, this.selfResumes.budget);
             if (next.resume) {

@@ -12,6 +12,7 @@ import { propsLine, wiringNote } from '../util/wiring';
 import { hidesErrors } from '../util/loosen';
 import { KEEPS_RECORDS, plainForRecords, plainRefusal } from '../util/records';
 import { emojiProblem } from '../util/emoji';
+import { handWrittenMotion, styleProblem } from '../util/styleKeep';
 import { keepsJavaScript, sameNameModule } from '../util/projectLanguage';
 import { kitIconNote } from '../util/kitIcons';
 import { toolError, type Tool } from './types';
@@ -260,6 +261,8 @@ export const writeFileTool: Tool<Args> = {
       syntaxBroken(abs, st ? before : undefined, content, shown) ??
       emojiProblem(abs, st ? before : undefined, content, ctx.request, shown) ??
       (await hidesErrors(ws, abs, shown, st ? before : undefined, content)) ??
+      (await styleProblem(ws, abs, shown, st ? before : undefined, content, 'Not written')) ??
+      handWrittenMotion(ws, abs, st ? before : undefined, content, ctx.offered) ??
       ctx.guardWrite?.(abs, content);
     if (broken) return toolError(broken);
     const display = { type: 'diff' as const, path: shown, before, after: content, created: !st };

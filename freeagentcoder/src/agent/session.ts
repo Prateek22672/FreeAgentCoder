@@ -12,6 +12,8 @@ import {
     displayPath,
     errorSignature,
     lineDiff,
+    notUiCommand,
+    notUiFile,
     type AgentEvent,
     type ApprovalDecision,
     type ApprovalRequest,
@@ -166,6 +168,11 @@ export interface TurnPlan {
     expectsWork?: boolean;
     /** Plan mode: it reads and writes the plan to .freeagentcoder/plan.md, and changes nothing else. */
     planOnly?: boolean;
+    /**
+     * Making a site that is there look better, keeping its design (its folder from the workspace root, '' for the workspace).
+     * uiOnly: the person said only the look may change, so its setup, packages and workings are not written or run.
+     */
+    keepDesign?: { folder: string; uiOnly: boolean };
     /** The user asked for sign-in details: the ones given are tried in the app's own form before they are handed over. */
     verifyLogin?: boolean;
     /** Small talk or a general question: this system prompt and only the last few exchanges. */
@@ -209,6 +216,8 @@ interface ActiveTurn {
     askedForScript: boolean;
     /** Plan mode: writes go to the plan file only. */
     planOnly?: boolean;
+    /** See TurnPlan.keepDesign; Continue carries it on. */
+    keepDesign?: { folder: string; uiOnly: boolean };
     /** Sent back because the file the user asked for (a PDF, a deck) was never made: at most twice. */
     deliverableRaised?: number;
     /** The person's asks were checked against the code before it finished (asks.ts): once a task. */
@@ -388,6 +397,10 @@ export class AgentSession implements vscode.Disposable {
     private taskTools = new Set<string>();
     /** Where the last part left its count of steps and its last edit, so a continued task carries on from there. */
     private carried = { seq: 0, lastEditSeq: 0 };
+    /** The task's TurnPlan.keepDesign, for its Continue and Wrap up parts (their own plan reads "Continue", not the ask). */
+    private taskKeepDesign?: { folder: string; uiOnly: boolean };
+    /** The checkpoint taken before a keepDesign task's first part: where the site goes back to if the task leaves it broken. */
+    private taskStart?: { sha: string; label: string };
     /** The task's request in the person's own words, kept through Continue (AgentOptions.request). */
     private taskRequest: string | undefined;
     /** How long the agent's history was at each checkpoint of this window: "restore files and chat" sets it back. */
@@ -659,6 +672,8 @@ export class AgentSession implements vscode.Disposable {
             this.taskRuns = [];
             this.taskTools.clear();
             this.carried = { seq: 0, lastEditSeq: 0 };
+            this.taskKeepDesign = plan.keepDesign;
+            this.taskStart = undefined;
             // The task's request in the person's words, for tools that plan from it (Continue keeps the one it carries on).
             this.taskRequest = prompt;
         }
@@ -668,6 +683,7 @@ export class AgentSession implements vscode.Disposable {
             id: turnId,
             askedForScript: /\b(?:python|script|\.py\b|python-pptx|code\s+(?:to|that)\s+(?:makes?|generates?|builds?))\b/i.test(prompt),
             planOnly: plan.planOnly,
+            keepDesign: this.taskKeepDesign,
             said: prompt,
             openPreview: plan.openPreview,
             startedAt: Date.now(),
@@ -871,6 +887,9 @@ export class AgentSession implements vscode.Disposable {
         const before = await this.shadow?.snapshot(`Before: ${task}`).catch(() => undefined);
         if (before) {
             this.chatAt.set(before, agent.messages.length);
+            if (this.taskKeepDesign && !this.taskStart) {
+                this.taskStart = { sha: before, label: `Before: ${task}` };
+            }
         }
         try {
             return await this.runAgentSteps(agent, input, turnId, images, turnOptions, reason, steps, error);
@@ -880,6 +899,42 @@ export class AgentSession implements vscode.Disposable {
                 .then((after) => after && this.chatAt.set(after, agent.messages.length))
                 .catch(() => undefined);
         }
+    }
+
+    /**
+     * In a change to the look of a site (keepDesign), when the last look at the page still found errors, or the task
+     * stopped because its edits kept failing to go in: the site is put back as it was before the task, the changed version
+     * kept as a checkpoint, and the person told plainly. Whether it did; never for other tasks, where half the work done
+     * is still work.
+     */
+    private async putBackIfBroken(turn: ActiveTurn, reason: TurnEndReason): Promise<boolean> {
+        const start = this.taskStart;
+        const editsFailed = reason === 'error' && this.stopCause === 'weak-edits';
+        if (!this.taskKeepDesign || !start || !this.shadow || (!editsFailed && turn.pageCheckClean !== false)) {
+            return false;
+        }
+        // At a pause or a stop, only a look taken after the last change counts: one from before it may be about a page since fixed.
+        // A finished task's page was looked at again by its review.
+        if (reason !== 'completed' && !editsFailed && !(Math.max(-1, ...[...turn.pageChecks.values()].map((c) => c.seq)) >= turn.lastEditSeq)) {
+            return false;
+        }
+        const result = await this.shadow.restore(start.sha, start.label);
+        if (!result.restored) {
+            return false;
+        }
+        this.taskStart = undefined;
+        this.local?.agent.messages.push({
+            role: 'user',
+            synthetic: true,
+            content: `[FreeAgentCoder put the site back as it was before this task ("${start.label}"): ${editsFailed ? 'too many edits did not go in' : 'the page still showed errors after the changes'}. Every file is as it was then; read files again before any new change.]`,
+        });
+        this.options.post({
+            type: 'notice',
+            turnId: turn.id,
+            level: 'warn',
+            message: `${editsFailed ? 'Too many of the changes did not go in cleanly' : 'The page still showed errors after these changes'}, so your site is back exactly as it was before this task. Nothing of yours is lost: the changed version is saved too, under Checkpoints, if you want to look at it.`,
+        });
+        return true;
     }
 
     /** The project's checkpoints, newest first (empty when checkpoints cannot work here). */
@@ -1105,6 +1160,12 @@ export class AgentSession implements vscode.Disposable {
         const tokens = agent ? agent.usage.inputTokens + agent.usage.outputTokens - turn.tokensAtStart : 0;
         const standing = reason !== 'completed' ? standingOf(agent?.todos ?? [], this.problemThisTurn?.text) : undefined;
         await this.noteForNextSession(standing, reason, turn.said ?? '').catch(() => undefined);
+        // A change to the look that leaves the page showing errors, after its reviews: the site goes back as it was, by
+        // itself (20 Dec: a restyle patched forward for an hour and handed back a worse site). The attempt is kept.
+        const restored = (reason === 'completed' || reason === 'budget' || reason === 'error') && files.length > 0 ? await this.putBackIfBroken(turn, reason).catch(() => false) : false;
+        if (restored) {
+            files.length = 0;
+        }
         const canUndo = files.length > 0 && !!agent?.canUndo;
         if (canUndo) {
             this.undoableTurn = turn.id;
@@ -1133,6 +1194,7 @@ export class AgentSession implements vscode.Disposable {
             // Did it do the work, or only talk about it? Changed files, a check that passed, or a server it started.
             worked: files.length > 0 || !!gates?.some((g) => g.status === 'passed') || turn.runs.some((r) => r.background),
             ...(idle ? { idle: true } : {}),
+            ...(restored ? { restored: true } : {}),
             proof,
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
             // A task that did not finish says where it stands: the plan and the last check that failed.
@@ -1882,6 +1944,7 @@ export class AgentSession implements vscode.Disposable {
                     () => false,
                 ),
                 this.taskTools,
+                turn.pageChecks.size > 0 && turn.pageCheckClean === false,
             ).catch(() => []);
             if (wrong.length) {
                 turn.summaryRaised = true;
@@ -2127,6 +2190,15 @@ export class AgentSession implements vscode.Disposable {
         if (turn?.planOnly && path.resolve(abs).toLowerCase() !== path.resolve(this.localRoot ?? '', PLAN_FILE).toLowerCase()) {
             return `Not written: this is plan mode, which changes nothing in the project. Write the plan to ${PLAN_FILE} only; the building comes after the person says "Build this".`;
         }
+        // "Only change the UI, make sure nothing breaks": the look changes, and the site's setup and workings stay as they are.
+        const keep = turn?.keepDesign;
+        if (keep?.uiOnly && this.localRoot) {
+            const file = path.relative(this.localRoot, abs).split(path.sep).join('/');
+            const why = file && !file.startsWith('..') && !file.startsWith('.freeagentcoder/') ? notUiFile(file, keep.folder) : undefined;
+            if (why) {
+                return `Not written: the person asked to change only the look, so ${file} (${why}) stays as it is. Make the change in the pages, components and stylesheets.`;
+            }
+        }
         if (!turn || turn.askedForScript || !turn.playbooks.some((p) => p.id === 'documents')) {
             return undefined;
         }
@@ -2134,6 +2206,12 @@ export class AgentSession implements vscode.Disposable {
             return 'Not written: presentations are built with make_deck, never with a python-pptx script. Call make_deck with the outline; if it listed problems, fix those fields and call it again (it also accepts gallery, cards and steps written as items or points).';
         }
         return undefined;
+    }
+
+    /** A command outside a change to the look, when the person said only the look may change. */
+    private guardCommand(command: string): string | undefined {
+        const why = this.turn?.keepDesign?.uiOnly ? notUiCommand(command) : undefined;
+        return why ? `Not run: the person asked to change only the look, so ${why}.` : undefined;
     }
 
     /**
@@ -2373,6 +2451,8 @@ export class AgentSession implements vscode.Disposable {
                     ...(this.options.explorer ? [exploreTool(this.options.explorer)] : []),
                 ],
                 guardWrite: (abs, content) => this.guardWrite(abs, content),
+                guardCommand: (command) => this.guardCommand(command),
+                carefulEdits: () => !!this.taskKeepDesign,
                 request: () => this.taskRequest,
                 said: () => (this.sawPictures || !this.turn ? undefined : this.userWords(this.turn)),
                 afterEdit: withPageIds(editorProblemsAfterEdit(cwd, () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('editorErrorsAfterEdit', true))),
