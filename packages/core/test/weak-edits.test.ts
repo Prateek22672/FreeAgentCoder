@@ -4,7 +4,7 @@ import { PermissionPolicy } from '../src/agent/permissions';
 import { ModelRouter, type RouterEntry } from '../src/providers/router';
 import { fileTools } from '../src/tools/index';
 import { MemoryWorkspace } from '../src/workspace/memory';
-import { calls, collect, say, ScriptedProvider } from './helpers';
+import { call, calls, collect, say, ScriptedProvider } from './helpers';
 
 /** Edits to files that are not there: each one fails. */
 const missing = (n: number) => calls(Array.from({ length: n }, (_, i): [string, Record<string, unknown>] => ['edit_file', { path: `src/gone-${i}.css`, old_string: 'a', new_string: 'b' }]));
@@ -61,5 +61,23 @@ describe('edits that do not go in', () => {
     const only = new ScriptedProvider([missing(4), say('Done.')], 'only');
     const events = await collect(agentOn([{ provider: only, model: 'misses', contextWindow: 200_000 }]).run('build a todo app'));
     expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'completed' });
+  });
+});
+
+describe('a read the editor holds back', () => {
+  it('comes back to the model as the reason, and the file is not read', async () => {
+    const only = new ScriptedProvider([call('read_file', { path: 'src/app.css' }), say('Done.')], 'only');
+    const agent = new Agent({
+      router: new ModelRouter([{ provider: only, model: 'm', contextWindow: 200_000 }]),
+      workspace: new MemoryWorkspace({ '/src/app.css': '.a { color: red; }\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+      guardRead: () => 'Not read yet: change one page first.',
+    });
+    await collect(agent.run('restyle it'));
+    const result = agent.messages.find((m) => m.role === 'tool');
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining('Not read yet: change one page first.') });
+    expect(JSON.stringify(agent.messages)).not.toContain('color: red');
   });
 });

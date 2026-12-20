@@ -87,6 +87,8 @@ export interface ToolContext {
   guardWrite?: (absPath: string, content: string) => string | undefined;
   /** Refuses a command by returning why (see AgentOptions.guardCommand). */
   guardCommand?: (command: string) => string | undefined;
+  /** Refuses a read by returning why (see AgentOptions.guardRead). */
+  guardRead?: (absPath: string) => string | undefined;
   /** The task's request in the person's own words (see AgentOptions.request). */
   request?: string;
   /** Everything the person has said in this chat, attachments included (see AgentOptions.said). */

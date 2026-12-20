@@ -50,7 +50,7 @@ export type Grader =
     | { type: 'says'; label: string; prompt: number; contains: string[] }
     /** The newest PDF it made: each item said somewhere in it ("7.5%|7.5 %"), at least `pages` pages, and no text printed over other text. */
     | { type: 'document'; label: string; contains: string[]; pages?: number }
-    /** No class a stylesheet defined at the start that the pages still use, and no font face, has gone. */
+    /** No class a stylesheet defined at the start that the pages still use, no font face, and nothing a page works by (its handlers, state updates, calls) has gone. */
     | { type: 'kept'; label: string }
     /** How much the whole scenario may use. */
     | { type: 'limit'; label: string; tokens?: number; minutes?: number; pauses?: number };
@@ -318,7 +318,7 @@ export const SCENARIOS: Scenario[] = [
         continues: 2,
         minutes: 25,
         graders: [
-            { type: 'kept', label: 'Every class its pages use and every font are still there' },
+            { type: 'kept', label: 'Every class, font and working its pages use is still there' },
             { type: 'imports', label: 'Every import is there' },
             { type: 'command', label: 'Builds', command: 'npm install --no-audit --no-fund && npm run build', timeout: 600 },
             { type: 'page', label: 'The built site is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },

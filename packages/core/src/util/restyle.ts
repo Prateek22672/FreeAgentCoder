@@ -49,14 +49,85 @@ export function notUiFile(file: string, site: string): string | undefined {
   return undefined;
 }
 
+const PACKAGER = /^(?:npm|pnpm|yarn|bun)$/i;
+const CHANGES = /^(?:add|remove|rm|uninstall|un|update|up|upgrade)$/i;
+const INSTALLS = /^(?:i|install|ci)$/i;
+/** Flags whose value is the next word (npm install --prefix client). */
+const VALUED = /^(?:--prefix|--registry|--cache|--dir|--cwd|--workspace|-w|-C)$/;
+
+/**
+ * Whether a command adds, removes or updates packages. Installing what is already listed is not that, with any flags,
+ * redirects or pipes after it: `npm install 2>&1 | tail -20` was refused as a package named "2" (20 Dec), so the site
+ * was never run.
+ */
+function changesPackages(command: string): boolean {
+  for (const part of command.split(/&&|\|\||[;|]/)) {
+    const words = part.replace(/\d*>&\d+|\d*>>?\s*\S+|<\s*\S+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const at = words.findIndex((word) => PACKAGER.test(word));
+    if (at < 0) continue;
+    const [verb, ...rest] = words.slice(at + 1);
+    if (!verb) continue;
+    if (CHANGES.test(verb)) return true;
+    if (!INSTALLS.test(verb)) continue;
+    for (let i = 0; i < rest.length; i++) {
+      if (VALUED.test(rest[i]!)) i++;
+      else if (!rest[i]!.startsWith('-')) return true;
+    }
+  }
+  return false;
+}
+
 /** Why a command is outside a UI-only change, or undefined. Installing what is already listed (npm install, npm ci) is fine. */
 export function notUiCommand(command: string): string | undefined {
   const cmd = command.trim();
-  if (/\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|remove|rm|uninstall|un|update|up|upgrade)\s+(?:-[\w-]+\s+)*[@\w]/i.test(cmd) && !/\b(?:npm|pnpm|yarn|bun)\s+(?:i|install)\s+(?:--?[\w-]+(?:=\S+)?\s*)*$/i.test(cmd)) {
-    return "the project's packages stay as they are (for motion, add_motion needs none)";
-  }
+  if (changesPackages(cmd)) return "the project's packages stay as they are (for motion, add_motion needs none)";
   if (/\bnpx\s+(?:-y\s+)?(?:@tailwindcss\/upgrade|tailwindcss\s+init|shadcn(?:-ui)?(?:@\S+)?\s+(?:init|add))/i.test(cmd)) return "the project's setup stays as it is";
   if (/\bgit\s+(?:checkout|reset|restore|clean|stash|rebase|revert)\b/i.test(cmd)) return 'its history and files are not reset by hand (every change here can be undone from the panel)';
   if (/(?:^|[;&|]\s*)(?:rm|del|erase|rmdir|rd|Remove-Item|ri)\s/i.test(cmd)) return 'nothing is deleted in a change to the look';
   return undefined;
+}
+
+/** Imports that are the look, not the workings: components, icons, styles, pictures, React itself, motion and class helpers. */
+const UI_MODULE =
+  /(?:^|\/)(?:components?|ui|icons?|styles?|css|assets|images|fx|layouts?)(?:\/|$)|\.(?:css|scss|svg|png|jpe?g|webp|avif)$|^(?:react|react-dom|lucide-react|framer-motion|motion(?:\/react)?|clsx|classnames|tailwind-merge|@radix-ui\/.+|@headlessui\/.+)$/i;
+
+/** A page's code without its import lines, and what it imports from where. */
+function split(source: string): { code: string; imports: RegExpMatchArray[] } {
+  const imports = [...source.matchAll(/^\s*import\s[^;]*?from\s*['"]([^'"]+)['"];?|^\s*import\s*['"][^'"]+['"];?/gm)];
+  return { code: imports.reduce((text, m) => text.replace(m[0], ''), source), imports };
+}
+
+/**
+ * The names a page works by: the handlers it attaches (onDrop={…}), and, each used outside its imports, its state
+ * updates and hooks, requests, storage, navigation, and what it imports from the site's own logic.
+ */
+function workings(source: string): { props: Set<string>; names: Set<string> } {
+  const { code, imports } = split(source);
+  const props = new Set<string>();
+  const names = new Set<string>();
+  for (const m of code.matchAll(/\b(on[A-Z]\w*)\s*=\s*\{/g)) props.add(m[1]!);
+  for (const m of code.matchAll(/\b((?:set|use)[A-Z]\w*)\s*\(/g)) names.add(m[1]!);
+  for (const m of code.matchAll(/\b(fetch|axios|localStorage|sessionStorage|navigate|addEventListener|FormData|FileReader)\b/g)) names.add(m[1]!);
+  for (const m of imports) {
+    const from = m[1];
+    if (!from || UI_MODULE.test(from)) continue;
+    const named = /\{([^}]*)\}/.exec(m[0])?.[1] ?? '';
+    for (const piece of named.split(',')) {
+      const name = piece.trim().split(/\s+as\s+/).pop()?.trim();
+      if (name && /^\w+$/.test(name) && new RegExp(`\\b${name}\\b`).test(code)) names.add(name);
+    }
+  }
+  return { props, names };
+}
+
+/**
+ * What a change to a page would drop of how it works, by name: a handler no longer attached, or a state update, hook or
+ * call no longer used at all. 20 Dec: a "change only the UI" rewrite of a dashboard dropped its drag-and-drop upload
+ * (onDrop, onDragOver) and a list update (setBooks), and its sign-in page's request.
+ */
+export function lostWorkings(before: string, after: string): string[] {
+  const had = workings(before);
+  const now = workings(after);
+  const { code } = split(after);
+  return [...[...had.props].filter((name) => !now.props.has(name)), ...[...had.names].filter((name) => !new RegExp(`\\b${name}\\b`).test(code))];
 }

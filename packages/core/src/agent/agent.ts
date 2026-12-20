@@ -89,6 +89,8 @@ export interface AgentOptions {
   guardWrite?: (absPath: string, content: string) => string | undefined;
   /** Asked before a command runs: a message refuses it (the model gets it as the tool's error). */
   guardCommand?: (command: string) => string | undefined;
+  /** Asked before a file is read: a message refuses it (the model gets it as the tool's error). */
+  guardRead?: (absPath: string) => string | undefined;
   /**
    * Whether this task changes a finished site, where patching on with edits that keep failing does more harm than
    * stopping: with no other model free, it stops (cause 'weak-edits') instead.
@@ -1187,6 +1189,7 @@ export class Agent {
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
       guardCommand: this.opts.guardCommand,
+      guardRead: this.opts.guardRead,
       request: this.opts.request?.(),
       said: this.opts.said?.(),
       offered: new Set(this.turnSchemas.map((t) => t.name)),

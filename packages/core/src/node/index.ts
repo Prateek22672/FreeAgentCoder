@@ -92,6 +92,8 @@ export interface LocalAgentOptions {
   guardWrite?: AgentOptions['guardWrite'];
   /** See AgentOptions.guardCommand. */
   guardCommand?: AgentOptions['guardCommand'];
+  /** See AgentOptions.guardRead. */
+  guardRead?: AgentOptions['guardRead'];
   /** See AgentOptions.carefulEdits. */
   carefulEdits?: AgentOptions['carefulEdits'];
   /** See AgentOptions.request. */
@@ -169,6 +171,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
     afterEdit: opts.afterEdit,
     guardWrite: opts.guardWrite,
     guardCommand: opts.guardCommand,
+    guardRead: opts.guardRead,
     carefulEdits: opts.carefulEdits,
     request: opts.request,
     said: opts.said,

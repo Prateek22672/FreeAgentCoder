@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { brokenImports, definedClasses, emojiIn, fieldIssues, isStyleFile, usedWords, wiringIssues } from '@agentic/core';
+import { brokenImports, definedClasses, emojiIn, fieldIssues, isStyleFile, lostWorkings, usedWords, wiringIssues } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
@@ -314,7 +314,7 @@ const FONT_FACE = /@font-face\s*\{[^}]*?font-family\s*:\s*["']?([^"';}]+)/gi;
  * the start that the pages still use and no stylesheet defines now, and font faces no longer named anywhere in the
  * styles or pages. 20 Dec: a real restyle deleted seven classes the pages used, and its font.
  */
-export function lostStyles(before: Record<string, string>, after: Record<string, string>): { classes: string[]; fonts: string[] } {
+export function lostStyles(before: Record<string, string>, after: Record<string, string>): { classes: string[]; fonts: string[]; workings: string[] } {
     const css = (files: Record<string, string>) => Object.entries(files).filter(([file, text]) => isStyleFile(file) && !text.startsWith('base64:')).map(([, text]) => text);
     const had = new Set(css(before).flatMap((text) => [...definedClasses(text).keys()]));
     const has = new Set(css(after).flatMap((text) => [...definedClasses(text).keys()]));
@@ -330,7 +330,14 @@ export function lostStyles(before: Record<string, string>, after: Record<string,
     const classes = [...had].filter((name) => !has.has(name) && (words.has(name) || [...prefixes].some((p) => name.startsWith(p))));
     const faces = [...new Set(css(before).flatMap((text) => [...text.matchAll(FONT_FACE)].map((m) => m[1]!.trim())))];
     const now = Object.entries(after).filter(([file]) => isStyleFile(file) || MARKUP.test(file)).map(([, text]) => text).join('\n').toLowerCase();
-    return { classes, fonts: faces.filter((face) => !now.includes(face.toLowerCase())) };
+    // How each page works: its handlers, state updates, hooks and calls, page by page.
+    const workings = Object.entries(before)
+        .filter(([file, text]) => /\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(file) && !text.startsWith('base64:'))
+        .flatMap(([file, text]) => {
+            const lost = after[file] === undefined ? ['the whole page'] : lostWorkings(text, after[file]!);
+            return lost.length ? [`${file} (${lost.slice(0, 6).join(', ')})`] : [];
+        });
+    return { classes, fonts: faces.filter((face) => !now.includes(face.toLowerCase())), workings };
 }
 
 /** A project's text files as the agent left them (path → text), its dependencies and builds left out. */
@@ -389,7 +396,11 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
         }
         case 'kept': {
             const lost = lostStyles(scenario.seed ?? {}, await textFiles(root));
-            const said = [lost.classes.length ? `classes the pages use are gone: ${lost.classes.slice(0, 8).join(', ')}` : '', lost.fonts.length ? `fonts gone: ${lost.fonts.join(', ')}` : ''].filter(Boolean);
+            const said = [
+                lost.classes.length ? `classes the pages use are gone: ${lost.classes.slice(0, 8).join(', ')}` : '',
+                lost.fonts.length ? `fonts gone: ${lost.fonts.join(', ')}` : '',
+                lost.workings.length ? `how pages work was dropped: ${lost.workings.slice(0, 4).join('; ')}` : '',
+            ].filter(Boolean);
             return { passed: !said.length, detail: said.join('; ') || undefined };
         }
         case 'imports': {

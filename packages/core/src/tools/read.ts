@@ -74,6 +74,8 @@ export const readFileTool: Tool<Args> = {
   label: (a, ws) => `Read ${displayPath(ws, ws.resolve(a.path))}`,
   paths: (a, ws) => [ws.resolve(a.path)],
   async prepare(args, ctx) {
+    const refused = ctx.guardRead?.(ctx.workspace.resolve(args.path));
+    if (refused) return toolError(refused);
     return { run: () => readFile(args, ctx) };
   },
 };

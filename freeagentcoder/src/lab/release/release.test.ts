@@ -75,8 +75,8 @@ describe('grading the turns', () => {
             'src/index.css': '.fresh { color: green }',
             'src/App.jsx': 'export default ({ tone }) => <p className={`eyebrow card-${tone}`}>Hi</p>;',
         };
-        expect(lostStyles(before, after)).toEqual({ classes: ['eyebrow', 'card-ink'], fonts: ['Fernhill Sans'] });
-        expect(lostStyles(before, { ...after, 'src/index.css': `${before['src/index.css']}\n.fresh { color: green }` })).toEqual({ classes: [], fonts: [] });
+        expect(lostStyles(before, after)).toMatchObject({ classes: ['eyebrow', 'card-ink'], fonts: ['Fernhill Sans'] });
+        expect(lostStyles(before, { ...after, 'src/index.css': `${before['src/index.css']}\n.fresh { color: green }` })).toEqual({ classes: [], fonts: [], workings: [] });
     });
 
     it('seeds a project from a folder outside the repository without its secrets, builds or history', () => {

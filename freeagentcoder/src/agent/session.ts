@@ -12,6 +12,7 @@ import {
     displayPath,
     errorSignature,
     lineDiff,
+    lostWorkings,
     notUiCommand,
     notUiFile,
     type AgentEvent,
@@ -114,6 +115,8 @@ const LOOK_NOT_NEEDED =
 const MAX_SCRIPTS_PER_PAGE = 5;
 const scriptsPerPageSpent = (target: string) =>
     `Not run: ${target} has been checked with a script ${MAX_SCRIPTS_PER_PAGE} times in this part of the task. A script shows what the page does, not why: read the code that renders the part that is wrong (the file and the function), fix it there, then check the page once without a script.`;
+/** Pages a change to a site's look reads before it changes one (see guardRead). */
+const PAGES_AT_ONCE = 3;
 const DIFF_LINES = 400;
 const OUTPUT_CHARS = 8_000;
 const RESUME_PROMPT = 'Continue the task from where you stopped. (The editor resumed it automatically after a temporary problem reaching the AI providers.)';
@@ -385,6 +388,8 @@ export class AgentSession implements vscode.Disposable {
     private problemThisTurn?: { tool: string; text: string };
     /** Why the current task stopped short, as the agent named it (StopCause), or "session-error". */
     private stopCause?: string;
+    /** Pages read since the last change, in a change to a site's look (see guardRead). */
+    private readonly pagesRead = new Set<string>();
     private local?: LocalAgent;
     /** The id of the task that ran last. */
     private endedTurnId?: string;
@@ -738,6 +743,7 @@ export class AgentSession implements vscode.Disposable {
         let reason: TurnEndReason = 'error';
         let steps = 0;
         this.stopCause = undefined;
+        this.pagesRead.clear();
         try {
             const local = await this.ensureAgent(cwd, turn.id);
             if (turn.stopRequested) {
@@ -2199,6 +2205,21 @@ export class AgentSession implements vscode.Disposable {
                 return `Not written: the person asked to change only the look, so ${file} (${why}) stays as it is. Make the change in the pages, components and stylesheets.`;
             }
         }
+        // A change to the look keeps how each page works (20 Dec: a dashboard rewritten for its look lost its drag-and-drop
+        // upload, and a sign-in page its request).
+        if (keep && /\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(abs)) {
+            let before: string | undefined;
+            try {
+                before = readFileSync(abs, 'utf8');
+            } catch {
+                before = undefined;
+            }
+            const lost = before === undefined ? [] : lostWorkings(before, content);
+            if (lost.length) {
+                const file = path.basename(abs);
+                return `Not written: this is a change to the look, and it would drop ${lost.slice(0, 8).join(', ')} from ${file}, which is how the page works. Keep every handler, state update, hook and call as it is, change the markup and classes around them, and send it again.`;
+            }
+        }
         if (!turn || turn.askedForScript || !turn.playbooks.some((p) => p.id === 'documents')) {
             return undefined;
         }
@@ -2206,6 +2227,24 @@ export class AgentSession implements vscode.Disposable {
             return 'Not written: presentations are built with make_deck, never with a python-pptx script. Call make_deck with the outline; if it listed problems, fix those fields and call it again (it also accepts gallery, cards and steps written as items or points).';
         }
         return undefined;
+    }
+
+    /**
+     * In a change to a site's look, one page at a time: after PAGES_AT_ONCE pages read with nothing changed, the next page
+     * waits until one of them is changed. 20 Dec: a restyle read the same ten pages over and over for 20 steps and 520K
+     * tokens, each new model starting again, before it changed one. Stylesheets and the site's other files stay open.
+     */
+    private guardRead(abs: string): string | undefined {
+        if (!this.turn?.keepDesign || !/\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(abs)) {
+            return undefined;
+        }
+        const key = path.resolve(abs).toLowerCase();
+        if (this.pagesRead.has(key) || this.pagesRead.size < PAGES_AT_ONCE) {
+            this.pagesRead.add(key);
+            return undefined;
+        }
+        const read = [...this.pagesRead].map((p) => path.basename(p)).join(', ');
+        return `Not read yet: change the look one page at a time. You have read ${read} and changed none of them; change one now, and read ${path.basename(abs)} after that.`;
     }
 
     /** A command outside a change to the look, when the person said only the look may change. */
@@ -2450,8 +2489,15 @@ export class AgentSession implements vscode.Disposable {
                     skillTool(() => this.options.skills?.() ?? []),
                     ...(this.options.explorer ? [exploreTool(this.options.explorer)] : []),
                 ],
-                guardWrite: (abs, content) => this.guardWrite(abs, content),
+                guardWrite: (abs, content) => {
+                    const refused = this.guardWrite(abs, content);
+                    if (!refused) {
+                        this.pagesRead.clear();
+                    }
+                    return refused;
+                },
                 guardCommand: (command) => this.guardCommand(command),
+                guardRead: (abs) => this.guardRead(abs),
                 carefulEdits: () => !!this.taskKeepDesign,
                 request: () => this.taskRequest,
                 said: () => (this.sawPictures || !this.turn ? undefined : this.userWords(this.turn)),
