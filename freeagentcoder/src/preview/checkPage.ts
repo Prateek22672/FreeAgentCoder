@@ -632,13 +632,16 @@ export function probeScript(script?: string, appOrigin = ''): string {
     // A box that scrolls a wide table or code sideways is how tables are meant to fit a phone (overflow-x-auto around a
     // table): on 17 Dec a gym desk spent about 30 steps "fixing" one that was right all along.
     const scrollsATable = (el) => [...el.querySelectorAll('table, pre')].some((t) => t.offsetWidth >= el.scrollWidth - 16);
+    // A row that snaps card by card as it scrolls (scroll-snap-type) is a swipe row on a phone, made to scroll: 7books'
+    // screenshots row was reported in every run of 20 Dec, the original site's included.
+    const swipeRow = (style) => !!style.scrollSnapType && style.scrollSnapType !== 'none';
     for (const el of document.querySelectorAll('body *')) {
       if (layout.length >= 4) break;
       const style = getComputedStyle(el);
       const over = el.clientWidth > 80 && el.scrollWidth > el.clientWidth + 8 && style.textOverflow !== 'ellipsis';
       if (over && (style.overflowX === 'hidden' || style.overflowX === 'clip')) {
         if (!meantToClip.test(String(el.className)) && cutsText(el)) layout.push(name(el) + ' cuts off its content: ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
-      } else if (over && (style.overflowX === 'auto' || style.overflowX === 'scroll') && !/^(PRE|CODE|TABLE|TEXTAREA)$/.test(el.tagName) && !meantToClip.test(String(el.className)) && !scrollsATable(el)) {
+      } else if (over && (style.overflowX === 'auto' || style.overflowX === 'scroll') && !/^(PRE|CODE|TABLE|TEXTAREA)$/.test(el.tagName) && !meantToClip.test(String(el.className)) && !scrollsATable(el) && !swipeRow(style)) {
         layout.push(name(el) + ' scrolls sideways: its content is ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
       }
     }

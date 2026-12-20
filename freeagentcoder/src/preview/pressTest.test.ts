@@ -310,6 +310,28 @@ describe('a tab already chosen (17 Dec: a café menu was told its "Coffee & Tea"
             server.close();
         }
     }, 90_000);
+
+    it('is found with no aria marks by pressing the tab beside it first, and a dead button beside another is still dead (20 Dec)', async () => {
+        const browser = await findBrowser();
+        if (!browser) {
+            return;
+        }
+        // As 7books' sign-in: "Log in" and "Register" side by side, the chosen one only looking different.
+        const pick = (name: string) => `if (window.mode === '${name}') return; window.mode = '${name}'; document.querySelectorAll('#modes button').forEach((b) => b.style.background = b.textContent === '${name}' ? 'white' : 'transparent'); document.getElementById('form').textContent = '${name} form'`;
+        const page = `<!doctype html><title>Sign in</title><script>window.mode = 'Log in'</script><div id="modes"><button style="background:white" onclick="${pick('Log in')}">Log in</button><button style="background:transparent" onclick="${pick('Register')}">Register</button></div><p id="form">Log in form</p><div><button style="background:white">Share</button><button style="background:black;color:white" onclick="document.getElementById('form').textContent = 'saved'">Save</button></div>`;
+        const server = createServer((_request, response) => {
+            response.setHeader('content-type', 'text/html');
+            response.end(page);
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const report = await pressEverything(browser, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {});
+            const outcome = Object.fromEntries(report.results.map((r) => [r.label, r.outcome]));
+            expect(outcome).toMatchObject({ 'Log in': 'at-limit', Register: 'worked', Share: 'dead', Save: 'worked' });
+        } finally {
+            server.close();
+        }
+    }, 90_000);
 });
 
 describe('links to the page they are on', () => {

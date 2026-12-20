@@ -395,7 +395,7 @@ export class AgentSession implements vscode.Disposable {
     private stopCause?: string;
     /** Pages read since the last change, in a change to a site's look (see guardRead). */
     private readonly pagesRead = new Set<string>();
-    /** Reads held back in a row by guardRead. */
+    /** Reads held back by guardRead since the last change: one, and the rest go through. */
     private readsHeld = 0;
     private local?: LocalAgent;
     /** The id of the task that ran last. */
@@ -757,6 +757,7 @@ export class AgentSession implements vscode.Disposable {
         let steps = 0;
         this.stopCause = undefined;
         this.pagesRead.clear();
+        this.readsHeld = 0;
         try {
             const local = await this.ensureAgent(cwd, turn.id);
             if (turn.stopRequested) {
@@ -2237,18 +2238,19 @@ export class AgentSession implements vscode.Disposable {
      * In a change to a site's look, one page at a time: after PAGES_AT_ONCE pages read with nothing changed, the next page
      * waits until one of them is changed. 20 Dec: a restyle read the same ten pages over and over for 20 steps and 520K
      * tokens, each new model starting again, before it changed one. Stylesheets and the site's other files stay open.
+     * Said once, and every read goes through until a page is changed: the third run held each new page back twice, nine
+     * refusals in 20 steps that changed one page.
      */
     private guardRead(abs: string): string | undefined {
         if (!this.turn?.keepDesign || !/\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(abs)) {
             return undefined;
         }
         const key = path.resolve(abs).toLowerCase();
-        // Said twice in a row and asked again: it goes through, so the rule never stops a task.
-        if (this.pagesRead.has(key) || this.pagesRead.size < PAGES_AT_ONCE || ++this.readsHeld > 2) {
+        if (this.pagesRead.has(key) || this.pagesRead.size < PAGES_AT_ONCE || this.readsHeld > 0) {
             this.pagesRead.add(key);
-            this.readsHeld = 0;
             return undefined;
         }
+        this.readsHeld++;
         const read = [...this.pagesRead].map((p) => path.basename(p)).join(', ');
         return `Not read yet: change the look one page at a time. You have read ${read} and changed none of them; change one now, and read ${path.basename(abs)} after that.`;
     }
@@ -2536,6 +2538,7 @@ export class AgentSession implements vscode.Disposable {
                     const refused = this.guardWrite(abs, content);
                     if (!refused) {
                         this.pagesRead.clear();
+                        this.readsHeld = 0;
                     }
                     return refused;
                 },

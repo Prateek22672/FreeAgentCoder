@@ -246,6 +246,18 @@ const IN_PAGE = String.raw`(() => {
       const submits = el.tagName === 'BUTTON' ? (el.getAttribute('type') || 'submit') === 'submit' : el.type === 'submit';
       return { x, y, hit, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', chosen: el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-checked') === 'true' || !!(el.getAttribute('aria-current') && el.getAttribute('aria-current') !== 'false'), invalidForm: !!(form && submits && form.checkValidity && !form.checkValidity()) };
     },
+    // One of two to six buttons side by side that looks different from it: perhaps a tab group with no aria marks, where
+    // the one already chosen does nothing when pressed (20 Dec: 7books' "Log in" beside "Register").
+    twin: (key) => {
+      const el = all().find((candidate) => keyOf(candidate) === key);
+      if (!el || !el.parentElement) return null;
+      const group = [...el.parentElement.children].filter((c) => c.tagName === el.tagName && c.matches(SELECTOR) && seen(c));
+      if (group.length < 2 || group.length > 6 || !group.includes(el)) return null;
+      const look = (c) => { const s = getComputedStyle(c); return [s.backgroundColor, s.color, s.fontWeight, s.boxShadow, s.borderColor].join('|'); };
+      const mine = look(el);
+      const other = group.find((c) => c !== el && look(c) !== mine);
+      return other ? keyOf(other) : null;
+    },
     pointer: (x, y, pressed) => {
       const p = dot();
       if (!p) return;
@@ -560,6 +572,43 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
             await addControls(true);
             tell('running', undefined, page);
 
+            /**
+             * A button that did nothing, beside one in its small group that looks different: that one is pressed, then it
+             * again. Doing something then, it was the one already chosen (20 Dec: 7books' "Log in" tab, chosen with no aria
+             * mark, read as dead, and the agent chased it for 15 steps).
+             */
+            const chosenInGroup = async (key: string): Promise<boolean> => {
+                const twin = await evaluate<string | null>(`window.__facTest.twin(${JSON.stringify(key)})`).catch(() => null);
+                if (!twin || looksRisky(twin.slice(twin.indexOf('|') + 1))) {
+                    return false;
+                }
+                const press = async (target: string) => {
+                    const at = await evaluate<Aim | null>(`window.__facTest.aim(${JSON.stringify(target)})`).catch(() => null);
+                    if (!at?.hit || at.disabled) {
+                        return false;
+                    }
+                    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+                    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+                    await settle(320, 2500);
+                    return true;
+                };
+                const before = await evaluate<string>('location.href').catch(() => '');
+                if (!(await press(twin))) {
+                    return false;
+                }
+                if ((await evaluate<string>('location.href').catch(() => '')) !== before) {
+                    await open(url);
+                    return false;
+                }
+                const changes = await evaluate<number>('window.__facTest.changes()').catch(() => 0);
+                seenWatcher.reset();
+                if (!(await press(key))) {
+                    return false;
+                }
+                const after = await evaluate<number>('window.__facTest ? window.__facTest.changes() : 0').catch(() => changes);
+                return seenWatcher.errors.length === 0 && (after !== changes || seenWatcher.requests > 0);
+            };
+
             let fresh = true;
             while (pending.length) {
                 if (options.signal?.aborted || browser.isClosed) {
@@ -674,6 +723,8 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                     record('at-limit', 'it lowers a number and did nothing, which is right when the number is already at its lowest');
                 } else if (CLEARS.test(control.label.trim())) {
                     record('at-limit', 'it clears or resets and did nothing, which is right while nothing is chosen yet');
+                } else if (await chosenInGroup(control.key)) {
+                    record('at-limit', 'it is the one already chosen in its group: after another one was pressed, pressing it worked');
                 } else {
                     record('dead', 'pressing it did nothing: the page did not change and no request was sent');
                 }

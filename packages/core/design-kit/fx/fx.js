@@ -78,8 +78,10 @@
         if (!scope.querySelectorAll) return;
         const explicit = [...(scope.matches?.('[data-fx]') ? [scope] : []), ...scope.querySelectorAll('[data-fx]')];
         for (const el of explicit) {
-            if (has(el, 'reveal')) track(el);
-            if (has(el, 'stagger')) [...el.children].forEach((child, i) => track(child, Math.min(i * 90, 720)));
+            // What the page already reveals by itself is left to it here too: 7books' cards had their own Reveal and a
+            // stagger around them, so they waited on two animations (20 Dec).
+            if (has(el, 'reveal') && !ownReveal(el)) track(el);
+            if (has(el, 'stagger')) [...el.children].forEach((child, i) => ownReveal(child) || track(child, Math.min(i * 90, 720)));
             if (has(el, 'count')) counters.add(el);
         }
         if (!root.hasAttribute('data-fx-auto')) return;
@@ -114,8 +116,12 @@
             pending.delete(el);
             if (!el.style.getPropertyValue('--fx-delay')) el.style.setProperty('--fx-delay', `${Math.min(i * 70, 490)}ms`);
             el.classList.add('fx-go');
-            // Next frame, so the hidden state is painted first and the change animates.
-            requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('fx-wait')));
+            // Next frame, so the hidden state is painted first and the change animates. A timer as well: where no frames
+            // come (a tab opened in the background, a headless page check), it still appears. 20 Dec: 7books' page check
+            // found 40% of its text held hidden, and the agent turned the site's own reveal off trying to fix it.
+            const show = () => el.classList.remove('fx-wait');
+            requestAnimationFrame(() => requestAnimationFrame(show));
+            setTimeout(show, 80);
             const delay = parseFloat(el.style.getPropertyValue('--fx-delay')) || 0;
             setTimeout(() => {
                 el.classList.remove('fx-go');
