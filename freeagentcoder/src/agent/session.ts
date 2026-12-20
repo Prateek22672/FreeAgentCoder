@@ -1,4 +1,4 @@
-import { existsSync, promises as fs, readFileSync } from 'node:fs';
+import { existsSync, promises as fs, readFileSync, statSync } from 'node:fs';
 import { documentCheckTool, pageTexts, type VisualReview } from '../attachments/docCheck';
 import { checkApi, checkApiTool } from './apiContract';
 import { githubTool } from './githubTool';
@@ -12,6 +12,7 @@ import {
     displayPath,
     errorSignature,
     lineDiff,
+    lostWords,
     lostWorkings,
     notUiCommand,
     notUiFile,
@@ -408,6 +409,10 @@ export class AgentSession implements vscode.Disposable {
     private taskStart?: { sha: string; label: string };
     /** The task's request in the person's own words, kept through Continue (AgentOptions.request). */
     private taskRequest: string | undefined;
+    /** When the task began (its first part): a page older than this was there before it (see guardWrite). */
+    private taskBegan = 0;
+    /** Pages this task was already told it would drop workings from, outside a change to the look: the second try goes in. */
+    private readonly workingsWarned = new Set<string>();
     /** How long the agent's history was at each checkpoint of this window: "restore files and chat" sets it back. */
     private readonly chatAt = new Map<string, number>();
     private creating?: Promise<LocalAgent>;
@@ -679,6 +684,8 @@ export class AgentSession implements vscode.Disposable {
             this.carried = { seq: 0, lastEditSeq: 0 };
             this.taskKeepDesign = plan.keepDesign;
             this.taskStart = undefined;
+            this.taskBegan = Date.now();
+            this.workingsWarned.clear();
             // The task's request in the person's words, for tools that plan from it (Continue keeps the one it carries on).
             this.taskRequest = prompt;
         }
@@ -2205,20 +2212,9 @@ export class AgentSession implements vscode.Disposable {
                 return `Not written: the person asked to change only the look, so ${file} (${why}) stays as it is. Make the change in the pages, components and stylesheets.`;
             }
         }
-        // A change to the look keeps how each page works (20 Dec: a dashboard rewritten for its look lost its drag-and-drop
-        // upload, and a sign-in page its request).
-        if (keep && /\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(abs)) {
-            let before: string | undefined;
-            try {
-                before = readFileSync(abs, 'utf8');
-            } catch {
-                before = undefined;
-            }
-            const lost = before === undefined ? [] : lostWorkings(before, content);
-            if (lost.length) {
-                const file = path.basename(abs);
-                return `Not written: this is a change to the look, and it would drop ${lost.slice(0, 8).join(', ')} from ${file}, which is how the page works. Keep every handler, state update, hook and call as it is, change the markup and classes around them, and send it again.`;
-            }
+        const kept = this.keptPage(abs, content);
+        if (kept) {
+            return kept;
         }
         if (!turn || turn.askedForScript || !turn.playbooks.some((p) => p.id === 'documents')) {
             return undefined;
@@ -2245,6 +2241,43 @@ export class AgentSession implements vscode.Disposable {
         }
         const read = [...this.pagesRead].map((p) => path.basename(p)).join(', ');
         return `Not read yet: change the look one page at a time. You have read ${read} and changed none of them; change one now, and read ${path.basename(abs)} after that.`;
+    }
+
+    /**
+     * A page that was there before the task keeps how it works: its handlers, state, hooks, requests and calls. In a change
+     * to the look always, unless the person asked to remove something; in other tasks once a page, unless the request is
+     * about removing, replacing or rewriting, so a page is not rewritten without them by accident (20 Dec: a dashboard
+     * rewritten for its look lost its search, sort, upload and drag and drop, and a sign-in page its request). With "only
+     * the look", its words stay too (the home page's headline came back rewritten).
+     */
+    private keptPage(abs: string, content: string): string | undefined {
+        if (!/\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(abs)) {
+            return undefined;
+        }
+        const keep = this.turn?.keepDesign;
+        const request = this.taskRequest ?? '';
+        let before: string | undefined;
+        try {
+            before = keep || statSync(abs).mtimeMs < this.taskBegan - 1_000 ? readFileSync(abs, 'utf8') : undefined;
+        } catch {
+            before = undefined;
+        }
+        if (before === undefined) {
+            return undefined;
+        }
+        const file = path.basename(abs);
+        const removing = keep ? /\b(?:remove|delete|drop|get rid of|take out)\b/i : /\b(?:remove|delete|drop|get rid of|take out|strip|replace|rewrite|refactor|rebuild|redo|migrate|convert|switch|simplify|clean ?up|upgrade|split|turn\b.{1,40}\binto)\b/i;
+        const lost = removing.test(request) ? [] : lostWorkings(before, content);
+        const key = `${path.resolve(abs).toLowerCase()}|${lost.join(',')}`;
+        if (lost.length && (keep || !this.workingsWarned.has(key))) {
+            this.workingsWarned.add(key);
+            return `Not written: it would drop ${lost.slice(0, 8).join(', ')} from ${file}, which is how the page works. Keep every handler, state update, hook and call as it is, change the markup and classes around them, and send it again.`;
+        }
+        const words = keep?.uiOnly && !/\b(?:copy|wording|words|text|headlines?|content|rewrite|rephrase)\b/i.test(request) ? lostWords(before, content) : [];
+        if (words.length) {
+            return `Not written: the person asked to change only the look, so the words on ${file} stay as they are, and this would change ${words.length === 1 ? 'a line' : `${words.length} lines`}: ${words.slice(0, 3).map((w) => `"${w.slice(0, 80)}"`).join(', ')}. Style the text as you like, keep it word for word, and send it again.`;
+        }
+        return undefined;
     }
 
     /** A command outside a change to the look, when the person said only the look may change. */

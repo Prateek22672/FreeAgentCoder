@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { brokenImports, definedClasses, emojiIn, fieldIssues, isStyleFile, lostWorkings, usedWords, wiringIssues } from '@agentic/core';
+import { asksUiOnly, brokenImports, definedClasses, emojiIn, fieldIssues, isStyleFile, lostWords, lostWorkings, usedWords, wiringIssues } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
@@ -314,7 +314,7 @@ const FONT_FACE = /@font-face\s*\{[^}]*?font-family\s*:\s*["']?([^"';}]+)/gi;
  * the start that the pages still use and no stylesheet defines now, and font faces no longer named anywhere in the
  * styles or pages. 20 Dec: a real restyle deleted seven classes the pages used, and its font.
  */
-export function lostStyles(before: Record<string, string>, after: Record<string, string>): { classes: string[]; fonts: string[]; workings: string[] } {
+export function lostStyles(before: Record<string, string>, after: Record<string, string>): { classes: string[]; fonts: string[]; workings: string[]; words: string[] } {
     const css = (files: Record<string, string>) => Object.entries(files).filter(([file, text]) => isStyleFile(file) && !text.startsWith('base64:')).map(([, text]) => text);
     const had = new Set(css(before).flatMap((text) => [...definedClasses(text).keys()]));
     const has = new Set(css(after).flatMap((text) => [...definedClasses(text).keys()]));
@@ -331,13 +331,17 @@ export function lostStyles(before: Record<string, string>, after: Record<string,
     const faces = [...new Set(css(before).flatMap((text) => [...text.matchAll(FONT_FACE)].map((m) => m[1]!.trim())))];
     const now = Object.entries(after).filter(([file]) => isStyleFile(file) || MARKUP.test(file)).map(([, text]) => text).join('\n').toLowerCase();
     // How each page works: its handlers, state updates, hooks and calls, page by page.
-    const workings = Object.entries(before)
-        .filter(([file, text]) => /\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(file) && !text.startsWith('base64:'))
-        .flatMap(([file, text]) => {
-            const lost = after[file] === undefined ? ['the whole page'] : lostWorkings(text, after[file]!);
-            return lost.length ? [`${file} (${lost.slice(0, 6).join(', ')})`] : [];
-        });
-    return { classes, fonts: faces.filter((face) => !now.includes(face.toLowerCase())), workings };
+    const pages = Object.entries(before).filter(([file, text]) => /\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(file) && !text.startsWith('base64:'));
+    const workings = pages.flatMap(([file, text]) => {
+        const lost = after[file] === undefined ? ['the whole page'] : lostWorkings(text, after[file]!);
+        return lost.length ? [`${file} (${lost.slice(0, 6).join(', ')})`] : [];
+    });
+    // The lines of text each page showed: kept word for word when only the look was to change.
+    const lines = pages.flatMap(([file, text]) => {
+        const lost = after[file] === undefined ? [] : lostWords(text, after[file]!);
+        return lost.length ? [`${file} (${lost.length === 1 ? '1 line' : `${lost.length} lines`}: "${lost[0]!.slice(0, 60)}")`] : [];
+    });
+    return { classes, fonts: faces.filter((face) => !now.includes(face.toLowerCase())), workings, words: lines };
 }
 
 /** A project's text files as the agent left them (path → text), its dependencies and builds left out. */
@@ -400,6 +404,7 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
                 lost.classes.length ? `classes the pages use are gone: ${lost.classes.slice(0, 8).join(', ')}` : '',
                 lost.fonts.length ? `fonts gone: ${lost.fonts.join(', ')}` : '',
                 lost.workings.length ? `how pages work was dropped: ${lost.workings.slice(0, 4).join('; ')}` : '',
+                lost.words.length && scenario.prompts.some((p) => asksUiOnly(p)) ? `words changed though only the look was to: ${lost.words.slice(0, 4).join('; ')}` : '',
             ].filter(Boolean);
             return { passed: !said.length, detail: said.join('; ') || undefined };
         }

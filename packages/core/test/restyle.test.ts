@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asksRestyle, asksUiOnly, lostWorkings, notUiCommand, notUiFile } from '../src/util/restyle';
+import { asksRestyle, asksUiOnly, lostWords, lostWorkings, notUiCommand, notUiFile } from '../src/util/restyle';
 
 // Worded like the real ask of 20 Dec, and the ways people say it.
 const REAL = "can you improve the UI of my existing site? it's a pdf reader. only change UI's and make sure nothing breaks";
@@ -14,6 +14,13 @@ describe('a request to make an existing site look better', () => {
     expect(asksRestyle('create a modern landing page for a dentist')).toBe(false);
     expect(asksRestyle('fix the login bug')).toBe(false);
     expect(asksRestyle('improve the performance of the api')).toBe(false);
+    // Said other ways.
+    expect(asksRestyle('my website looks so outdated')).toBe(true);
+    expect(asksRestyle('give my site a makeover')).toBe(true);
+    expect(asksRestyle('the design is ugly, make it modern')).toBe(true);
+    expect(asksRestyle('add a pricing page to the site')).toBe(false);
+    expect(asksRestyle('clean up the code on this page')).toBe(false);
+    expect(asksRestyle('show plain text on the page')).toBe(false);
   });
 
   it('hears when the person draws the line at the look', () => {
@@ -81,5 +88,29 @@ export default function Shelf() {
       .replace('className="drop"', 'className="drop rounded-2xl border border-dashed p-10" data-fx="reveal"')
       .replace('Drop a file', '<Upload className="size-5" aria-hidden /> Drop a file');
     expect(lostWorkings(BEFORE, restyled)).toEqual([]);
+  });
+});
+
+describe('the words on a page, in a change to its look', () => {
+  // A made-up café page.
+  const BEFORE = `export default () => (
+  <main>
+    <h1 className="display">Coffee worth <em>waking</em> for.</h1>
+    <p className="lede">Small-batch roasts from the hills, brewed the slow way{" "}every morning.</p>
+    <a className="btn" href="/menu">See the menu →</a>
+    <span>{count > 0 && items.length < 9 ? "few" : "many"}</span>
+  </main>
+);`;
+
+  it('names a line that was rewritten, even one split across tags', () => {
+    const after = BEFORE.replace('Coffee worth <em>waking</em> for.', 'Your café, <span>restyled</span>.');
+    expect(lostWords(BEFORE, after)).toEqual(['Coffee worth waking for.']);
+  });
+
+  it('lets the look change around the words: new tags, classes, an icon for the arrow', () => {
+    const after = BEFORE.replace('<h1 className="display">Coffee worth <em>waking</em> for.</h1>', '<h1 className="display text-6xl" data-fx="reveal">Coffee <span className="accent">worth waking</span> for.</h1>')
+      .replace('See the menu →', 'See the menu <ArrowRight className="size-4" />')
+      .replace('<p className="lede">', '<section className="glass"><p className="lede text-lg">').replace('every morning.</p>', 'every morning.</p></section>');
+    expect(lostWords(BEFORE, after)).toEqual([]);
   });
 });

@@ -27,6 +27,12 @@ describe('how hard a task is', () => {
         expect(deep('Build a landing page for a bakery', { kind: 'build' }).grade).toBe('standard');
     });
 
+    it('grades a new look for a whole finished site hard, and one button standard', () => {
+        expect(deep('Improve the UI of this website completely: make it aesthetic and creative. Only change the UI, and make sure nothing breaks.').reason).toMatch(/^Hard: a new look for a finished site/);
+        expect(deep('my site looks outdated, give it a makeover').grade).toBe('hard');
+        expect(deep('make the button look nicer').grade).toBe('standard');
+    });
+
     it('grades long requests, feature lists, attached specifications and repeated corrections hard', () => {
         expect(deep('Build this:\n- a home page\n- a menu page\n- an about page\n- a contact form').reason).toMatch(/4 things asked for at once/);
         expect(deep(Array.from({ length: 130 }, () => 'word').join(' ')).grade).toBe('hard');

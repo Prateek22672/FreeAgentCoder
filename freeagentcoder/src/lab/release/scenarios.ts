@@ -318,7 +318,7 @@ export const SCENARIOS: Scenario[] = [
         continues: 2,
         minutes: 25,
         graders: [
-            { type: 'kept', label: 'Every class, font and working its pages use is still there' },
+            { type: 'kept', label: 'Every class, font, working and line of text its pages had is still there' },
             { type: 'imports', label: 'Every import is there' },
             { type: 'command', label: 'Builds', command: 'npm install --no-audit --no-fund && npm run build', timeout: 600 },
             { type: 'page', label: 'The built site is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },

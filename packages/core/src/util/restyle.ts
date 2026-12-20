@@ -5,10 +5,10 @@
  */
 
 const BETTER =
-  /\b(?:improve|enhance|polish|redesign|re-?style|revamp|refresh|moderni[sz]e|upgrade|beautify|elevate|refine|rework|uplift|better|nicer|prettier|premium|sleek|smooth(?:er)?|animat(?:e|ed|ion|ions)|motion|blur(?:ry)?|parallax|glass(?:morphism)?)\b/i;
+  /\b(?:improve|enhance|polish|redesign|re-?style|revamp|refresh|moderni[sz]e|modern|upgrade|beautify|elevate|refine|rework|uplift|better|nicer|prettier|premium|sleek|smooth(?:er)?|animat(?:e|ed|ion|ions)|motion|blur(?:ry)?|parallax|glass(?:morphism)?|makeover|face-?lift|new look|outdated|old-fashioned|ugly|aesthetic|stunning|beautiful|attractive|elegant|eye-catching|professional(?:-looking)?)\b|\blooks?\s+(?:so\s+|too\s+|very\s+|really\s+|kind of\s+|a bit\s+)?(?:old|dated|plain|bland|basic|boring|dull|cheap|amateur\w*|generic|bad|off)\b/i;
 const SURFACE = /\b(?:ui|ux|design|look|looks|style|styles|styling|visuals?|interface|site|website|web ?site|landing|pages?|homepage|theme|layout|feel|scroll(?:ing)?|animations?|effects?|front-?end)\b|\bui's\b/i;
 // "Make the landing page look premium" is the page that is there; "make a landing page" is a new one.
-const NEW = /\b(?:build|create|make|start|generate|scaffold)\s+(?:me\s+|us\s+)?(?:a|an|another)\s+(?:\w+\s+){0,3}(?:site|website|app|page|landing|project)\b/i;
+const NEW = /\b(?:build|create|make|start|generate|scaffold|add)\s+(?:me\s+|us\s+)?(?:a|an|another)\s+(?:\w+\s+){0,3}(?:site|website|app|page|landing|project)\b/i;
 
 /** The request asks to make an existing site look or move better, not to build a new one. */
 export function asksRestyle(prompt: string): boolean {
@@ -130,4 +130,34 @@ export function lostWorkings(before: string, after: string): string[] {
   const now = workings(after);
   const { code } = split(after);
   return [...[...had.props].filter((name) => !now.props.has(name)), ...[...had.names].filter((name) => !new RegExp(`\\b${name}\\b`).test(code))];
+}
+
+/** Text between a ">" and a "<" that is really code (a comparison in a script), not words on the page. */
+const CODE_LIKE = /[;=()[\]]|&&|\|\||\b[a-z]\w*\.[a-z]\w*/;
+
+/** The words a page shows, as plain lower-case words: tags, code, arrows and emoji left out. */
+function plainWords(text: string): string {
+  return text
+    .replace(/&(?:nbsp|amp|mdash|ndash|apos|quot|rsquo|lsquo|ldquo|rdquo);/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * The lines of text a page shows that a new version no longer shows anywhere: a heading, a sentence, a button's words.
+ * Short labels (one word) are left out, and so are arrows and emoji that turned into icons. 20 Dec: "only change the
+ * UI" came back with the home page's headline rewritten as "Your library, restyled."
+ */
+export function lostWords(before: string, after: string): string[] {
+  // Inline tags and {" "} join the words around them: "Your library, <span>reimagined</span>." is one line.
+  const joined = (source: string) => source.replace(/\{\s*["'`]\s*["'`]\s*\}/g, ' ').replace(/<\/?(?:span|strong|em|b|i|u|mark|small|br|sup|sub|wbr)\b[^>]*>/gi, ' ');
+  const shown = (source: string) =>
+    [...joined(source).matchAll(/>([^<>{}]*\p{L}[^<>{}]*)</gu)].map((m) => m[1]!.replace(/\s+/g, ' ').trim()).filter((line) => line.length >= 12 && line.includes(' ') && !CODE_LIKE.test(line));
+  // Text split across tags or {" "} reads as one run: the page's words in order.
+  const now = ` ${plainWords(after.replace(/\{\s*["'`]\s*["'`]\s*\}/g, ' ').replace(/<[^>]*>/g, ' '))} `;
+  return [...new Set(shown(before))].filter((line) => {
+    const words = plainWords(line);
+    return words && !now.includes(` ${words} `);
+  });
 }

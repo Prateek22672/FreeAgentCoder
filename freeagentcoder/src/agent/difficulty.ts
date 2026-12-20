@@ -1,3 +1,4 @@
+import { asksRestyle } from '@agentic/core';
 import { asAskedNow } from './ruledOut';
 /**
  * How hard a task is, beyond quick or deep: a hard task starts on the strongest models with deeper thinking from
@@ -32,6 +33,8 @@ const DEMANDING: [RegExp, string][] = [
 /** A short look-and-feel edit: "make the login button blue" names sign-in but is not sign-in work. */
 const COSMETIC = /\b(?:colou?rs?|fonts?|text|label|wording|typo|spacing|padding|margins?|align\w*|icons?|styles?|css|size|bigger|smaller|position|rename|red|blue|green|black|white|gr[ae]y|orange|purple|pink|yellow|dark|light)\b/i;
 /** Something new is being made: "add dark mode and Google sign-in" is sign-in work, look words or not. */
+/** A restyle of the whole site, not one button: "improve the UI of my website". */
+const WHOLE_SITE = /\b(?:whole|entire|complete(?:ly)?|full|all|every|overall|website|site|ui|ux|design|pages)\b/i;
 const ADDING = /\b(?:add|adding|build|implement|create|integrate|set ?up|enable|support|connect)\b/i;
 const ASKED_HARD = /\b(?:think (?:hard|carefully|deeply)|carefully|complex|complicated|tricky|hard (?:problem|bug|task))\b/i;
 const SPEC_FILE = /\.(?:pdf|docx?|md|txt|odt|rtf)$/i;
@@ -68,6 +71,8 @@ export function gradeTask(input: GradeInput): { grade: Grade; reason: string } {
     const words = input.prompt.split(/\s+/).filter(Boolean).length;
     if (COSMETIC.test(input.prompt) && !ADDING.test(input.prompt) && words <= 20 && !input.correction) {return { grade: 'standard', reason: '' };}
 
+    // A new look for a whole finished site, kept working: weaker models rewrote its pages and lost how they worked (20 Dec).
+    if (asksRestyle(input.prompt) && WHOLE_SITE.test(input.prompt)) {return hard('a new look for a finished site, without breaking it');}
     const risky = RISKY.filter(([re]) => re.test(text)).map(([, name]) => name);
     if (risky.length) {return hard(risky.slice(0, 2).join(' and '));}
     const demanding = DEMANDING.filter(([re]) => re.test(text)).map(([, name]) => name);
