@@ -50,6 +50,8 @@ export type Grader =
     | { type: 'says'; label: string; prompt: number; contains: string[] }
     /** The newest PDF it made: each item said somewhere in it ("7.5%|7.5 %"), at least `pages` pages, and no text printed over other text. */
     | { type: 'document'; label: string; contains: string[]; pages?: number }
+    /** No class a stylesheet defined at the start that the pages still use, and no font face, has gone. */
+    | { type: 'kept'; label: string }
     /** How much the whole scenario may use. */
     | { type: 'limit'; label: string; tokens?: number; minutes?: number; pauses?: number };
 
@@ -59,6 +61,11 @@ export interface Scenario {
     prompts: string[];
     /** Files the folder starts with. */
     seed?: Record<string, string>;
+    /**
+     * An environment variable that has to be set for the scenario to run: one that starts from a person's own project
+     * names its folder there, so their code never enters this repository.
+     */
+    needs?: string;
     /** Files only the grading sees, written after the work: a model that can read its grader works to it. */
     graderFiles?: Record<string, string>;
     continues: number;
@@ -170,6 +177,33 @@ export function starter(id: string): Record<string, string> {
     return files;
 }
 
+const LEFT_OUT = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'coverage', '.DS_Store', '__MACOSX', '.freeagentcoder']);
+const TEXT = /\.(?:[cm]?[jt]sx?|json|css|scss|html?|md|txt|svg|ya?ml|toml|py|sql|prisma|gitignore|example|env\.example|lock|cjs|mjs|vue|svelte|astro|xml|webmanifest)$|^[^.]+$/i;
+
+/**
+ * A folder outside this repository as a seed (a person's own project, for a measured run): text files as they are,
+ * others as base64. Never its secrets (.env files), dependencies, builds, history or archives.
+ */
+export function folderSeed(root: string): Record<string, string> {
+    const files: Record<string, string> = {};
+    const add = (relative: string) => {
+        for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
+            const name = relative ? `${relative}/${entry.name}` : entry.name;
+            if (LEFT_OUT.has(entry.name) || (/^\.env/i.test(entry.name) && !/\.example$/i.test(entry.name)) || /\.zip$/i.test(entry.name)) {
+                continue;
+            }
+            if (entry.isDirectory()) {
+                add(name);
+            } else {
+                const bytes = readFileSync(path.join(root, name));
+                files[name] = TEXT.test(entry.name) ? bytes.toString('utf8') : `base64:${bytes.toString('base64')}`;
+            }
+        }
+    };
+    add('');
+    return files;
+}
+
 /** Runs report.py and checks each region once with its right total, and the grand total. Written only for grading. */
 export const CSV_CHECK = `import re, subprocess, sys
 run = subprocess.run([sys.executable, 'report.py'], capture_output=True, text=True, timeout=60)
@@ -269,6 +303,30 @@ process.exit(missing.length ? 1 : 0);
 `;
 
 export const SCENARIOS: Scenario[] = [
+    {
+        // A person's own finished site made better to look at (20 Dec: a real one used 7.7M tokens and came back worse,
+        // with classes its pages used deleted). Their words, as they asked. The site never enters this repository: set
+        // FAC_RESTYLE_FROM to its folder.
+        id: 'restyle-own',
+        title: "Improve the look of a person's own finished site, changing only the UI",
+        needs: 'FAC_RESTYLE_FROM',
+        get seed() {
+            const from = process.env.FAC_RESTYLE_FROM;
+            return from ? folderSeed(from) : {};
+        },
+        prompts: ['Improve the UI of this website completely: make it aesthetic and creative. Only change the UI, and make sure nothing breaks. Run it locally.'],
+        continues: 2,
+        minutes: 25,
+        graders: [
+            { type: 'kept', label: 'Every class its pages use and every font are still there' },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'command', label: 'Builds', command: 'npm install --no-audit --no-fund && npm run build', timeout: 600 },
+            { type: 'page', label: 'The built site is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
+            { type: 'used', label: 'It used the motion kit', tool: 'add_motion', warn: true },
+            { type: 'limit', label: 'Within 1M tokens, 20 minutes, one pause', tokens: 1_000_000, minutes: 20, pauses: 1 },
+            { type: 'limit', label: 'Aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
+        ],
+    },
     {
         // First and quick: no model, no tokens, so a broken check shows up in a minute, not after an hour.
         id: 'zip-chore',

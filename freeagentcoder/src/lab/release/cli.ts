@@ -343,7 +343,11 @@ async function main(): Promise<number> {
         }
         options.only = gateScenarios(lastRun);
     }
-    const scenarios = SCENARIOS.filter((s) => !options.only || options.only.includes(s.id));
+    const unset = SCENARIOS.filter((s) => s.needs && !process.env[s.needs]);
+    const scenarios = SCENARIOS.filter((s) => (!options.only || options.only.includes(s.id)) && !unset.includes(s));
+    for (const s of unset.filter((s) => options.only?.includes(s.id))) {
+        console.log(`Skipped ${s.id}: set ${s.needs} first.`);
+    }
     if (!scenarios.length) {
         throw new Error(`No scenario called ${options.only?.join(', ')}. There are: ${SCENARIOS.map((s) => s.id).join(', ')}.`);
     }

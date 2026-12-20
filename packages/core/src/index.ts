@@ -110,5 +110,5 @@ export { pageReloads, ROUTE_INSTEAD } from './util/routerImports';
 export { fieldIssues, type FieldIssue } from './util/fields';
 export { emojiIn, emojiProblem } from './util/emoji';
 export { designBrief, readSiteDesign, type SiteDesign } from './util/siteDesign';
-export { isStyleFile, styleProblem } from './util/styleKeep';
+export { definedClasses, isStyleFile, styleProblem, usedWords } from './util/styleKeep';
 export { asksRestyle, asksUiOnly, notUiCommand, notUiFile } from './util/restyle';

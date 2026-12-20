@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LabTurn } from '../recorder';
-import { grade, limitProblems, promptTurns, totals, zipProblems } from './grade';
+import { grade, limitProblems, lostStyles, promptTurns, totals, zipProblems } from './grade';
 import { CONTINUE_PROMPT, sameFolder, type ReleaseResult } from './job';
 import { compareReports, compareVersions, exitCode, pickBaseline, reportMarkdown, scenarioPassed, type ReleaseReport, type ScenarioReport } from './report';
-import { SCENARIOS, type Scenario } from './scenarios';
+import { folderSeed, SCENARIOS, type Scenario } from './scenarios';
 
 const turn = (prompt: string, extra: Partial<LabTurn> = {}): LabTurn => ({
     prompt,
@@ -62,6 +62,35 @@ describe('grading the turns', () => {
             "the project's package.json or index.html is not in it",
         ]);
         expect(zipProblems([], 'new2')).toEqual(['the zip is empty']);
+    });
+
+    it('finds classes the pages still use and fonts a restyle took away, and nothing else', () => {
+        const before = {
+            'src/index.css': '@font-face { font-family: "Fernhill Sans"; src: url(f.woff2); }\n.eyebrow { letter-spacing: .2em } .card-ink { color: red } .old { color: blue }',
+            'src/App.jsx': 'export default () => <p className="eyebrow">Hi</p>;',
+            'public/logo.png': 'base64:AAAA',
+        };
+        // .old is no longer used and may go; .card-ink is built at run time (card-${tone}) and has to stay.
+        const after = {
+            'src/index.css': '.fresh { color: green }',
+            'src/App.jsx': 'export default ({ tone }) => <p className={`eyebrow card-${tone}`}>Hi</p>;',
+        };
+        expect(lostStyles(before, after)).toEqual({ classes: ['eyebrow', 'card-ink'], fonts: ['Fernhill Sans'] });
+        expect(lostStyles(before, { ...after, 'src/index.css': `${before['src/index.css']}\n.fresh { color: green }` })).toEqual({ classes: [], fonts: [] });
+    });
+
+    it('seeds a project from a folder outside the repository without its secrets, builds or history', () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'fac-seed-'));
+        for (const dir of ['src', 'node_modules/x', '.git', 'dist']) {
+            mkdirSync(path.join(root, dir), { recursive: true });
+        }
+        writeFileSync(path.join(root, 'src/App.jsx'), 'export default 1;\n');
+        writeFileSync(path.join(root, 'logo.png'), Buffer.from([137, 80, 78, 71]));
+        for (const file of ['.env', '.env.local', 'old.zip', 'node_modules/x/i.js', '.git/HEAD', 'dist/a.js']) {
+            writeFileSync(path.join(root, file), 'secret');
+        }
+        writeFileSync(path.join(root, '.env.example'), 'API_URL=\n');
+        expect(folderSeed(root)).toEqual({ 'src/App.jsx': 'export default 1;\n', 'logo.png': 'base64:iVBORw==', '.env.example': 'API_URL=\n' });
     });
 
     it('grades a folder as the agent left it', async () => {

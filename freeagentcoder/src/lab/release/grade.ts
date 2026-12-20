@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { brokenImports, emojiIn, fieldIssues, wiringIssues } from '@agentic/core';
+import { brokenImports, definedClasses, emojiIn, fieldIssues, isStyleFile, usedWords, wiringIssues } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
@@ -306,6 +306,52 @@ async function newestFile(root: string, ext: string): Promise<string | undefined
     return best?.file;
 }
 
+const MARKUP = /\.(?:[cm]?[jt]sx?|html?|vue|svelte|astro|mdx)$/i;
+const FONT_FACE = /@font-face\s*\{[^}]*?font-family\s*:\s*["']?([^"';}]+)/gi;
+
+/**
+ * What a change to a site's look lost, from its files before and after (path → text): classes a stylesheet defined at
+ * the start that the pages still use and no stylesheet defines now, and font faces no longer named anywhere in the
+ * styles or pages. 20 Dec: a real restyle deleted seven classes the pages used, and its font.
+ */
+export function lostStyles(before: Record<string, string>, after: Record<string, string>): { classes: string[]; fonts: string[] } {
+    const css = (files: Record<string, string>) => Object.entries(files).filter(([file, text]) => isStyleFile(file) && !text.startsWith('base64:')).map(([, text]) => text);
+    const had = new Set(css(before).flatMap((text) => [...definedClasses(text).keys()]));
+    const has = new Set(css(after).flatMap((text) => [...definedClasses(text).keys()]));
+    const words = new Set<string>();
+    const prefixes = new Set<string>();
+    for (const [file, text] of Object.entries(after)) {
+        if (MARKUP.test(file) && !text.startsWith('base64:')) {
+            const used = usedWords(text);
+            used.words.forEach((w) => words.add(w));
+            used.prefixes.forEach((p) => prefixes.add(p));
+        }
+    }
+    const classes = [...had].filter((name) => !has.has(name) && (words.has(name) || [...prefixes].some((p) => name.startsWith(p))));
+    const faces = [...new Set(css(before).flatMap((text) => [...text.matchAll(FONT_FACE)].map((m) => m[1]!.trim())))];
+    const now = Object.entries(after).filter(([file]) => isStyleFile(file) || MARKUP.test(file)).map(([, text]) => text).join('\n').toLowerCase();
+    return { classes, fonts: faces.filter((face) => !now.includes(face.toLowerCase())) };
+}
+
+/** A project's text files as the agent left them (path → text), its dependencies and builds left out. */
+async function textFiles(root: string): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    const walk = async (dir: string): Promise<void> => {
+        for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (!SKIPPED.has(entry.name)) {
+                    await walk(full);
+                }
+            } else if (isStyleFile(entry.name) || MARKUP.test(entry.name)) {
+                out[path.relative(root, full).replace(/\\/g, '/')] = await fs.readFile(full, 'utf8').catch(() => '');
+            }
+        }
+    };
+    await walk(root);
+    return out;
+}
+
 async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]): Promise<Omit<CheckOutcome, 'label'>> {
     const { root, scenario, result } = input;
     const answered = promptTurns(result.turns);
@@ -340,6 +386,11 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
                 return { passed: false, detail: 'the prompt never ran' };
             }
             return { passed: !changed.length, detail: changed.length ? `it changed ${changed.slice(0, 4).join(', ')}` : undefined };
+        }
+        case 'kept': {
+            const lost = lostStyles(scenario.seed ?? {}, await textFiles(root));
+            const said = [lost.classes.length ? `classes the pages use are gone: ${lost.classes.slice(0, 8).join(', ')}` : '', lost.fonts.length ? `fonts gone: ${lost.fonts.join(', ')}` : ''].filter(Boolean);
+            return { passed: !said.length, detail: said.join('; ') || undefined };
         }
         case 'imports': {
             const workspace = new LocalWorkspace(root);
