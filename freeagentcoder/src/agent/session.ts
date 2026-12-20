@@ -116,8 +116,12 @@ const LOOK_NOT_NEEDED =
 const MAX_SCRIPTS_PER_PAGE = 5;
 const scriptsPerPageSpent = (target: string) =>
     `Not run: ${target} has been checked with a script ${MAX_SCRIPTS_PER_PAGE} times in this part of the task. A script shows what the page does, not why: read the code that renders the part that is wrong (the file and the function), fix it there, then check the page once without a script.`;
-/** Pages a change to a site's look reads before it changes one (see guardRead). */
-const PAGES_AT_ONCE = 3;
+/**
+ * Pages a change to a site's look reads before it changes one (see guardRead), and the reads that stay in view meanwhile.
+ * At three, a weaker model asked again and again for the fourth page instead of changing one, and stopped (20 Dec, run 2).
+ */
+const PAGES_AT_ONCE = 8;
+const KEEP_PAGES = { files: 12, chars: 64_000 };
 const DIFF_LINES = 400;
 const OUTPUT_CHARS = 8_000;
 const RESUME_PROMPT = 'Continue the task from where you stopped. (The editor resumed it automatically after a temporary problem reaching the AI providers.)';
@@ -391,6 +395,8 @@ export class AgentSession implements vscode.Disposable {
     private stopCause?: string;
     /** Pages read since the last change, in a change to a site's look (see guardRead). */
     private readonly pagesRead = new Set<string>();
+    /** Reads held back in a row by guardRead. */
+    private readsHeld = 0;
     private local?: LocalAgent;
     /** The id of the task that ran last. */
     private endedTurnId?: string;
@@ -804,6 +810,8 @@ export class AgentSession implements vscode.Disposable {
                     timeCheckAt: plan.timeCheckAt,
                     focusAfterReads: plan.focusAfterReads,
                     setupLines: plan.setupLines,
+                    // A new look works across all the site's pages: they stay in view instead of being read again and again.
+                    ...(this.taskKeepDesign ? { keepReads: KEEP_PAGES } : {}),
                 });
                 steps += outcome.steps;
                 reason = outcome.reason;
@@ -889,7 +897,7 @@ export class AgentSession implements vscode.Disposable {
         input: string,
         turnId: string,
         images?: ImagePart[],
-        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number; setupLines?: Record<string, string[]> } = {},
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number; setupLines?: Record<string, string[]>; keepReads?: { files: number; chars: number } } = {},
     ): Promise<{ reason: TurnEndReason; steps: number; error?: string }> {
         let reason: TurnEndReason = 'error';
         let steps = 0;
@@ -996,7 +1004,7 @@ export class AgentSession implements vscode.Disposable {
         input: string,
         turnId: string,
         images: ImagePart[] | undefined,
-        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number; setupLines?: Record<string, string[]> },
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number; setupLines?: Record<string, string[]>; keepReads?: { files: number; chars: number } },
         reason: TurnEndReason,
         steps: number,
         error: string | undefined,
@@ -2235,8 +2243,10 @@ export class AgentSession implements vscode.Disposable {
             return undefined;
         }
         const key = path.resolve(abs).toLowerCase();
-        if (this.pagesRead.has(key) || this.pagesRead.size < PAGES_AT_ONCE) {
+        // Said twice in a row and asked again: it goes through, so the rule never stops a task.
+        if (this.pagesRead.has(key) || this.pagesRead.size < PAGES_AT_ONCE || ++this.readsHeld > 2) {
             this.pagesRead.add(key);
+            this.readsHeld = 0;
             return undefined;
         }
         const read = [...this.pagesRead].map((p) => path.basename(p)).join(', ');

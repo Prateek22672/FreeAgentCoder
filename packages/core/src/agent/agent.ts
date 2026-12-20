@@ -39,7 +39,7 @@ import {
 import { PermissionPolicy, type ApprovalDecision, type ApprovalRequest } from './permissions';
 import { CheckpointStore, FileReadTracker, type UndoResult } from './state';
 import { extractTextToolCalls } from './textcalls';
-import { NOT_READ_AGAIN, requestView, timesToldInView, wholeReadInView } from './view';
+import { NOT_READ_AGAIN, requestView, timesToldInView, wholeReadInView, type ReadKeep } from './view';
 import { contractNote } from './contract';
 import { fakeToolOutput, NUDGE_FAKE_OUTPUT, withoutFakeOutput } from './honesty';
 
@@ -143,6 +143,11 @@ export interface RunOptions {
   system?: string;
   /** Resend only this many earlier exchanges (user requests and what followed) this turn. Default: all. */
   history?: number;
+  /**
+   * How many whole reads stay in view this turn, and how much of them together. A new look for a whole site works across
+   * all its pages: with the usual six files and 28K characters, older pages fell out and were read again and again (20 Dec).
+   */
+  keepReads?: ReadKeep;
   /**
    * When the task passes its time estimate (ms since the epoch): once, the agent is told to finish what works and
    * report what is left, instead of starting over. Commands that are running are not cut short.
@@ -479,6 +484,7 @@ export class Agent {
   private turnStrong = false;
   private turnSystem?: string;
   private turnHistory?: number;
+  private turnKeepReads?: ReadKeep;
 
   constructor(private readonly opts: AgentOptions) {
     this.workspace = opts.workspace;
@@ -513,7 +519,7 @@ export class Agent {
 
   /** The estimate before calibration: characters over 3.5, of what is actually sent. */
   private rawTokens(): number {
-    return estimateRequestTokens(this.systemPrompt, requestView(this.messages), this.turnSchemas);
+    return estimateRequestTokens(this.systemPrompt, requestView(this.messages, this.turnKeepReads), this.turnSchemas);
   }
 
   /**
@@ -521,7 +527,7 @@ export class Agent {
    * definitions, the conversation (requests, replies and calls) and the tool results, scaled to contextTokens().
    */
   contextParts(): { instructions: number; tools: number; chat: number; results: number } {
-    const view = requestView(this.messages);
+    const view = requestView(this.messages, this.turnKeepReads);
     const size = (text: string) => estimateTokens(text);
     const instructions = size(this.turnSystem ?? this.systemPrompt);
     const tools = size(JSON.stringify(this.turnSchemas));
@@ -551,6 +557,7 @@ export class Agent {
     this.turnStrong = !!options.strong;
     this.turnSystem = options.system;
     this.turnHistory = options.history;
+    this.turnKeepReads = options.keepReads;
     try {
       if (this.messages.length) {
         const before = this.contextTokens();
@@ -582,6 +589,7 @@ export class Agent {
       this.turnStrong = false;
       this.turnSystem = undefined;
       this.turnHistory = undefined;
+      this.turnKeepReads = undefined;
     }
   }
 
@@ -826,7 +834,7 @@ export class Agent {
         const lastTool = [...this.messages].reverse().find((m) => m.role === 'tool' || m.role === 'assistant');
         const justFailed = lastTool?.role === 'tool' && !!(lastTool as { isError?: boolean }).isError;
         const effort: RunOptions['effort'] = escalated || ((strong || this.turnEffort === 'high') && (step === 1 || justFailed)) ? 'high' : strong || this.turnEffort === 'high' ? 'medium' : this.turnEffort;
-        const view = requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory));
+        const view = requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory), this.turnKeepReads);
         // The shared code's API as it is on disk now, so files written later use the same names (see contract.ts).
         const contract = this.turnSchemas.length ? await contractNote(this.workspace, this.messages).catch(() => undefined) : undefined;
         const stream = this.router.stream({
@@ -1320,7 +1328,7 @@ export class Agent {
     if (call.name === 'read_file') {
       const a = args as { path?: string; offset?: number; limit?: number };
       // A part of it too: the whole of it is above.
-      const ago = a.path ? wholeReadInView(this.messages, a.path) : undefined;
+      const ago = a.path ? wholeReadInView(this.messages, a.path, this.turnKeepReads) : undefined;
       if (ago !== undefined) {
         const abs = this.workspace.resolve(a.path!);
         const st = await this.workspace.stat(abs).catch(() => null);

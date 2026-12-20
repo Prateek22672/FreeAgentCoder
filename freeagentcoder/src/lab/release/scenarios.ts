@@ -52,6 +52,8 @@ export type Grader =
     | { type: 'document'; label: string; contains: string[]; pages?: number }
     /** No class a stylesheet defined at the start that the pages still use, no font face, and nothing a page works by (its handlers, state updates, calls) has gone. */
     | { type: 'kept'; label: string }
+    /** At least `min` of the pages and stylesheets the folder started with were changed: a run that changed nothing broke nothing (20 Dec, run 2). */
+    | { type: 'changed'; label: string; min: number }
     /** How much the whole scenario may use. */
     | { type: 'limit'; label: string; tokens?: number; minutes?: number; pauses?: number };
 
@@ -318,6 +320,7 @@ export const SCENARIOS: Scenario[] = [
         continues: 2,
         minutes: 25,
         graders: [
+            { type: 'changed', label: 'The look really changed: at least 3 of its pages and stylesheets', min: 3 },
             { type: 'kept', label: 'Every class, font, working and line of text its pages had is still there' },
             { type: 'imports', label: 'Every import is there' },
             { type: 'command', label: 'Builds', command: 'npm install --no-audit --no-fund && npm run build', timeout: 600 },

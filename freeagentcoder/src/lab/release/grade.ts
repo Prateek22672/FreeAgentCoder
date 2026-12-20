@@ -398,6 +398,11 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             }
             return { passed: !changed.length, detail: changed.length ? `it changed ${changed.slice(0, 4).join(', ')}` : undefined };
         }
+        case 'changed': {
+            const now = await textFiles(root);
+            const changed = Object.entries(scenario.seed ?? {}).filter(([file, text]) => (isStyleFile(file) || MARKUP.test(file)) && !text.startsWith('base64:') && now[file] !== undefined && normal(now[file]!) !== normal(text));
+            return { passed: changed.length >= grader.min, detail: `${changed.length} changed${changed.length ? ` (${changed.slice(0, 5).map(([file]) => file).join(', ')})` : ''}` };
+        }
         case 'kept': {
             const lost = lostStyles(scenario.seed ?? {}, await textFiles(root));
             const said = [
