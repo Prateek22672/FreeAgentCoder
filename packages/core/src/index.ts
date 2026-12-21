@@ -111,5 +111,5 @@ export { fieldIssues, type FieldIssue } from './util/fields';
 export { emojiIn, emojiProblem } from './util/emoji';
 export { designBrief, readSiteDesign, type SiteDesign } from './util/siteDesign';
 export { definedClasses, isStyleFile, styleProblem, usedWords } from './util/styleKeep';
-export { asksKeepLook, asksLookUnsaid, asksNewLook, asksRestyle, asksUiOnly, lostWords, lostWorkings, notUiCommand, notUiFile } from './util/restyle';
+export { asksKeepLook, asksLookUnsaid, asksNewLook, asksRestyle, asksUiOnly, lostWords, lostWorkings, madeUpClasses, notUiCommand, notUiFile } from './util/restyle';
 export { lookAnchors, lookSaid, newLookBrief, newLookChoice, recolour, remapColour, siteAnchors, swapFonts, whyLook, type LookAnchors } from './util/newLook';

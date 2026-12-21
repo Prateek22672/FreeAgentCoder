@@ -1,4 +1,4 @@
-import { existsSync, promises as fs, readFileSync, statSync } from 'node:fs';
+import { existsSync, promises as fs, readdirSync, readFileSync, statSync } from 'node:fs';
 import { documentCheckTool, pageTexts, type VisualReview } from '../attachments/docCheck';
 import { checkApi, checkApiTool } from './apiContract';
 import { githubTool } from './githubTool';
@@ -14,6 +14,8 @@ import {
     lineDiff,
     lostWords,
     lostWorkings,
+    madeUpClasses,
+    isStyleFile,
     notUiCommand,
     notUiFile,
     type AgentEvent,
@@ -2256,6 +2258,31 @@ export class AgentSession implements vscode.Disposable {
         return `Not read yet: change the look one page at a time. You have read ${read} and changed none of them; change one now, and read ${path.basename(abs)} after that.`;
     }
 
+    /** Every stylesheet of the site as it is now, for the classes it styles. */
+    private siteCss(folder: string): string {
+        const sheets: string[] = [];
+        const walk = (dir: string, depth: number): void => {
+            if (depth > 6 || sheets.length >= 40) {
+                return;
+            }
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+                if (entry.isDirectory()) {
+                    if (!/^(?:node_modules|dist|build|out|coverage|\..*)$/.test(entry.name)) {
+                        walk(path.join(dir, entry.name), depth + 1);
+                    }
+                } else if (isStyleFile(entry.name)) {
+                    sheets.push(readFileSync(path.join(dir, entry.name), 'utf8'));
+                }
+            }
+        };
+        try {
+            walk(path.join(this.localRoot ?? '', folder), 0);
+        } catch {
+            // A folder that cannot be read: what was read so far.
+        }
+        return sheets.join('\n');
+    }
+
     /**
      * A page that was there before the task keeps how it works: its handlers, state, hooks, requests and calls. In a change
      * to the look always, unless the person asked to remove something; in other tasks once a page, unless the request is
@@ -2285,6 +2312,11 @@ export class AgentSession implements vscode.Disposable {
         if (lost.length && (keep || !this.workingsWarned.has(key))) {
             this.workingsWarned.add(key);
             return `Not written: it would drop ${lost.slice(0, 8).join(', ')} from ${file}, which is how the page works. Keep every handler, state update, hook and call as it is, change the markup and classes around them, and send it again.`;
+        }
+        const made = keep ? madeUpClasses(before, content, this.siteCss(keep.folder)) : [];
+        if (made.length) {
+            const named = made.slice(0, 6).map((m) => `${m.made} (the page had ${m.instead})`).join(', ');
+            return `Not written: no stylesheet has ${named}, so those parts of ${file} would show unstyled. Keep the class the page already had (its look comes from the stylesheet, and the new colours and fonts are already in it), or add the new rule to the stylesheet first.`;
         }
         const words = keep?.uiOnly && !/\b(?:copy|wording|words|text|headlines?|content|rewrite|rephrase)\b/i.test(request) ? lostWords(before, content) : [];
         if (words.length) {

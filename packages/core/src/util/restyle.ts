@@ -1,3 +1,5 @@
+import { definedClasses } from './styleKeep';
+
 /**
  * Changing the look of a site that already exists ("improve the UI of my site, only the UI, don't break anything"). On
  * 20 Dec 2026 a real user's run of this took 7.7M tokens and left the site worse: it rewrote the stylesheet, reordered
@@ -158,6 +160,63 @@ export function lostWorkings(before: string, after: string): string[] {
   const now = workings(after);
   const { code } = split(after);
   return [...[...had.props].filter((name) => !now.props.has(name)), ...[...had.names].filter((name) => !new RegExp(`\\b${name}\\b`).test(code))];
+}
+
+/** How often each class is named in a page's class="…" and className={…}. */
+function classCounts(source: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  const add = (text: string) => {
+    for (const name of text.replace(/\$\{[^}]*\}/g, ' ').split(/\s+/)) if (/^[A-Za-z_-][\w:./[\]#%-]*$/.test(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
+  };
+  for (const m of source.matchAll(/\bclass(?:Name)?\s*=\s*(?:"([^"]*)"|'([^']*)'|\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\})/g)) {
+    if (m[3] === undefined) add(m[1] ?? m[2] ?? '');
+    else for (const s of m[3].matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g)) add(s[1] ?? s[2] ?? s[3] ?? '');
+  }
+  return counts;
+}
+
+/** A utility that takes a colour: text-clay, bg-ink/40, border-t-clay. */
+const COLOUR_UTILITY = /^(text|bg|border(?:-[trblxy])?|from|via|to|ring|fill|stroke|decoration|accent|caret|outline|divide|placeholder)-([a-z][a-z-]*?)(?:\/\d+)?$/;
+/** What may follow those prefixes that is not one of the site's colours. */
+const NOT_A_COLOUR =
+  /^(?:white|black|transparent|current|inherit|xs|sm|base|lg|xl|left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|none|solid|dashed|dotted|double|hidden|cover|contain|auto|fixed|local|scroll|no-repeat|repeat|repeat-x|repeat-y|top|bottom|inset|offset|collapse|separate|thin|medium|thick|reverse|opacity|(?:gradient|linear|radial|conic|clip|origin|blend|repeat)-.*)$/;
+/** First words of Tailwind's own utilities: a site's .shadow-soft does not make shadow-lg made up. */
+const TAILWIND_FIRST = /^(?:text|bg|border|flex|grid|from|via|to|ring|shadow|font|leading|tracking|rounded|p|m|w|h|gap|space|min|max|items|justify|self|content|order|col|row|top|left|right|bottom|inset|z|opacity|transition|duration|ease|delay|animate|scale|rotate|translate|skew|blur|backdrop|drop|overflow|object|aspect|list|whitespace|break|line|underline|decoration|outline|fill|stroke|divide|cursor|select|pointer|sr|not|snap|scroll|mix|size|basis|grow|shrink)$/;
+
+/**
+ * Classes a change to a page made up: put where a class the site styles was, under the same kind of name, and styled by
+ * nothing. 21 Dec: a restyle turned "eyebrow glass-chip" into "eyebrow-mono", "btn-light" into "btn-signal" and
+ * "text-clay" into "text-signal"; none of the three exists, so twelve elements came out unstyled. `css` is the site's
+ * stylesheets as they are now.
+ */
+export function madeUpClasses(before: string, after: string, css: string): { made: string; instead: string }[] {
+  const styles = [...after.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]!);
+  const defined = definedClasses([css, ...styles].join('\n'));
+  const colours = new Set([...css.matchAll(/--color-([\w-]+?)(?:-\d+)?\s*:/g)].map((m) => m[1]!));
+  const had = classCounts(before);
+  const has = classCounts(after);
+  const gone = [...had].filter(([name, count]) => (has.get(name) ?? 0) < count).map(([name]) => name);
+  const out: { made: string; instead: string }[] = [];
+  for (const [name] of has) {
+    if (had.has(name) || defined.has(name) || /[:[\]]/.test(name)) continue;
+    const colour = COLOUR_UTILITY.exec(name);
+    if (colour) {
+      // One of the site's colours swapped for a colour it does not have.
+      if (colours.has(colour[2]!) || NOT_A_COLOUR.test(colour[2]!)) continue;
+      const swapped = gone.find((old) => {
+        const was = COLOUR_UTILITY.exec(old);
+        return was && was[1] === colour[1] && colours.has(was[2]!);
+      });
+      if (swapped) out.push({ made: name, instead: swapped });
+      continue;
+    }
+    // One of the site's own component classes swapped for a look-alike.
+    const family = name.split('-')[0]!;
+    if (TAILWIND_FIRST.test(family)) continue;
+    const swapped = gone.find((old) => old.split('-')[0] === family && defined.has(old));
+    if (swapped) out.push({ made: name, instead: swapped });
+  }
+  return out;
 }
 
 /** Text between a ">" and a "<" that is really code (a comparison in a script), not words on the page. */
