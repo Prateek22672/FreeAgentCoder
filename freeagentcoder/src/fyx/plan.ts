@@ -66,7 +66,8 @@ export interface FyxPlan {
 /** Requests that ask for judgement, code or explanation go to the model, even if they mention a chore. */
 const NEEDS_A_MODEL =
     // A question is not a chore: "still how much time to complete the project and run it locally" started the dev server.
-    /\bhow\s+(?:much|long|many|far)\b|\bstill\b|\bwhen\b|\b(?:is|are|did|has|have)\s+(?:it|you|this|the)\b|\bdone\s*\?|\b(fix|bug|error|why|explain|how (do|does|can|to)|implement|refactor|design|component|page|function|class|test cases?|write (a|an|the|some)|review|optimi[sz]e|improve|debug|migrate|convert .* to|translate|summari[sz]e|then|after that|and also)\b/i;
+    // Nor is a site's look: "a completely new look: different colours and fonts … Run it locally" only started it (21 Dec).
+    /\bhow\s+(?:much|long|many|far)\b|\bstill\b|\bwhen\b|\b(?:is|are|did|has|have)\s+(?:it|you|this|the)\b|\bdone\s*\?|\b(fix|bug|error|why|explain|how (do|does|can|to)|implement|refactor|design|component|page|function|class|test cases?|write (a|an|the|some)|review|optimi[sz]e|improve|debug|migrate|convert .* to|translate|summari[sz]e|then|after that|and also)\b|\b(?:look|looks|colou?rs?|fonts?|ui|ux|theme|aesthetic|creative|re-?design|re-?style|makeover|animations?)\b/i;
 const MAX_WORDS = 28;
 /**
  * Signs that a message is not a chore: it hands over a path ("flutter zip is here: C:\\…\\flutter.zip" was

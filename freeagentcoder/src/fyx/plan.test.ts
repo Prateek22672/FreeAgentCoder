@@ -332,6 +332,14 @@ describe('planFyx: questions are not chores', () => {
         expect(planFyx('done?', win)).toBeUndefined();
         expect(planFyx('run the website locally', win)?.kind).toBe('run-dev');
     });
+
+    it('leaves a change to the look to the model, even when it ends with running it', () => {
+        // The release check, 21 Dec: this only started the dev server, with no model and nothing changed.
+        expect(planFyx('Give this website a completely new look: different colours and fonts, aesthetic and creative. Only change the UI, and make sure nothing breaks. Run it locally.', win)).toBeUndefined();
+        expect(planFyx('change the fonts and run it', win)).toBeUndefined();
+        expect(planFyx('make the UI creative and run it locally', win)).toBeUndefined();
+        expect(planFyx('install the packages and run it locally', win)?.kind).toBeDefined();
+    });
 });
 
 describe('planFyx: one-word questions about the running app', () => {

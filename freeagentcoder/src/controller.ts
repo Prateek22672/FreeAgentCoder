@@ -2513,6 +2513,10 @@ export class Controller implements vscode.Disposable {
     }
 
     private async fyxPlan(cwd: string, prompt: string): Promise<FyxPlan | undefined> {
+        // A site's look is never a chore, not even one learned or shared that ends the same way ("… run it locally").
+        if (asksRestyle(prompt)) {
+            return undefined;
+        }
         try {
             const context = await this.fyxContext(cwd);
             const format = wantsChatExport(prompt);
