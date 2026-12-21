@@ -41,7 +41,7 @@ import { completionReview, gateResults, onlyChecks } from './gates';
 import { DOCUMENT_EDIT_ID, type GateResult, type Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
 import { BrowserDriver, browserTool } from '../preview/browserDriver';
-import { checkPageTool, NOT_NEEDED, pageCheckKey, pageFeedback, pageProblem, testAppTool, type PagePreviews } from '../preview/pages';
+import { checkPageTool, NOT_LOADED_AGAIN, NOT_NEEDED, pageCheckKey, pageFeedback, pageProblem, testAppTool, type PagePreviews } from '../preview/pages';
 import { describePressReport, pressProblems, type PressProgress } from '../preview/pressTest';
 import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
 import { projectSnapshot } from './projectSnapshot';
@@ -1589,8 +1589,9 @@ export class AgentSession implements vscode.Disposable {
     private toolEnd(turnId: string, event: ToolEndEvent): void {
         const raw = event.result.display;
         const ok = !event.result.isError;
-        // Answered without loading anything: not a check, so the review at the end still opens the app.
-        const looked = event.result.summary !== NOT_NEEDED;
+        // Answered without loading anything: not a check, so the review at the end still opens the app. A repeat refused
+        // with nothing changed is not a check either: what the last one found still stands.
+        const looked = event.result.summary !== NOT_NEEDED && event.result.summary !== NOT_LOADED_AGAIN;
         if (ok && looked) {
             this.taskTools.add(event.call.name);
         }

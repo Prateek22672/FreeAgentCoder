@@ -25,8 +25,10 @@ const KIT_MARK = 'fx/fx.js';
 
 /** The kit's colours, taken from the site's own: its accent for the progress line, its tints for the orbs and the glass. */
 function siteColours(design: SiteDesign): string {
-  const accent = design.accent;
-  if (!accent) return '';
+  // A black-and-white site leads with black (or white): its text colour, never the kit's own rust (21 Dec, a new look
+  // in black pills got a rust scroll line).
+  const named = design.colours.find((c) => /accent|primary|brand|cta/i.test(c.name))?.value;
+  const accent = design.accent ?? parseColour(named ?? '')?.hex ?? design.ink ?? (design.dark ? '#f4f4f5' : '#111111');
   const second =
     design.colours
       .map((c) => parseColour(c.value)?.hex)

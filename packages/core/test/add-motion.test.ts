@@ -144,6 +144,10 @@ describe('add_motion', () => {
     // Its own stylesheet is never touched; every file written can be undone.
     expect(await text(root, 'src/index.css')).toBe(SITE['src/index.css']);
     expect(recorded.map((f) => path.relative(root, f).replace(/\\/g, '/')).sort()).toEqual(['index.html', 'src/fx/fx.css', 'src/fx/fx.js', 'src/main.jsx']);
+    // The kit's sheet is not the site's design: read again, the site has the same stylesheets and accent.
+    const after = (await readSiteDesign(new LocalWorkspace(root)))!;
+    expect(after.stylesheets).toEqual(['src/index.css']);
+    expect(after.accent).toBe('#c2410c');
 
     // Called again, it brings nothing in twice.
     await run(root, { page: ['progress'] });
@@ -167,6 +171,17 @@ describe('add_motion', () => {
     expect(css).toContain('--fx-accent: #7c3aed;');
     expect(css).toContain('--fx-glass: rgba(255, 255, 255, 0.06);');
     expect(css).toContain('--fx-orb-opacity: 0.32;');
+  });
+
+  it('colours a black-and-white site in its own black, not the kit\'s rust', async () => {
+    const page = '<!doctype html>\n<html>\n<head>\n  <title>Mono</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body><main><h1>Mono</h1></main></body>\n</html>\n';
+    const root = await project({ 'index.html': page, 'style.css': ':root { --color-ink: #0c0c0c; --color-paper: #ffffff; }\nbody { background: #ffffff; color: #0c0c0c; }\n.btn { background: #0c0c0c; color: #ffffff; }\n' });
+    const { result } = await run(root);
+    expect(result.isError).toBeFalsy();
+    const css = await text(root, 'fx/fx.css');
+    // The kit's own default stays at the top; the site's colours, written after it, win.
+    expect(css).toContain('--fx-accent: #0c0c0c;');
+    expect(css.lastIndexOf('--fx-accent: #0c0c0c;')).toBeGreaterThan(css.indexOf('--fx-accent: #b4553d;'));
   });
 
   it('switches a Next.js site on from its root layout, through a small client component', async () => {

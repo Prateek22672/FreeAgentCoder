@@ -56,6 +56,9 @@ export function remapColour(hex: string, from: LookAnchors, to: LookAnchors, rea
   return hexOf(between(rgbOf(to[best.a]!)!, rgbOf(to[best.b]!)!, best.t));
 }
 
+/** Asked for a look without colour: black and white, monochrome, minimal. */
+const MONO = /\b(?:black\s*(?:and|&|n)\s*white|b\s*&\s*w|mono(?:chrome)?|minimal(?:ist)?|gr[ae]yscale|no\s+colou?rs?)\b/i;
+
 /** The old look's anchors, read from the site, with what a light or dark page usually has where it says nothing. */
 export function siteAnchors(site: Pick<SiteDesign, 'page' | 'ink' | 'accent' | 'dark' | 'colours'>): LookAnchors | undefined {
   if (!site.accent) return undefined;
@@ -85,7 +88,10 @@ export function newLookChoice(site: Pick<SiteDesign, 'accent' | 'fonts' | 'dark'
   const unlike = sameMode.filter((r) => hueFamily(r.palette.accent) !== nowHue && r.fonts.heading.toLowerCase() !== nowFont && r.fonts.body.toLowerCase() !== nowFont);
   const whiteText = site.accent && rgbOf(site.accent) ? luminance(rgbOf(site.accent)!) < 0.3 : false;
   const readable = whiteText ? unlike.filter((r) => rgbOf(r.palette.onAccent) && luminance(rgbOf(r.palette.onAccent)!) > 0.6) : unlike;
-  const pool = readable.length ? readable : unlike.length ? unlike : sameMode.length ? sameMode : usable;
+  // "Different colours" for a site that has a colour means another colour, not none: black and white only when asked
+  // (21 Dec: 7books' rust became black pills on white, clean but flatter than it was).
+  const coloured = MONO.test(brief) || nowHue === 'neutral' ? readable : readable.filter((r) => hueFamily(r.palette.accent) !== 'neutral');
+  const pool = coloured.length ? coloured : readable.length ? readable : unlike.length ? unlike : sameMode.length ? sameMode : usable;
   const hueOf = (id: string) => hueFamily(pool.find((r) => r.id === id)?.palette.accent ?? '');
   return chooseDesign('new-look', seed, pool.map((ref) => ({ ref, score: fitOf(ref, profile, brief).score })), hueOf);
 }

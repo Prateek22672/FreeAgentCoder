@@ -376,6 +376,31 @@ describe('a task through the session', async () => {
     );
 
     it.skipIf(!browser)(
+        'counts a refused repeat as no look at all: the clean check before it stands',
+        async () => {
+            // 21 Dec: a new look with every check clean was put back as "still showing errors" after one such refusal.
+            const page = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trips</title><h1>Your trips</h1>';
+            const task = start(
+                [
+                    call('write_file', { path: 'page.html', content: page }),
+                    call('check_page', { path: 'page.html' }),
+                    call('check_page', { path: 'page.html' }),
+                    say('The page shows your trips.'),
+                ],
+                { request: 'make a page that says your trips' },
+            );
+            await task.run();
+            const checks = task.posted.filter((m): m is Extract<ToWebview, { type: 'toolEnd' }> => m.type === 'toolEnd' && m.tool === 'check_page');
+            expect(checks.map((c) => c.ok)).toEqual([true, false]);
+            // What the end card says was checked: the page loads, from the clean check.
+            expect(task.end()!.proof).toContainEqual({ label: 'Page loads', ok: true });
+            expect(task.end()).toMatchObject({ reason: 'completed' });
+            expect(task.provider.remaining).toBe(0);
+        },
+        120_000,
+    );
+
+    it.skipIf(!browser)(
         'tells the user when the page is still broken after the agent’s last word',
         async () => {
             // Sent back four times (the usual two, and two more because it still crashes), and it never fixes the crash.

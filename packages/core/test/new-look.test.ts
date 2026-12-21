@@ -148,6 +148,16 @@ describe('the design a new look comes from', () => {
     expect([dark.ref.fonts.heading, dark.ref.fonts.body]).not.toContain('Inter');
   });
 
+  it('has a colour of its own for a site that has one, and is black and white only when asked', () => {
+    const site = { accent: '#b4553d', fonts: ['Switzer'], dark: false };
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      const picked = newLookChoice(site, 'a reading app: give it different colours and fonts, aesthetic and creative', `colour-${seed}`)!;
+      expect(hueFamily(picked.ref.palette.accent), picked.ref.id).not.toBe('neutral');
+    }
+    const asked = [...'abcdefgh'].map((seed) => newLookChoice(site, 'a portfolio, make it black and white and minimal', `mono-${seed}`)!.ref.palette.accent);
+    expect(asked.some((accent) => hueFamily(accent) === 'neutral')).toBe(true);
+  });
+
   it('is the one named, when the brief names one', () => {
     expect(newLookChoice({ accent: '#c2410c', fonts: ['Mona Sans'], dark: false }, '', 'x', 'finance-mono-electric-blue')!.ref.id).toBe('finance-mono-electric-blue');
   });

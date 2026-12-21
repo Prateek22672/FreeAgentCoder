@@ -49,6 +49,11 @@ const ORB = /orb|blob|aurora/i;
 const STATE = /^(?:in|on|off|out|is-[\w-]+|has-[\w-]+|active|open|opened|closed|show|shown|hide|hidden|visible|selected|current|disabled|loading|done|dark|light|enter|leave|exit)$/;
 
 const join = (...parts: string[]) => parts.filter(Boolean).join('/');
+/**
+ * The site's own stylesheets: not the motion kit's (fx/fx.css), whose default colours are not the site's. On 21 Dec a site
+ * given a new look still read as its old rust accent from the kit's default.
+ */
+const ownSheets = (sheets: string[]) => [...new Set(sheets)].filter((sheet) => !/(?:^|\/)fx\/fx\.css$/.test(sheet));
 const read = (ws: Workspace, file: string): Promise<string | undefined> => ws.readFile(ws.resolve(file)).catch(() => undefined);
 
 /** `target` as `from` names it ("./a.css", "../b.css", "/c.css" from the site's folder). Undefined for a package or a web address. */
@@ -204,7 +209,7 @@ async function siteIn(ws: Workspace, folder: string): Promise<Found | undefined>
   if (has('next')) {
     const layout = await firstOf(NEXT_LAYOUTS);
     if (layout) sheets.push(...cssImports(folder, layout, (await read(ws, layout)) ?? ''));
-    return { folder, kind: 'next', link: layout ? { how: 'next', entry: layout } : undefined, sheets, deps, html, about };
+    return { folder, kind: 'next', link: layout ? { how: 'next', entry: layout } : undefined, sheets: ownSheets(sheets), deps, html, about };
   }
   const kind: SiteKind | undefined = has('react') || has('preact') ? 'react' : has('vue') || has('nuxt') ? 'vue' : has('svelte') ? 'svelte' : html !== undefined ? 'html' : undefined;
   if (!kind) return undefined;
@@ -243,7 +248,7 @@ async function siteIn(ws: Workspace, folder: string): Promise<Found | undefined>
       .slice(0, 40);
     link = { how: 'tags', pages };
   }
-  return { folder, kind, link, sheets: [...new Set(sheets)], deps, html, about };
+  return { folder, kind, link, sheets: ownSheets(sheets), deps, html, about };
 }
 
 async function findSite(ws: Workspace, folder?: string): Promise<Found | undefined> {

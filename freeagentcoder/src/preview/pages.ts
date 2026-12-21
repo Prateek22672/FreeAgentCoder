@@ -214,6 +214,11 @@ export const BUILT_BY_DEV_SERVER = /<script\b[^>]*\btype=["']module["'][^>]*\bsr
 /** A browser check that was answered without loading anything: it is not evidence that the page works. */
 export const NOT_NEEDED = 'not needed: tested screens';
 const skipped = (content: string): ToolResult => ({ content, summary: NOT_NEEDED });
+/**
+ * A check refused because nothing changed since the last one: not a look at the page, so not a failed one either. On
+ * 21 Dec a new look with every check clean was put back as "still showing errors" after one such refusal.
+ */
+export const NOT_LOADED_AGAIN = 'Not loaded again: nothing changed since the last check';
 
 /** The agent's own way to load a page and read its errors, mid-task. */
 export function checkPageTool(
@@ -277,7 +282,7 @@ export function checkPageTool(
             let script = args.script?.trim() || undefined;
             // A real task loaded the same two pages 30 times, each showing the sign-in screen, and spent 3M tokens.
             if (repeated?.(pageCheckKey(args))) {
-                return toolError(repeatedCheckNote(args.url ?? args.path ?? 'the page'));
+                return { ...toolError(repeatedCheckNote(args.url ?? args.path ?? 'the page')), summary: NOT_LOADED_AGAIN };
             }
             const spent = script ? scriptsSpent?.((args.url ?? args.path ?? '').trim().replace(/\/+$/, '')) : undefined;
             if (spent) {
