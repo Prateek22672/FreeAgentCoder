@@ -15,6 +15,34 @@ export function asksRestyle(prompt: string): boolean {
   return BETTER.test(prompt) && SURFACE.test(prompt) && !NEW.test(prompt);
 }
 
+/**
+ * A different look, not the same one polished (21 Dec, the owner: "a better and a different one"): new colours, fonts
+ * or a new design, "make it look different", "from scratch".
+ */
+const NEW_LOOK =
+  /\b(?:new|different|fresh|another|other)\s+(?:\w+\s+)?(?:look|design|style|theme|colou?rs?|colou?r\s+scheme|palette|fonts?|typography|vibe|aesthetic)\b|\b(?:look|looks|feel|be|something|make\s+(?:it|this|the\s+site|my\s+site))\s+(?:\w+\s+)?different\b|\bdifferent\s+(?:one|ui)\b|\bfrom\s+scratch\b|\bchange\s+(?:the\s+|its\s+|my\s+|our\s+|all\s+(?:the\s+)?)?(?:colou?rs?|colou?r\s+scheme|palette|fonts?|typography|theme|look|style|design)\b|\b(?:completely|totally|entirely|fully)\s+re-?design\w*|\bre-?design\w*\s+(?:\w+\s+){0,3}(?:completely|totally|entirely|from\s+scratch)\b/i;
+/** The look stays: "keep my colours", "same fonts", "polish it". */
+const KEEP_LOOK =
+  /\b(?:keep|keeping|same|preserve|retain|stick\s+(?:to|with))\s+(?:the\s+|its\s+|my\s+|our\s+|their\s+)?(?:(?:own|current|existing|present|site'?s|website'?s)\s+){0,2}(?:design|look|style|theme|colou?rs?|fonts?|brand(?:ing)?|palette|feel|vibe)\b|\bpolish\b/i;
+/** Words about the look itself; "smooth scrolling and blur-in animations" alone is about motion. */
+const LOOK_WORDS =
+  /\b(?:improve|enhance|redesign|re-?style|revamp|refresh|moderni[sz]e|modern|upgrade|beautify|elevate|rework|uplift|better|nicer|prettier|premium|sleek|makeover|face-?lift|outdated|old-fashioned|ugly|aesthetic|stunning|beautiful|attractive|elegant|eye-catching|professional)\b|\blooks?\s+(?:so\s+|too\s+|very\s+|really\s+|kind of\s+|a bit\s+)?(?:old|dated|plain|bland|basic|boring|dull|cheap|amateur\w*|generic|bad|off)\b/i;
+
+/** Asked for a different look for a site that is there: new colours, fonts, design. */
+export function asksNewLook(prompt: string): boolean {
+  return asksRestyle(prompt) && NEW_LOOK.test(prompt);
+}
+
+/** Said to keep the site's own look. */
+export function asksKeepLook(prompt: string): boolean {
+  return KEEP_LOOK.test(prompt) && !NEW_LOOK.test(prompt);
+}
+
+/** A change to the look that does not say whether the look stays or a new one comes: worth one question. */
+export function asksLookUnsaid(prompt: string): boolean {
+  return asksRestyle(prompt) && LOOK_WORDS.test(prompt) && !NEW_LOOK.test(prompt) && !KEEP_LOOK.test(prompt);
+}
+
 const ONLY_UI =
   /\b(?:only|just)\s+(?:change|touch|edit|update|improve|work on)?\s*(?:the\s+)?(?:ui|ui's|ux|design|look|looks|styles?|styling|css|visuals?|front-?end)\b|\b(?:ui|design|styling|css)[- ]only\b|\b(?:don'?t|do not|without|never)\s+(?:break|breaking|touch|touching|chang\w*)\s+(?:anything|the (?:logic|backend|functionality|features?|code)|other)|\bnothing (?:else|breaks?)\b|\bmake sure (?:nothing|it doesn'?t) break/i;
 

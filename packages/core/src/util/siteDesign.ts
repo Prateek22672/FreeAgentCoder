@@ -26,6 +26,11 @@ export interface SiteDesign {
   accent?: string;
   /** A dark page: light text on a dark background. */
   dark: boolean;
+  /** The page's background and text colours, as #rrggbb, when the stylesheets say. */
+  page?: string;
+  ink?: string;
+  /** What the site is, in its own words: its title and description (or package.json's). */
+  about?: string;
   /** The site's own classes that its pages use, most used first. */
   classes: string[];
   /** What already moves: keyframes, motion classes, motion libraries. */
@@ -146,12 +151,25 @@ function colourTokens(css: string): { name: string; value: string }[] {
 
 /** The page background a stylesheet sets on :root, html or body. */
 function pageBackground(css: string): string | undefined {
+  return rootValue(css, /(?:^|;|\s)background(?:-color)?\s*:\s*([^;]+)/);
+}
+
+/** A colour :root, html or body sets, the first that is one (body's "background: transparent" is not). */
+function rootValue(css: string, property: RegExp): string | undefined {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const block of text.matchAll(/(?:^|[}\s,])(?::root|html|body)\s*\{([^{}]*)\}/g)) {
-    const value = /(?:^|;|\s)background(?:-color)?\s*:\s*([^;]+)/.exec(block[1]!)?.[1]?.trim();
+    const value = property.exec(block[1]!)?.[1]?.trim();
     if (value && parseColour(value)) return value;
   }
   return undefined;
+}
+
+/** The site's title and description, from its page's head. */
+function aboutOf(html: string | undefined): string | undefined {
+  if (!html) return undefined;
+  const title = /<title>([^<]*)<\/title>/i.exec(html)?.[1]?.trim();
+  const description = /<meta\b[^>]*name\s*=\s*["']description["'][^>]*content\s*=\s*["']([^"']*)["']/i.exec(html)?.[1]?.trim();
+  return [title, description].filter(Boolean).join('. ') || undefined;
 }
 
 interface Found {
@@ -161,11 +179,12 @@ interface Found {
   sheets: string[];
   deps: Record<string, string>;
   html?: string;
+  about?: string;
 }
 
 async function siteIn(ws: Workspace, folder: string): Promise<Found | undefined> {
   const manifest = await read(ws, join(folder, 'package.json'));
-  let pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
+  let pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; description?: string } = {};
   try {
     pkg = manifest ? JSON.parse(manifest) : {};
   } catch {
@@ -175,6 +194,7 @@ async function siteIn(ws: Workspace, folder: string): Promise<Found | undefined>
   const has = (name: string) => name in deps;
   const page = (await read(ws, join(folder, 'index.html'))) !== undefined ? join(folder, 'index.html') : (await read(ws, join(folder, 'public/index.html'))) !== undefined ? join(folder, 'public/index.html') : undefined;
   const html = page ? await read(ws, page) : undefined;
+  const about = aboutOf(html) ?? (pkg.description?.trim() || undefined);
   const sheets: string[] = [];
   const firstOf = async (files: string[]) => {
     for (const file of files) if ((await read(ws, join(folder, file))) !== undefined) return join(folder, file);
@@ -184,7 +204,7 @@ async function siteIn(ws: Workspace, folder: string): Promise<Found | undefined>
   if (has('next')) {
     const layout = await firstOf(NEXT_LAYOUTS);
     if (layout) sheets.push(...cssImports(folder, layout, (await read(ws, layout)) ?? ''));
-    return { folder, kind: 'next', link: layout ? { how: 'next', entry: layout } : undefined, sheets, deps, html };
+    return { folder, kind: 'next', link: layout ? { how: 'next', entry: layout } : undefined, sheets, deps, html, about };
   }
   const kind: SiteKind | undefined = has('react') || has('preact') ? 'react' : has('vue') || has('nuxt') ? 'vue' : has('svelte') ? 'svelte' : html !== undefined ? 'html' : undefined;
   if (!kind) return undefined;
@@ -223,7 +243,7 @@ async function siteIn(ws: Workspace, folder: string): Promise<Found | undefined>
       .slice(0, 40);
     link = { how: 'tags', pages };
   }
-  return { folder, kind, link, sheets: [...new Set(sheets)], deps, html };
+  return { folder, kind, link, sheets: [...new Set(sheets)], deps, html, about };
 }
 
 async function findSite(ws: Workspace, folder?: string): Promise<Found | undefined> {
@@ -291,6 +311,7 @@ export async function readSiteDesign(ws: Workspace, folder?: string): Promise<Si
   const bgColour = background ? parseColour(background) : undefined;
   const darkClasses = /<(?:html|body)\b[^>]*class\s*=\s*["'][^"']*\b(?:dark|bg-(?:black|(?:gray|slate|zinc|neutral|stone)-9\d0))\b/i.test(site.html ?? '');
   const dark = bgColour ? luminance(bgColour.rgb) < 0.2 : darkClasses;
+  const inkValue = rootValue(css, /(?:^|;|\s)color\s*:\s*([^;]+)/) ?? parsed.find((c) => /^(?:ink|text|fg|foreground|body|copy)$/i.test(c.name))?.value;
 
   // Its own classes, the ones its pages use, most used first.
   const project = await scanProject(ws);
@@ -329,6 +350,9 @@ export async function readSiteDesign(ws: Workspace, folder?: string): Promise<Si
     colours: unique,
     accent,
     dark,
+    page: bgColour?.hex,
+    ink: inkValue ? parseColour(inkValue)?.hex : undefined,
+    about: site.about,
     classes,
     motion,
     orbs,

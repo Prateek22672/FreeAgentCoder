@@ -93,6 +93,26 @@ describe('asking first', () => {
         expect(firstQuestion('run it', [])).toBeUndefined();
         expect(firstQuestion('fix it', ['shop'])).toBeUndefined();
     });
+
+    it('asks whether to keep a site\'s look or give it a new one, when the request does not say (21 Dec)', () => {
+        const asked = firstQuestion('improve the UI of my website, make it aesthetic', [], true)!;
+        expect(asked.question).toContain('new look');
+        expect(asked.choices.map((c) => c.label)).toEqual(['Polish my design', 'A new look']);
+        // Either answer is a request that is not asked again.
+        for (const choice of asked.choices) {
+            expect(firstQuestion(choice.prompt, [], true), choice.prompt).toBeUndefined();
+        }
+        for (const said of [
+            'give my website a completely new look with different colours and fonts',
+            'improve the UI of my website but keep my colours and fonts',
+            'add smooth scrolling and blur-in animations to my website',
+            'improve the UI of my website, just do it',
+        ]) {
+            expect(firstQuestion(said, [], true), said).toBeUndefined();
+        }
+        // Where no site is yet, a better look is part of a new build: nothing to keep.
+        expect(firstQuestion('improve the UI of my website, make it aesthetic', [])).toBeUndefined();
+    });
 });
 
 describe('the answer', () => {

@@ -17,7 +17,7 @@ import { LabRecorder } from './lab/recorder';
 import { CONTINUE_PROMPT, PAUSED, takeJob, WRAP_UP_PROMPT, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { asksRestyle, asksUiOnly, bestMatches, designBrief, hideSecrets, ModelRouter, PRESETS, readAsk, readSiteDesign, setDesignMemory, setThemesOff, tokenize, type DesignMemory, type SearchHit } from '@agentic/core';
+import { asksLookUnsaid, asksNewLook, asksRestyle, asksUiOnly, lookSaid, newLookBrief, newLookChoice, siteAnchors, whyLook, bestMatches, designBrief, hideSecrets, ModelRouter, PRESETS, readAsk, readSiteDesign, setDesignMemory, setThemesOff, tokenize, type DesignMemory, type SearchHit } from '@agentic/core';
 import { bareWebApp, configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, LocalWorkspace, readPage, repoMap, useImageSearch, wantsShopDesk, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
@@ -1265,7 +1265,9 @@ export class Controller implements vscode.Disposable {
         const startingOut = !test && !explicitCorrection && !attachments.length && !this.resuming && typed !== CONTINUE_PROMPT && !this.session.hasHistory;
         const folderProjects = await projectsIn(cwd).catch(() => [] as string[]);
         if (startingOut && (!answered || answered.choice)) {
-            const question = firstQuestion(prompt, folderProjects);
+            // The look question only where a site already is: a brief for a new one that says "creative UI" is not a restyle.
+            const siteHere = asksLookUnsaid(prompt) && !asksForSomethingNew(prompt) && !!(await readSiteDesign(new LocalWorkspace(cwd)).catch(() => undefined));
+            const question = firstQuestion(prompt, folderProjects, siteHere);
             if (question) {
                 this.pendingAsk = { ...question, prompt, chat: this.chatId };
                 await this.replyAtOnce(typed, question.question, question.choices);
@@ -1635,10 +1637,19 @@ export class Controller implements vscode.Disposable {
         const restyleAsk = !bare && !test && !general && !machine && !explaining && !documentEdit && !planned && !webPages.length && asksRestyle(prompt) && !asksForSomethingNew(prompt) && understood?.kind !== 'build';
         const site = restyleAsk ? await readSiteDesign(new LocalWorkspace(cwd)).catch(() => undefined) : undefined;
         const keepDesign = site && (site.classes.length || site.stylesheets.length) ? { folder: site.folder, uiOnly: asksUiOnly(prompt) } : undefined;
-        if (site && keepDesign) {
+        // Asked for a different look (21 Dec, the owner: "a better and a different one"): another design from the library,
+        // its colours and fonts moved over by apply_look, then the pages restyled toward it.
+        const newLook = site && keepDesign && asksNewLook(prompt) && siteAnchors(site) ? newLookChoice(site, `${site.about ?? ''} ${prompt}`, `${path.basename(cwd)}/${site.folder}`) : undefined;
+        if (site && keepDesign && newLook) {
+            const why = whyLook(`${site.about ?? ''} ${prompt}`, newLook.ref.id);
+            agentPrompt += `\n\n${newLookBrief(site, newLook.ref, why)}`;
+            notes.push(`A new look for this site: ${lookSaid(newLook.ref)} (${why}). Its buttons, forms and words stay as they are`);
+        } else if (site && keepDesign) {
             agentPrompt += `\n\n${designBrief(site)}`;
             const read = [site.fonts[0], site.accent, site.classes.length ? `${site.classes.length} of its own classes` : undefined].filter(Boolean).join(', ');
             notes.push(`Read this site's own design first${read ? ` (${read})` : ''}, so the changes build on it`);
+        }
+        if (site && keepDesign) {
             if (keepDesign.uiOnly) {
                 notes.push('Only the look changes: the setup, packages and workings stay as they are');
             }
@@ -1815,6 +1826,7 @@ export class Controller implements vscode.Disposable {
                 design: !!bare,
                 shopDesk,
                 motion: !!keepDesign,
+                newLook: !!newLook,
                 archives: wantsZip(`${prompt}\n${understood?.request ?? ''}`),
                 github: wantsGitHub(`${prompt}\n${understood?.request ?? ''}`),
             }))),

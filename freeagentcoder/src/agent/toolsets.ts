@@ -164,6 +164,8 @@ export interface TaskShape {
      * smoother, better-looking site, a run rewrote its stylesheet for its animations and lost seven of its classes).
      */
     motion?: boolean;
+    /** A new look for that site (21 Dec): apply_look moves its colours and fonts to another design by code. */
+    newLook?: boolean;
 }
 
 /**
@@ -184,7 +186,7 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (!tools?.includes('run_command')) {
         return tools;
     }
-    const extra = [...(task.archives ? ['make_zip'] : []), ...(task.github ? ['github'] : []), ...(task.design && tools.includes('write_file') ? [task.shopDesk ? 'add_shop_desk' : 'add_design'] : []), ...(task.motion && tools.includes('write_file') ? ['add_motion'] : [])].filter((name) => !tools.includes(name));
+    const extra = [...(task.archives ? ['make_zip'] : []), ...(task.github ? ['github'] : []), ...(task.design && tools.includes('write_file') ? [task.shopDesk ? 'add_shop_desk' : 'add_design'] : []), ...(task.motion && tools.includes('write_file') ? ['add_motion'] : []), ...(task.newLook && tools.includes('write_file') ? ['apply_look'] : [])].filter((name) => !tools.includes(name));
     return extra.length ? [...tools, ...extra] : tools;
 }
 

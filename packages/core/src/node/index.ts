@@ -14,6 +14,7 @@ import type { ApiContract } from './bootCheck';
 import { addResourceTool } from './resource';
 import { addDesignTool, bareWebApp } from './design-tool';
 import { addMotionTool } from './motion-tool';
+import { applyLookTool } from './look-tool';
 import { addShopDeskTool } from './shop-desk';
 import { addRecordsTool } from './records';
 import { libraryDocsTool } from './library-docs';
@@ -29,6 +30,7 @@ export { detectShell, execShell, killTree, portBusy, ProcessRegistry, runCommand
 export { createProjectTool, landingPlan, type ProjectKind } from './scaffold';
 export { addDesignTool, bareWebApp, type BareApp } from './design-tool';
 export { addMotionTool } from './motion-tool';
+export { applyLookTool } from './look-tool';
 export { addShopDeskTool, deskSettings, wantsShopDesk, type DeskSettings } from './shop-desk';
 export { checkZip, gb, makeZipTool, planZip, zipCommandMistake, zipFolder, ZIP_LEAVE_OUT, type ZipPlan, type ZipResult } from './zip';
 export { gitMistake, GITHUB_FILE_LIMIT, GITHUB_PUSH_LIMIT } from './git-guard';
@@ -149,6 +151,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
         addRecordsTool,
         addDesignTool,
         addMotionTool,
+        applyLookTool,
         addShopDeskTool,
         processTool(processes),
         makeZipTool(),

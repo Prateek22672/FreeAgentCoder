@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { asksLookUnsaid } from '@agentic/core';
 
 /**
  * Asking first, when a wrong guess costs more than a question. "improve and run it", in a folder holding two projects,
@@ -229,9 +230,34 @@ export function withAnswers(prompt: string, grill: Grill, picked: Record<string,
     return `${prompt.trim()}\n\nMy answers:\n${lines.join('\n')}`;
 }
 
-/** The first thing worth asking about this request, or undefined when it is clear enough to start. */
-export function firstQuestion(prompt: string, projects: string[]): Clarifying | undefined {
-    return whichProject(prompt, projects) ?? whatToImprove(prompt);
+/** What each look choice adds to the request: words the restyle reads (asksKeepLook, asksNewLook). */
+export const KEEP_LOOK_SAID = "keep my site's own design: its fonts and colours";
+export const NEW_LOOK_SAID = 'a new look: new colours and fonts, in a design chosen for my site';
+
+/**
+ * A better look for a site that is there, with nothing saying whether its design stays (21 Dec, the owner: "is this able
+ * to redesign or change the UI to a better and a different one?"): polished in its own design, or a new one.
+ */
+function whichLook(prompt: string): Clarifying | undefined {
+    if (INSISTS.test(prompt) || !asksLookUnsaid(prompt.replace(CHOSEN, ''))) {
+        return undefined;
+    }
+    const clean = prompt.trim().replace(/[.!?]+$/, '');
+    return {
+        question: 'Keep your site’s design and polish it, or give it a new look?',
+        choices: [
+            { label: 'Polish my design', detail: 'Same fonts and colours, made cleaner, with smooth motion', prompt: `${clean} (${KEEP_LOOK_SAID})` },
+            { label: 'A new look', detail: 'New colours, fonts and style from a design picked for your site. Buttons, forms and words stay as they are', prompt: `${clean} (${NEW_LOOK_SAID})` },
+        ],
+    };
+}
+
+/**
+ * The first thing worth asking about this request, or undefined when it is clear enough to start. `siteHere`: the folder
+ * already holds a site, so a better look is a restyle of it (the look question is asked only then).
+ */
+export function firstQuestion(prompt: string, projects: string[], siteHere = false): Clarifying | undefined {
+    return whichProject(prompt, projects) ?? whatToImprove(prompt) ?? (siteHere ? whichLook(prompt) : undefined);
 }
 
 /** A message that answers the question just asked: a choice pressed or named, or a short answer in the person's words. */

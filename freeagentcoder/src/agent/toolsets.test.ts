@@ -43,6 +43,12 @@ describe('toolsFor', () => {
         expect(toolsFor({ tier: 'deep', motion: true, explain: true })).not.toContain('add_motion');
     });
 
+    it('offers apply_look only when a new look was asked for, on a task that can write files', () => {
+        expect(toolsFor({ tier: 'deep', motion: true, newLook: true })).toContain('apply_look');
+        expect(toolsFor({ tier: 'deep', motion: true })).not.toContain('apply_look');
+        expect(toolsFor({ tier: 'deep', motion: true, newLook: true, explain: true })).not.toContain('apply_look');
+    });
+
     it('offers add_shop_desk in place of add_design when a bare app is to become a billing desk', () => {
         const tools = toolsFor({ tier: 'deep', design: true, shopDesk: true });
         expect(tools).toContain('add_shop_desk');

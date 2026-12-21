@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { asksUiOnly, brokenImports, definedClasses, emojiIn, fieldIssues, isStyleFile, lostWords, lostWorkings, usedWords, wiringIssues } from '@agentic/core';
+import { asksUiOnly, brokenImports, definedClasses, emojiIn, fieldIssues, isStyleFile, lostWords, lostWorkings, MemoryWorkspace, readSiteDesign, type SiteDesign, usedWords, wiringIssues } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
@@ -407,11 +407,24 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             const lost = lostStyles(scenario.seed ?? {}, await textFiles(root));
             const said = [
                 lost.classes.length ? `classes the pages use are gone: ${lost.classes.slice(0, 8).join(', ')}` : '',
-                lost.fonts.length ? `fonts gone: ${lost.fonts.join(', ')}` : '',
+                lost.fonts.length && grader.fonts !== false ? `fonts gone: ${lost.fonts.join(', ')}` : '',
                 lost.workings.length ? `how pages work was dropped: ${lost.workings.slice(0, 4).join('; ')}` : '',
                 lost.words.length && scenario.prompts.some((p) => asksUiOnly(p)) ? `words changed though only the look was to: ${lost.words.slice(0, 4).join('; ')}` : '',
             ].filter(Boolean);
             return { passed: !said.length, detail: said.join('; ') || undefined };
+        }
+        case 'newlook': {
+            const seeded = Object.fromEntries(Object.entries(scenario.seed ?? {}).filter(([, text]) => !text.startsWith('base64:')));
+            const was = await readSiteDesign(new MemoryWorkspace(seeded));
+            const now = await readSiteDesign(new LocalWorkspace(root));
+            if (!was || !now) {
+                return { passed: false, detail: !was ? 'the site it started from has no design to read' : 'no site design found now' };
+            }
+            const accent = (site: SiteDesign) => site.accent?.toLowerCase();
+            const sameAccent = !!accent(was) && accent(was) === accent(now);
+            const sameFont = (was.fonts[0] ?? '').toLowerCase() === (now.fonts[0] ?? '').toLowerCase();
+            const said = `accent ${accent(was) ?? 'none'} → ${accent(now) ?? 'none'}, main font ${was.fonts[0] ?? 'none'} → ${now.fonts[0] ?? 'none'}`;
+            return { passed: !sameAccent && !sameFont, detail: said };
         }
         case 'imports': {
             const workspace = new LocalWorkspace(root);

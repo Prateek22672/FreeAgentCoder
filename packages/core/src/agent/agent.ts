@@ -275,7 +275,7 @@ const PROGRESS_WINDOW = 3;
 const BUDGET_STRETCH = 4;
 const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
 /** Tools that write a project's files in one call: progress like a write. */
-const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'add_design', 'add_motion', 'add_shop_desk', 'make_zip']);
+const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'add_design', 'add_motion', 'apply_look', 'add_shop_desk', 'make_zip']);
 /** Checks: progress when they pass. */
 const CHECKING_TOOLS = new Set(['check_page', 'test_app', 'diagnose']);
 

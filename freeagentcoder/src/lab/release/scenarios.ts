@@ -51,7 +51,9 @@ export type Grader =
     /** The newest PDF it made: each item said somewhere in it ("7.5%|7.5 %"), at least `pages` pages, and no text printed over other text. */
     | { type: 'document'; label: string; contains: string[]; pages?: number }
     /** No class a stylesheet defined at the start that the pages still use, no font face, and nothing a page works by (its handlers, state updates, calls) has gone. */
-    | { type: 'kept'; label: string }
+    | { type: 'kept'; label: string; fonts?: false }
+    /** The site's accent colour and its main font are both new: a new look asked for, not the old one polished. */
+    | { type: 'newlook'; label: string }
     /** At least `min` of the pages and stylesheets the folder started with were changed: a run that changed nothing broke nothing (20 Dec, run 2). */
     | { type: 'changed'; label: string; min: number }
     /** How much the whole scenario may use. */
@@ -316,7 +318,8 @@ export const SCENARIOS: Scenario[] = [
             const from = process.env.FAC_RESTYLE_FROM;
             return from ? folderSeed(from) : {};
         },
-        prompts: ['Improve the UI of this website completely: make it aesthetic and creative. Only change the UI, and make sure nothing breaks. Run it locally.'],
+        // Said as the "Polish my design" answer would say it, so the run is not stopped by the look question.
+        prompts: ["Improve the UI of this website completely: make it aesthetic and creative. Only change the UI, and make sure nothing breaks. Run it locally. (keep my site's own design: its fonts and colours)"],
         continues: 2,
         minutes: 25,
         graders: [
@@ -326,6 +329,29 @@ export const SCENARIOS: Scenario[] = [
             { type: 'command', label: 'Builds', command: 'npm install --no-audit --no-fund && npm run build', timeout: 600 },
             { type: 'page', label: 'The built site is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
             { type: 'used', label: 'It used the motion kit', tool: 'add_motion', warn: true },
+            { type: 'limit', label: 'Within 1M tokens, 20 minutes, one pause', tokens: 1_000_000, minutes: 20, pauses: 1 },
+            { type: 'limit', label: 'Aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
+        ],
+    },
+    {
+        id: 'newlook-own',
+        title: "Give a person's own finished site a new look, changing only the UI",
+        needs: 'FAC_RESTYLE_FROM',
+        get seed() {
+            const from = process.env.FAC_RESTYLE_FROM;
+            return from ? folderSeed(from) : {};
+        },
+        prompts: ['Give this website a completely new look: different colours and fonts, aesthetic and creative. Only change the UI, and make sure nothing breaks. Run it locally.'],
+        continues: 2,
+        minutes: 25,
+        graders: [
+            { type: 'used', label: 'It swapped the colours and fonts with apply_look', tool: 'apply_look' },
+            { type: 'newlook', label: 'Its accent colour and main font are new' },
+            { type: 'changed', label: 'The look really changed: at least 3 of its pages and stylesheets', min: 3 },
+            { type: 'kept', label: 'Every class, working and line of text its pages had is still there', fonts: false },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'command', label: 'Builds', command: 'npm install --no-audit --no-fund && npm run build', timeout: 600 },
+            { type: 'page', label: 'The built site is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
             { type: 'limit', label: 'Within 1M tokens, 20 minutes, one pause', tokens: 1_000_000, minutes: 20, pauses: 1 },
             { type: 'limit', label: 'Aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
         ],
