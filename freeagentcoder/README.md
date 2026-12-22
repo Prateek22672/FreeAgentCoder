@@ -10,6 +10,8 @@ FreeAgentCoder works inside VS Code like a developer at your side: it reads your
 
 - 🛡 **Private by design: CROCS Security.** Your chats stay on your computer, your keys stay in your OS keychain, and keys, tokens and passwords are masked before anything reaches the AI provider you use.
 - ✅ **Done means checked.** Tests, type checks and builds run automatically; a full-stack app is started for real, every record is checked over its API, and each page is used in a browser; nothing is called done on broken code. In our test, a full-stack app with sign-in and a database, then a feature added to it, took about 13 minutes and 445,000 tokens: about a third of one day’s free-trial allowance.
+- 🏪 **Finished apps in minutes.** Ask for a shop billing desk, a tuition fees desk, a booking desk or a gym members desk, and it comes out finished from tested screens, in a design picked for it.
+- 🌐 **Put it online from the chat.** Say *"make it live and give me a link"*, pick Cloudflare, Netlify or Vercel (each has a free plan), press Publish, and the address is in the chat.
 - ⚡ **Instant chores, no tokens.** Git, zip, installs and dev servers run on your machine straight away, with **no AI model at all**.
 - 🧠 **Learns from your corrections.** Point out what's wrong once and it remembers.
 - 📄 **Builds from a requirements document.** Attach a PDF or Word spec and it delivers against every requirement.
@@ -101,7 +103,7 @@ Every error in the Problems panel gets a **Fix with FreeAgentCoder** quick fix, 
 - **Build:** scaffold apps (React, Next.js, full-stack MERN, Flutter, Python, .NET), add features across many files, install dependencies, run production builds.
 - **Fix:** run your tests or build, read the errors, fix them, and run again until they pass.
 - **Understand:** explain code, trace how a feature works, answer questions about your codebase.
-- **Ship:** add Dockerfiles and deployment config, and give you the exact deploy commands.
+- **Ship:** put a website online from the chat with a link to share, after showing you what will be published; for an app with its own server, add the Dockerfile and deployment config and give you the exact commands.
 - **Correct:** show it what's wrong, with a screenshot or a note, and it fixes each point and verifies it.
 - **Make:** PowerPoint presentations, Word documents and PDF reports from a short request or an attached document.
 - **Run:** start your app or site and get a link that opens it, given only once it really answers.
@@ -218,7 +220,8 @@ When you ask for something big, such as *"build a Flutter wallpaper app that's r
 
 - Risky commands, such as deleting files, `git push` or deploys, always ask first.
 - Commands that could wipe a disk are always blocked.
-- Any task that changed files can be undone from the chat.
+- Before a command deletes folders or throws away changes, a checkpoint is saved and you are told what you would lose.
+- Any task that changed files can be undone from the chat: press Undo, or type "undo".
 
 ## Works with your codebase
 
@@ -287,7 +290,7 @@ This is the detail behind [CROCS Security](#private-by-design-crocs-security).
 
 ## Requirements
 
-- VS Code 1.137 or newer
+- VS Code 1.90 or newer
 - Nothing else to start: the free trial runs your first tasks. Add a free key for more.
 - A project folder open in VS Code
 

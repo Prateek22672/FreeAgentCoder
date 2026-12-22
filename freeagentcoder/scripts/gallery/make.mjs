@@ -242,7 +242,7 @@ const SCENES = {
     sub: 'Click Install, open FreeAgentCoder from the left bar, and describe what to build or fix. The free trial covers your first tasks.',
     bullets: ['<b>Install</b> from the Marketplace', '<b>Open</b> the FreeAgentCoder icon in the left bar', '<b>Ask</b>: “build a portfolio”, “fix this error”'],
     numbered: true,
-    footer: 'Works on Windows, macOS and Linux · VS Code 1.137+',
+    footer: 'Works on Windows, macOS and Linux · VS Code 1.90+',
     panel: panelPage(SETTINGS({ welcome: { heading: 'What would you like to make?', project: { name: 'my-first-app', branch: '', tech: [] }, items: [
       { id: 'portfolio', label: 'Create a portfolio website for me', prompt: 'x', icon: 'spark', note: 'designed start', why: '' },
       { id: 'fullstack', label: 'Build a full-stack app with sign-in and a database', prompt: 'x', icon: 'spark', note: 'set up in one step', why: '' },
