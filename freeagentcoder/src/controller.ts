@@ -70,7 +70,7 @@ import { attachmentViews, prepareAttachments, type AttachmentReaders } from './a
 import { readImagesLocally } from './attachments/ocr';
 import { SITE_URL, TRIAL_PROVIDER, trialAddress } from './shared/site';
 import { localDay, showFyxTeaser, teaserSeenOn } from './fyxTeaser';
-import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, RATE, rateCard, REVIEW_URL, showWhatsNew, tellIfOutdated, welcomeNews, type RateState } from './updates';
+import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, RATE, rateCard, REVIEW_URL, showWhatsNew, startedWith, tellIfOutdated, welcomeNews, type RateState } from './updates';
 import { failureCause } from './telemetry/payload';
 import { Telemetry } from './telemetry/telemetry';
 import { enabledSpecialists, RemoteConfig } from './agent/remoteConfig';
@@ -3683,9 +3683,10 @@ export class Controller implements vscode.Disposable {
             return;
         }
         const bonus = await this.bonusStatus();
-        const update = seen !== undefined || this.context.globalState.get<string>('freeagentcoder.trialId') !== undefined || !this.telemetry.needsWelcome();
         // The version the person has, not the sharing choice's (it said "What's new in 0.6.1" in 0.6.7).
         const version = String(this.context.extension.packageJSON.version ?? '');
+        // The trial id is made as soon as the panel opens, so on its own it called every new person an old one (22 Dec).
+        const update = !startedWith(this.context.globalState, version) && (seen !== undefined || this.context.globalState.get<string>('freeagentcoder.trialId') !== undefined || !this.telemetry.needsWelcome());
         this.sink?.post({ type: 'welcome', update, version, news: update ? welcomeNews(version) : [], sharing: this.telemetry.state, bonus });
     }
 

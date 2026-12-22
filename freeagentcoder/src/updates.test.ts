@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('vscode', () => ({}));
-import { availableCard, installedCard, installKind, isNewer, rateCard, welcomeNews } from './updates';
+import { availableCard, installedCard, installKind, isNewer, rateCard, startedWith, welcomeNews } from './updates';
 
 describe('installKind', () => {
     it('is new on the first install and on a reinstall of the same version', () => {
@@ -102,5 +102,18 @@ describe('what is new in 0.6.7', () => {
         const card = installedCard({ version: '0.6.7', at: 1_000 }, '0.6.7', undefined, 2_000);
         expect(card?.text).toMatch(/^A bigger free trial/);
         expect(card?.text).toContain('Settings → API Keys');
+    });
+});
+
+describe('a fresh install of 0.7.1', () => {
+    it('is welcomed, not told what is new, until it updates', () => {
+        const state = { get: (key: string) => (key === 'freeagentcoder.firstVersion' ? '0.7.1' : undefined) as never };
+        expect(startedWith(state, '0.7.1')).toBe(true);
+        expect(startedWith(state, '0.7.2')).toBe(false);
+        expect(startedWith({ get: () => undefined }, '0.7.1')).toBe(false);
+    });
+
+    it('has a note of its own for people who update', () => {
+        expect(welcomeNews('0.7.1')).toHaveLength(4);
     });
 });

@@ -58,6 +58,12 @@
     "Machine Learning",
     "Other"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "FreeAgentCoder changes files and runs commands, so it starts once you trust this folder."
+    }
+  },
   "activationEvents": [
     "onStartupFinished",
     "onUri",

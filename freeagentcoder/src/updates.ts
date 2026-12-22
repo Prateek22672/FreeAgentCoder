@@ -42,6 +42,13 @@ const KEPT = 'Your keys, chats and settings are kept.';
  * the headline (all the corner notification shows), and the card on the panel lists the rest under it.
  */
 const WHATS_NEW: Record<string, string> = {
+    '0.7.1': [
+        'FreeAgentCoder 0.7.1: finished apps in minutes, and your site put online from the chat with a link you can share.',
+        'Ask for a shop billing desk, a fees desk, a booking desk or a gym desk, and it comes out finished from tested parts.',
+        'Say "make it live and give me a link": choose Cloudflare, Netlify or Vercel, press Publish, and the address is in the chat.',
+        'Before anything is deleted you are told what you would lose, and typing "undo" brings your files back.',
+        KEPT,
+    ].join('\n'),
     '0.6.9': [
         'FreeAgentCoder 0.6.9: proof you can see, and an agent that never claims what did not happen. Every task ends with what was really checked (types, build, server, API, page), from the checks themselves.',
         'Builds that do what you asked: a pasted brief is the request, an app with a PDF in it is built as an app, and your project folder is never deleted to start over.',
@@ -181,9 +188,20 @@ export function rateCard(state: RateState | undefined, current: string): UpdateV
     };
 }
 
+/** The version a person started with: set once, on a fresh install, before anything else is stored. */
+const FIRST = 'freeagentcoder.firstVersion';
+
+/** Whether this is still the version the person first installed: they are welcomed, not told what is new. */
+export function startedWith(state: Pick<vscode.Memento, 'get'>, version: string): boolean {
+    return state.get<string>(FIRST) === version;
+}
+
 export function showWhatsNew(context: vscode.ExtensionContext): void {
     const current = String(context.extension.packageJSON.version ?? '');
     const previous = context.globalState.get<string>(SEEN);
+    if (!previous && context.globalState.get<string>('freeagentcoder.trialId') === undefined) {
+        void context.globalState.update(FIRST, current);
+    }
     void context.globalState.update(SEEN, current);
     if (!previous || previous === current || !WHATS_NEW[current]) {
         return;
