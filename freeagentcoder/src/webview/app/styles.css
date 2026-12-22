@@ -450,6 +450,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 /* A newer version is out, or this one was just installed. */
 .update-card { margin: 8px 10px 0; padding: 9px 10px 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--vscode-sideBar-background, var(--bg))); }
 .update-head { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.update-head > button { flex: none; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 8px; color: var(--fg); }
+.update-head > button .icon { width: 17px; height: 17px; }
 .update-title { flex: 1; min-width: 0; font-weight: 600; color: var(--fg); }
 .update-text { margin: 4px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .update-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1709,7 +1711,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .welcome-bonus .btn.secondary { border: 1px solid var(--border); }
 /* The choice and its button come first, set off from the details below by a hairline. */
 .welcome-act { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.welcome-act .share-actions { margin: 8px 0 6px; }
+.welcome-act .share-actions { flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
 .welcome-consent { margin: 0 !important; font-size: 11px; }
 .welcome-bonus-text strong { font-size: 12.5px; font-weight: 600; }
 .welcome-claimed { display: inline-flex; align-items: center; gap: 4px; color: var(--ok, #3fb950); font-weight: 600; font-size: 12px; }
@@ -1718,7 +1720,6 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .welcome-share p { margin: 0 0 6px; }
 .welcome-share .small .icon { width: 11px; height: 11px; vertical-align: -1px; }
 .welcome-foot { margin-top: 6px !important; font-size: 11px; }
-.welcome-close { font-size: 12px; }
 .welcome-shared { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 10px !important; }
 .welcome-shared .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--ok, #3fb950); }
 /* A benefit, not an advert: quiet like the rest of the footer, the accent only on hover. */
@@ -2144,8 +2145,8 @@ button.nav-group-label:focus-visible { outline: 1px solid var(--focus); outline-
  */
 .pet { --pet-white: #fffdfa; --pet-ink: #2a262f; --pet-rim: rgba(255, 253, 250, 0.75); --pet-stick: rgba(255, 253, 250, 0.8); position: absolute; bottom: 100%; z-index: 40; width: 1em; height: 1.86em; margin-bottom: -0.05em; font-size: var(--pet, 58px); pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
 body.vscode-light .pet { --pet-stick: #a8937e; --pet-rim: #2a262f; }
-/* A strip of its own to sit in, so it never covers a button on the page (22 Dec: it sat on "Show me"). */
-@media (min-height: 520px) { .chat:has(.pet:not([hidden])) .chat-body { margin-bottom: 52px; } }
+/* Room under the page's last line, so everything scrolls clear of it. */
+.chat:has(.pet:not([hidden])) .welcome { padding-bottom: 64px; }
 .pet-inner { position: relative; width: 1em; height: 100%; transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 0.8em; transition: transform 0.18s ease-out; }
 .pet-bot { position: absolute; left: 0; bottom: 0; width: 1em; height: 1.06em; transform-origin: 50% 80%; pointer-events: auto; cursor: grab; }
 .pet.held .pet-bot { cursor: grabbing; }

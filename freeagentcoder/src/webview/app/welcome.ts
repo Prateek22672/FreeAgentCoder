@@ -62,8 +62,7 @@ export function openWelcome(data: Welcome, onDone: (share: boolean) => void): vo
     bonusRow = renderBonus(data.bonus);
     const see = h('button', { class: 'link-button', attrs: { type: 'button' }, text: 'See exactly what is sent' });
     see.addEventListener('click', () => send({ type: 'showShared' }));
-    const close = h('button', { class: 'link-button welcome-close', attrs: { type: 'button' }, text: 'Close' });
-    close.addEventListener('click', () => finish(false));
+    const close = button('Close', 'secondary welcome-close', () => finish(false));
     const primary = button(sharingOn || blocked ? 'Continue' : 'OK, start using the agent', 'primary', () => finish(true), 'check');
     // After an update: the release's headline, then its few points and the way to all of it. Else what it does.
     const [lead, ...points] = data.update ? data.news : [];

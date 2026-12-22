@@ -207,8 +207,8 @@ export function showWhatsNew(context: vscode.ExtensionContext): void {
         return;
     }
     void context.globalState.update(PENDING, { version: current, at: Date.now() });
-    void vscode.window.showInformationMessage(WHATS_NEW[current]!.split('\n')[0]!, 'See what’s new').then((choice) => {
-        if (choice) {
+    void vscode.window.showInformationMessage(WHATS_NEW[current]!.split('\n')[0]!, 'See what’s new', 'Close').then((choice) => {
+        if (choice === 'See what’s new') {
             void vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'CHANGELOG.md'));
         }
     });

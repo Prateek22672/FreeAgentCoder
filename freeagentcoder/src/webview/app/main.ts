@@ -266,7 +266,9 @@ function renderUpdate(notice: UpdateView | null): void {
             'div',
             { class: 'update-actions' },
             available ? button('Update', 'primary small', () => send({ type: 'updateAction', action: 'update' }), 'refresh') : null,
+            available ? null : button('Got it', 'primary small', () => send({ type: 'updateAction', action: 'dismiss' }), 'check'),
             button(available ? 'What’s new' : 'See all changes', 'secondary small', () => send({ type: 'updateAction', action: 'notes' })),
+            available ? button('Later', 'secondary small', () => send({ type: 'updateAction', action: 'dismiss' })) : null,
         ),
     );
     updateBox.hidden = false;
@@ -465,6 +467,8 @@ const RECENT_SHOWN = 3;
 let moreIdeasOpen = false;
 
 function renderWelcome(): void {
+    // Once the page is drawn, the panda takes the side with no small buttons.
+    queueMicrotask(() => pet.settle());
     // A new person builds on the free trial right away: the wall of key cards only comes up when the trial is off or spent
     // (the owner, 30 Nov: "the first screen dumped keys on them; it looked like it only works by adding keys"). On the trial,
     // one calm line until their first build, then a gentle "add a free key for no daily cap" offer they can open or wave away.

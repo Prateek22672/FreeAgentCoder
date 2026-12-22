@@ -56,6 +56,8 @@ export class Pet {
     private readonly eyes: SVGGElement;
     /** Where it sits along the box's top edge, from the left, in pixels; undefined: near the right end. */
     private left: number | undefined;
+    /** Put somewhere by the person: it stays there. */
+    private moved = false;
     /** How high above its seat it is: 0 sitting, negative in the air. */
     private y = 0;
     private shown = false;
@@ -143,8 +145,17 @@ export class Pet {
     /** Kept on the box's edge whatever its width: near the right end until moved. */
     private place(): void {
         const most = Math.max(0, (this.el.parentElement?.clientWidth ?? 0) - SIZE - 10);
-        this.left = Math.min(Math.max(10, this.left ?? most - 24), most);
+        // The first-run list has its "Show me" buttons on the right: it sits on the left while that is there.
+        const seat = this.moved ? this.left : document.querySelector('.first-run') ? 10 : undefined;
+        this.left = Math.min(Math.max(10, seat ?? most - 24), most);
         this.draw();
+    }
+
+    /** The page behind it was drawn again: its seat may be on the other side now. */
+    settle(): void {
+        if (this.shown && !this.drag) {
+            this.place();
+        }
     }
 
     private draw(): void {
@@ -220,6 +231,7 @@ export class Pet {
             return;
         }
         drag.moved = true;
+        this.moved = true;
         this.el.classList.add('held');
         const shell = this.el.parentElement?.getBoundingClientRect();
         if (!shell) {
