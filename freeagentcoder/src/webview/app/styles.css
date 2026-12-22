@@ -2142,7 +2142,7 @@ button.nav-group-label:focus-visible { outline: 1px solid var(--focus); outline-
 /* ===== end of one progress, the changes so far, the island's states ===== */
 
 /*
- * Fyxie, the pet on a new chat (pet.ts): a little black and white panda (petArt.ts). Sizes are in em
+ * Fyxie, the pet on a new chat (pet.ts): a baby otter (petArt.ts). Sizes are in em
  * of its own --pet, and inside the drawing in its own units (100 wide). Positions are set from script (CSSOM).
  */
 .pet { --pet-white: #fffdfa; --pet-ink: #38251b; --pet-stick: rgba(255, 253, 250, 0.8); position: absolute; bottom: 100%; z-index: 40; width: 1em; height: 1.86em; margin-bottom: -0.05em; font-size: var(--pet, 58px); pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }

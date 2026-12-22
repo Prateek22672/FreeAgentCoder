@@ -517,18 +517,20 @@ function renderWelcome(): void {
         ...(onTrial && settings ? trialKeyArea(settings) : []),
         // One order, nothing twice (the owner, 21 Nov: "prioritizing and managing them, not clumsy and stacked"): what a
         // new person must do first (a folder, a key, above), then their next step (the checklist), then a task left
-        // paused, then what to start (only once the checklist is done: it already holds them), and only then what is
-        // running and the last few chats (the redesign brief, 16 Dec: the servers card and six chats pushed every
-        // suggestion under the box). Fyx last.
+        // paused and the last three chats, then what to start (only once the checklist is done: it already holds them), and
+        // only then what is running (the redesign brief, 16 Dec: the servers card pushed every suggestion under the box).
+        // Fyx last.
         checklist,
         hasWorkspace ? pickUp(paused) : null,
+        // Someone who comes back mostly carries on: their last three chats, slim, before new ideas (the owner, 22 Dec). Six
+        // of them had pushed the ideas under the box; three do not. A new person has none and starts with the ideas.
+        hasWorkspace ? recentChats((settings?.welcome?.recent ?? []).filter((chat) => !paused.some((item) => item.chatId === chat.id)).slice(0, RECENT_SHOWN)) : null,
         checklist
             ? null
             : hasWorkspace && settings?.welcome && ideas.length
             ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
             : startCards(hasWorkspace && !needsKey),
         hasWorkspace ? runningLine() : null,
-        hasWorkspace ? recentChats((settings?.welcome?.recent ?? []).filter((chat) => !paused.some((item) => item.chatId === chat.id)).slice(0, RECENT_SHOWN)) : null,
         // Fyx, coming soon: one quiet line, after everything there is to do now. Once it can be downloaded, the
         // header's icon and the new-chat edge tab offer it.
         teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,

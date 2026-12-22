@@ -238,6 +238,35 @@ describe.skipIf(!built)('the panel, pressed', () => {
         await evaluate(`document.querySelector('textarea').value = ''`);
     }, 30_000);
 
+    it('someone who comes back sees their last three chats before the suggestions', async () => {
+        if (!browser) {
+            return;
+        }
+        await post({ type: 'reset' });
+        const now = Date.now();
+        const recent = ['Fees desk for my classes', 'Fix the login page', 'Make it live', 'An older chat'].map((title, i) => ({ id: `c${i}`, title, updatedAt: now - (i + 1) * 3_600_000 }));
+        const items = ['Run the project', 'Find and fix a bug', 'Test the project', 'Explain this project', 'Write a README'].map((title) => ({ id: title, icon: 'play', label: title, line: 'In this folder', why: title, prompt: title }));
+        await evaluate(`(() => {
+            const forgiving = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : forgiving(), apply: () => forgiving() });
+            const deep = (o) => Array.isArray(o) ? o : new Proxy(o, { get: (t, k) => (k in t ? (t[k] && typeof t[k] === 'object' ? deep(t[k]) : t[k]) : typeof k === 'symbol' ? undefined : forgiving()) });
+            const settings = ${JSON.stringify({ usableKeys: 1, keys: [], providers: [], firstRun: [], welcome: { heading: 'What next?', items, recent } })};
+            settings.welcome.project = undefined;
+            window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', settings: deep(settings) } }));
+            return new Promise((r) => setTimeout(r, 150));
+        })()`);
+        await post({ type: 'servers', servers: [] });
+        expect(await evaluate<string[]>(`[...document.querySelectorAll('.recent-title')].map((e) => e.textContent)`)).toEqual(['Fees desk for my classes', 'Fix the login page', 'Make it live']);
+        const place = await evaluate<{ chats: number; idea: number }>(`(() => {
+            const idea = [...document.querySelectorAll('.welcome button')].find((b) => b.textContent.includes('Run the project'));
+            return { chats: document.querySelector('.recent-chats').getBoundingClientRect().bottom, idea: idea.getBoundingClientRect().top };
+        })()`);
+        expect(place.chats).toBeLessThanOrEqual(place.idea);
+        if (process.env.FAC_HOME_SHOT) {
+            const shot = await send<{ data: string }>('Page.captureScreenshot', { format: 'png' });
+            writeFileSync(process.env.FAC_HOME_SHOT, Buffer.from(shot.data, 'base64'));
+        }
+    }, 30_000);
+
     it('exports the chat from Chat history, and not from the header', async () => {
         if (!browser) {
             return;
