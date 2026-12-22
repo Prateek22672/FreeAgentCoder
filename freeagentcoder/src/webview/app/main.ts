@@ -474,7 +474,8 @@ function renderWelcome(): void {
     // one calm line until their first build, then a gentle "add a free key for no daily cap" offer they can open or wave away.
     const hasKeys = (settings?.usableKeys ?? 0) > 0;
     const onTrial = !hasKeys && !!settings?.trialReady;
-    const needsKey = !hasKeys && !onTrial;
+    // Not before the settings have arrived: the key list flashed up for a moment on every start (22 Dec).
+    const needsKey = !!settings && !hasKeys && !onTrial;
     // A task left paused is a chat to go back to: it leads the recent chats, above what to start next.
     const items = settings?.welcome?.items ?? [];
     const paused = items.filter((item) => item.action === 'openChat' && item.chatId);
