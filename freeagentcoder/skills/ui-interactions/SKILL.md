@@ -9,7 +9,7 @@ The details people feel without naming. Where a rule is in ui-baseline or ui-acc
 
 ## Forms
 
-- Each input has a meaningful name, the right type (email, tel, url, number) and inputMode, and autocomplete ("email", "current-password", "street-address"; "off" only on fields a password manager should ignore).
+- Each input has a meaningful name, the right type (email, tel, url, number) and inputMode, and autocomplete ("email", "street-address", "current-password"; "off" only on fields a password manager should ignore).
 - spellCheck={false} on emails, codes and usernames.
 - The label is clickable (htmlFor or wrapping); a checkbox or radio and its label are one hit target.
 - The submit button stays enabled until the request starts, then shows it is working ("Saving…"). Enter submits a single-field form.
