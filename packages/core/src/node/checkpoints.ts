@@ -169,6 +169,35 @@ export class ShadowCheckpoints {
     });
   }
 
+  /**
+   * Records the project before something that can lose work, and returns the checkpoint that holds it as it is now
+   * (the last one when nothing has changed since); undefined when no copy could be made.
+   */
+  async save(label: string): Promise<string | undefined> {
+    const made = await this.snapshot(label);
+    if (made) return made;
+    return this.serial(async () => {
+      if (this.off) return undefined;
+      // Nothing new to record only when the last checkpoint already is the project as it is.
+      const added = await this.git(['add', '-A', '--', '.']);
+      if (added.code !== 0 || (await this.git(['diff', '--cached', '--quiet', 'HEAD'])).code !== 0) return undefined;
+      return (await this.git(['rev-parse', 'HEAD'])).out || undefined;
+    });
+  }
+
+  /**
+   * How many files of a folder a checkpoint really holds. A folder with a git repository of its own is only noted
+   * there, not copied, and ignored files are never in it: a promise of a copy is checked against this.
+   */
+  files(sha: string, folder: string): Promise<number> {
+    return this.serial(async () => {
+      const rel = path.relative(this.root, path.resolve(this.root, folder)).replace(/\\/g, '/');
+      if (!/^[0-9a-f]{7,40}$/.test(sha) || rel.startsWith('..') || path.isAbsolute(rel)) return 0;
+      const listed = await this.git(['ls-tree', '-r', sha, '--', rel || '.']);
+      return listed.code === 0 ? listed.out.split('\n').filter((line) => / blob /.test(line)).length : 0;
+    });
+  }
+
   /** The newest checkpoints first. */
   async list(limit = 40): Promise<Checkpoint[]> {
     if (this.off || !(await this.init())) return [];

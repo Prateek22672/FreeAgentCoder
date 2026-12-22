@@ -1,4 +1,5 @@
 import { asksAboutThisComputer, asksForSomethingNew, CHAT_SYSTEM, isAQuestion, isGeneralQuestion, isSmallTalk, machineNote, QUESTION_SYSTEM } from './agent/intent';
+import { asksToUndo } from './agent/asksToUndo';
 import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
 import { HostingChat, type HostingHost } from './agent/hostingChat';
 import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding, asksForLogin } from './agent/understand';
@@ -232,6 +233,9 @@ function joinParts(before: TaskCounts | undefined, part: TaskCounts): TaskCounts
 }
 
 /** The extension-side brain: keys, usage, routing, attachments, memory, history, logs, and the chat session. */
+const UNDO_REPLY =
+    'I have opened your saved checkpoints at the top of the window. Pick one that starts with "Before:" to get the files as they were before that task. You see what will change before anything does, and no AI is used. If you meant one particular change, tell me which one. You can open this list any time with "FreeAgentCoder: Restore a checkpoint".';
+
 export class Controller implements vscode.Disposable {
     private readonly keys: KeyStore;
     private readonly usage: UsageStore;
@@ -560,7 +564,7 @@ export class Controller implements vscode.Disposable {
      * edits; this also reverses what commands changed, and works after a restart.
      */
     async restoreCheckpoint(): Promise<void> {
-        const list = await this.session.checkpoints();
+        const list = await this.session.checkpoints(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
         if (!list.length) {
             void vscode.window.showInformationMessage('No checkpoints yet: FreeAgentCoder records the project when each task starts and when it ends.');
             return;
@@ -1185,6 +1189,12 @@ export class Controller implements vscode.Disposable {
             // Only in the chat that asked; a pressed or named choice is an answer, and "hi" or "thanks" still is not.
             const answer = this.pendingAsk?.chat === this.chatId ? answerTo(typed, this.pendingAsk) : undefined;
             this.pendingAsk = undefined;
+            // "Undo, back to the original": the checkpoints put the files back exactly; a model would guess with commands.
+            if (!answer?.choice && asksToUndo(typed) && (await this.session.checkpoints(cwd)).length) {
+                await this.replyAtOnce(typed, UNDO_REPLY);
+                void this.restoreCheckpoint();
+                return;
+            }
             const quick = answer?.choice ? undefined : quickReply(typed, this.quickContext(cwd));
             if (quick && 'reply' in quick) {
                 await this.replyAtOnce(typed, quick.reply);

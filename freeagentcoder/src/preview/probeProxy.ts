@@ -13,6 +13,13 @@ import { answerWait, PHONE_PATH, phoneFrame, WAIT_PATH } from './checkPage';
  * the check. The app sees its own address as the host and origin, so dev
  * servers that guard against other sites (Vite's host check, Next's dev
  * origins) treat the browser as their own.
+ *
+ * The app's calls to another server on this computer (a backend on its own port)
+ * go through here too, carrying the app's own address as their origin. Without
+ * this they carried the helper's address, the backend's CORS rules refused them,
+ * and the check reported a broken page that was not broken: on 22 Dec a run then
+ * rewrote a user's server.js to "fix" it. A backend that refuses the app's real
+ * address is still refused, so a true CORS fault still shows.
  */
 
 export interface ProbeProxy {
@@ -30,6 +37,32 @@ export function isLocalAddress(url: string): boolean {
     } catch {
         return false;
     }
+}
+
+/** Where the page's calls to another server on this computer are sent, then the port and the path. */
+export const API_PATH = '/__fac_api/';
+
+/** Run before the page's own scripts: fetch and XMLHttpRequest to another local port are pointed at the helper. */
+export function apiThroughHelper(appOrigin: string): string {
+    return `(() => {
+  const APP = ${JSON.stringify(appOrigin)};
+  const through = (url) => {
+    try {
+      const u = new URL(url, location.href);
+      if (!/^https?:$/.test(u.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) || u.origin === location.origin) return url;
+      if (u.origin === APP) return location.origin + u.pathname + u.search;
+      return location.origin + '${API_PATH}' + (u.port || '80') + u.pathname + u.search;
+    } catch { return url; }
+  };
+  const fetched = window.fetch;
+  if (fetched) window.fetch = function (input, init) {
+    if (typeof input === 'string' || input instanceof URL) return fetched.call(this, through(String(input)), init);
+    if (input && input.url && through(input.url) !== input.url) return fetched.call(this, new Request(through(input.url), input), init);
+    return fetched.call(this, input, init);
+  };
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) { return open.call(this, method, through(String(url)), ...rest); };
+})();`;
 }
 
 /**
@@ -50,6 +83,34 @@ export function injectInto(html: string, script: string, early?: string): string
     }
     const end = out.toLowerCase().lastIndexOf('</body>');
     return end === -1 ? out + tag(script) : out.slice(0, end) + tag(script) + out.slice(end);
+}
+
+/** One call to another local server, sent as the app itself would send it, and refused where the app would be. */
+function passToApi(request: http.IncomingMessage, response: http.ServerResponse, appOrigin: string): void {
+    const match = /^\/__fac_api\/(\d{1,5})(\/.*)?$/.exec(request.url ?? '');
+    if (!match) {
+        response.writeHead(404).end();
+        return;
+    }
+    const port = Number(match[1]);
+    const headers: http.OutgoingHttpHeaders = { ...request.headers, host: `localhost:${port}`, origin: appOrigin, referer: `${appOrigin}/` };
+    // `localhost`, so that a server listening only on IPv6 (or only on IPv4) is still reached.
+    const forward = http.request({ host: 'localhost', port, method: request.method, path: match[2] ?? '/', headers }, (answer) => {
+        const allowed = answer.headers['access-control-allow-origin'];
+        if (allowed !== appOrigin && allowed !== '*') {
+            answer.resume();
+            response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+            response.end(`CORS: the server on port ${port} does not allow requests from ${appOrigin}.`);
+            return;
+        }
+        response.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(response);
+    });
+    forward.on('error', (error) => {
+        if (!response.headersSent) {response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });}
+        response.end(`The server on port ${port} did not answer: ${error.message}`);
+    });
+    request.pipe(forward);
 }
 
 export function startProbeProxy(target: string, inject: string, early?: string): Promise<ProbeProxy> {
@@ -76,6 +137,10 @@ export function startProbeProxy(target: string, inject: string, early?: string):
             response.end(phoneFrame(new URL(request.url, 'http://x').searchParams.get('path') ?? '/'));
             return;
         }
+        if (request.url?.startsWith(API_PATH)) {
+            passToApi(request, response, upstream.origin);
+            return;
+        }
         const headers = headersFor(request.headers);
         // Pages come back uncompressed, so the probe can be added to them.
         headers['accept-encoding'] = 'identity';
@@ -89,7 +154,7 @@ export function startProbeProxy(target: string, inject: string, early?: string):
             const chunks: Buffer[] = [];
             answer.on('data', (chunk: Buffer) => chunks.push(chunk));
             answer.on('end', () => {
-                const body = injectInto(Buffer.concat(chunks).toString('utf8'), inject, early);
+                const body = injectInto(Buffer.concat(chunks).toString('utf8'), inject, apiThroughHelper(upstream.origin) + (early ?? ''));
                 const out: http.OutgoingHttpHeaders = { ...answer.headers, 'cache-control': 'no-store' };
                 delete out['content-length'];
                 delete out['content-encoding'];

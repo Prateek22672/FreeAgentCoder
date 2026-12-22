@@ -33,6 +33,7 @@ import {
     unmetAsks,
     unmetAsksFeedback,
 } from '@agentic/core';
+import { canLoseWork, whatIsAtStake } from './atStake';
 import { createLocalAgent, detectShell, loadConfig, madeScriptIn, pageIdNote, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
 import type { ApprovalView, AttachmentView, ChangedFile, PermissionMode, PreviewView, Tier, ToolDisplayView, ToWebview, TurnEndReason } from '../shared/protocol';
@@ -962,7 +963,11 @@ export class AgentSession implements vscode.Disposable {
     }
 
     /** The project's checkpoints, newest first (empty when checkpoints cannot work here). */
-    async checkpoints(): Promise<Checkpoint[]> {
+    async checkpoints(root?: string): Promise<Checkpoint[]> {
+        // After a restart nothing has run yet, and this is exactly when a person comes to get something back.
+        if (!this.shadow && root && this.options.checkpoints) {
+            this.shadow = new ShadowCheckpoints(root);
+        }
         return (await this.shadow?.list().catch(() => [])) ?? [];
     }
 
@@ -978,7 +983,7 @@ export class AgentSession implements vscode.Disposable {
      */
     async restoreCheckpoint(sha: string, label: string, withChat = false): Promise<{ ok: boolean; message: string }> {
         const local = this.local;
-        if (this.running || !local || !this.shadow) {
+        if (this.running || !this.shadow) {
             return { ok: false, message: this.running ? 'Wait for the task to finish, or stop it, then restore.' : 'There are no checkpoints for this project yet.' };
         }
         const result = await this.shadow.restore(sha, label);
@@ -986,12 +991,12 @@ export class AgentSession implements vscode.Disposable {
             return { ok: false, message: 'The checkpoint could not be restored. Nothing was changed.' };
         }
         const at = withChat ? this.chatAt.get(sha) : undefined;
-        if (at !== undefined && at <= local.agent.messages.length) {
+        if (local && at !== undefined && at <= local.agent.messages.length) {
             local.agent.messages = local.agent.messages.slice(0, at);
             local.agent.todos = [];
             local.agent.messages.push({ role: 'user', synthetic: true, content: `[The user restored the project and this conversation to "${label}". What came after it is undone.]` });
         } else {
-            local.agent.messages.push({
+            local?.agent.messages.push({
                 role: 'user',
                 synthetic: true,
                 content: `[The user restored the whole project to the checkpoint "${label}". Files may differ from what you saw earlier; read them again before editing.]`,
@@ -2472,15 +2477,31 @@ export class AgentSession implements vscode.Disposable {
             this.options.post({ type: 'autoApproved', turnId, label: request.label });
             return Promise.resolve({ allow: true });
         }
-        return new Promise((resolve) => {
-            this.approvals.set(id, (decision) => {
-                this.approvals.delete(id);
-                this.options.post({ type: 'approvalResolved', turnId, id, allowed: decision.allow });
-                resolve(decision);
+        const ask = () =>
+            new Promise<ApprovalDecision>((resolve) => {
+                this.approvals.set(id, (decision) => {
+                    this.approvals.delete(id);
+                    this.options.post({ type: 'approvalResolved', turnId, id, allowed: decision.allow });
+                    resolve(decision);
+                });
+                this.options.post({ type: 'approval', turnId, approval });
             });
-            this.options.post({ type: 'approval', turnId, approval });
+        const command = request.command;
+        if (!command || !this.localRoot || !canLoseWork(command)) {
+            return ask();
+        }
+        // It can lose work: a copy first, then the question says what is at stake and whether it can be got back.
+        return this.atStake(command, this.localRoot).then((stake) => {
+            approval.atStake = stake || undefined;
+            return this.turn?.id === turnId ? ask() : { allow: false, feedback: 'The task was stopped.' };
         });
     };
+
+    private async atStake(command: string, root: string): Promise<string> {
+        const shadow = this.shadow;
+        const sha = await shadow?.save(`Before: ${command.replace(/\s+/g, ' ').slice(0, 80)}`).catch(() => undefined);
+        return whatIsAtStake(command, root, shadow && sha ? { holds: (folder) => shadow.files(sha, folder) } : undefined).catch(() => '');
+    }
 
     private ensureAgent(cwd: string, turnId?: string): Promise<LocalAgent> {
         if (this.local && this.localRoot === cwd) {

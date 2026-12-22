@@ -483,6 +483,8 @@ export interface ApprovalView {
     kind: string;
     label: string;
     reason: string;
+    /** For a command that can lose work: what it takes with it, and whether it can be got back. */
+    atStake?: string;
     command?: string;
     url?: string;
     paths: string[];

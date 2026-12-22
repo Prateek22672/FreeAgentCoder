@@ -9,6 +9,7 @@ export {
   isReadOnlyCommand,
   dangerousReason,
   deletesProject,
+  deletedFolders,
   catastrophicReason,
   commandPrefix,
   type PermissionMode,

@@ -2102,6 +2102,9 @@ function approvalCard(approval: ApprovalView): HTMLElement {
     } else {
         body.append(h('div', { class: 'approval-line', text: approval.label }));
     }
+    if (approval.atStake) {
+        body.append(h('div', { class: 'notice warn' }, icon('alert'), h('span', { text: approval.atStake })));
+    }
     if (approval.preview?.type === 'diff') {
         body.append(collapsible(renderDiff(approval.preview.lines, approval.preview.truncated), approval.preview.lines.length, 12));
     }

@@ -1,5 +1,5 @@
 import { existsSync, unlinkSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { ModelRouter, type PermissionMode } from '@agentic/core';
@@ -211,6 +211,28 @@ describe('carrying on by itself', () => {
         expect(asked[0]!.approval).toMatchObject({ dangerous: true, command: 'git push --force origin main' });
         expect(await readFile(path.join(root, 'notes.md'), 'utf8')).toBe('# Notes\n');
     });
+
+    it('says what a delete would take before asking, even when carrying on alone (22 Dec)', async () => {
+        await mkdir(path.join(root, 'backend'));
+        await writeFile(path.join(root, 'backend', 'server.js'), 'x');
+        const task = start([call('run_command', { command: 'echo tidy && rm -rf backend' }), say('Left it where it is.')], {
+            mode: 'ask',
+            onItsOwn: 'on',
+            request: 'tidy up the folders',
+            onPost: (message, session) => {
+                if (message.type === 'approval') {
+                    session.resolveApproval(message.approval.id, { allow: false, feedback: 'keep it' });
+                }
+            },
+        });
+        await task.run();
+
+        const asked = of(task.posted, 'approval');
+        expect(asked).toHaveLength(1);
+        expect(asked[0]!.approval.atStake).toContain('This deletes the folder "backend" (1 file). Git has no copy of any of them.');
+        expect(asked[0]!.approval.atStake).toContain('cannot be undone');
+        expect(existsSync(path.join(root, 'backend', 'server.js'))).toBe(true);
+    }, 30_000);
 
     it('only offers when the user has not said, and asks as usual until they agree', async () => {
         const task = start([call('write_file', { path: 'a.md', content: 'a' }), call('write_file', { path: 'b.md', content: 'b' }), say('Both written.')], {
