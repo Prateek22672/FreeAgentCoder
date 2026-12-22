@@ -97,7 +97,7 @@ describe('asking first', () => {
     it('asks whether to keep a site\'s look or give it a new one, when the request does not say (21 Dec)', () => {
         const asked = firstQuestion('improve the UI of my website, make it aesthetic', [], true)!;
         expect(asked.question).toContain('new look');
-        expect(asked.choices.map((c) => c.label)).toEqual(['Polish my design', 'A new look']);
+        expect(asked.choices.map((c) => c.label)).toEqual(['Polish my design', 'A new look (early test)']);
         // Either answer is a request that is not asked again.
         for (const choice of asked.choices) {
             expect(firstQuestion(choice.prompt, [], true), choice.prompt).toBeUndefined();

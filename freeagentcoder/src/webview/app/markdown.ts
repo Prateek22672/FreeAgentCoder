@@ -216,10 +216,15 @@ function list(lines: string[], start: number, out: string[]): number {
 
 const LOCAL_LINK = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:[/?#]|$)/i;
 
-/** A link, plus an Open button beside it when it is an app on this computer (people miss plain links). */
+/** A published site: its address is what the person needs, so a label must not hide it. */
+const LIVE_LINK = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:vercel\.app|netlify\.app|pages\.dev|workers\.dev|github\.io|onrender\.com|web\.app))(?=[/?#:]|$)/i;
+
+/** A link, plus an Open button beside it when it is the person's app, here or published (people miss plain links). */
 function linkHtml(url: string, label: string): string {
-    const link = `<a href="${escapeHtml(url)}" data-external="1">${label}</a>`;
-    return LOCAL_LINK.test(url) ? `${link} <a class="open-link" href="${escapeHtml(url)}" data-external="1" title="Open ${escapeHtml(url)} in your browser">Open ↗</a>` : link;
+    const site = LIVE_LINK.exec(url)?.[1];
+    const shown = site && !label.toLowerCase().includes(site.toLowerCase()) ? `${label} (${escapeHtml(site)})` : label;
+    const link = `<a href="${escapeHtml(url)}" data-external="1">${shown}</a>`;
+    return LOCAL_LINK.test(url) || site ? `${link} <a class="open-link" href="${escapeHtml(url)}" data-external="1" title="Open ${escapeHtml(url)} in your browser">Open ↗</a>` : link;
 }
 
 function inline(text: string): string {

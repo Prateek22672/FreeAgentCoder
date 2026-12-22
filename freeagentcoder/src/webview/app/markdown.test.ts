@@ -12,3 +12,16 @@ describe('links to an app on this computer', () => {
         expect(renderMarkdown('See https://flutter.dev for more.')).not.toContain('open-link');
     });
 });
+
+describe('links to a published site', () => {
+    it('shows the address behind a label, with an Open button', () => {
+        const html = renderMarkdown('[Play Snake on Vercel](https://snake-jade-delta.vercel.app)');
+        expect(html).toContain('Play Snake on Vercel (snake-jade-delta.vercel.app)</a>');
+        expect(html).toContain('class="open-link"');
+    });
+
+    it('does not repeat an address the label already shows', () => {
+        expect(renderMarkdown('https://my-shop.pages.dev').match(/>[^<]*my-shop\.pages\.dev/g)).toHaveLength(1);
+        expect(renderMarkdown('[docs](https://vercel.com/docs)')).not.toContain('open-link');
+    });
+});

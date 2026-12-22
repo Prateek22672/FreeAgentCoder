@@ -54,6 +54,11 @@ const START = [
 ];
 const UPDATE = new RegExp(String.raw`^${LEAD}(?:(?:publish|push) (?:my |the )?(?:changes|update)(?: (?:online|live))?|(?:re-?deploy|re-?publish)(?: ${THING})?|update the (?:live|online|hosted|published) (?:site|website|app))${END}$`);
 
+/** "… and give me the link": the flow gives the address anyway, so it is still only a hosting request. */
+const LINK_TAIL = /(?:,? and|,)? (?:then )?(?:give|send|share|show|get)(?: me| us)?(?: an?| the| my)?(?: (?:live|public|online|hosted))?(?: (cloudflare|netlify|vercel))?(?: (?:live|public))? (?:link|url|address)$/;
+/** "Give me a live link": asking for a public address is asking to put it online. A plain "give me the link" is not. */
+const WANTS_LINK = new RegExp(String.raw`^${LEAD}(?:give|send|share|get|create|make)(?: me| us)?(?: an?| the| my)? (?:(?:live|public|online|hosted) (?:(cloudflare|netlify|vercel) )?|(cloudflare|netlify|vercel) (?:live |public )?)(?:link|url|address)${END}$`);
+
 /** A hosting request, only when that is the whole message: "build a page and deploy it" is a task for the agent. */
 export function hostingAsk(text: string): HostingAsk | undefined {
     const said = text.trim().toLowerCase().replace(/[’]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
@@ -63,9 +68,17 @@ export function hostingAsk(text: string): HostingAsk | undefined {
     if (said === NEVER.toLowerCase().replace(/’/g, "'")) return { kind: 'never' };
     if (said === ELSEWHERE.toLowerCase()) return { kind: 'elsewhere' };
     if (UPDATE.test(said)) return { kind: 'update' };
+    const link = WANTS_LINK.exec(said);
+    if (link) {
+        const host = (link[1] ?? link[2]) as Host | undefined;
+        return { kind: 'start', ...(host ? { host } : {}) };
+    }
+    const tail = LINK_TAIL.exec(said);
+    const asked = tail ? said.slice(0, tail.index) : said;
     for (const pattern of START) {
-        const m = pattern.exec(said);
-        if (m) return { kind: 'start', ...(m[1] ? { host: m[1] as Host } : {}) };
+        const m = pattern.exec(asked);
+        const host = (m?.[1] ?? tail?.[1]) as Host | undefined;
+        if (m) return { kind: 'start', ...(host ? { host } : {}) };
     }
     return undefined;
 }

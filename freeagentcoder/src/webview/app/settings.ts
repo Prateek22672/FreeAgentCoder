@@ -1327,7 +1327,8 @@ export class SettingsPanel {
             h('span', { class: 'switcher-page', text: label }),
             h('span', { class: 'switcher-group', text: groupOf(this.active).label }),
             logsWaiting ? h('span', { class: 'nav-count', title: `Logs: ${logsWaiting} not recovered today`, text: String(logsWaiting) }) : null,
-            icon('chevronDown', 'caret'),
+            // Says what the row is for: a page name and a small arrow read as a title, not a list (the owner, 22 Dec).
+            h('span', { class: 'switcher-open', attrs: { 'aria-hidden': 'true' } }, 'All pages', icon('chevronDown', 'caret')),
         );
         this.switcher.setAttribute('aria-label', `Settings section: ${label}, in ${groupOf(this.active).label}. Show all sections`);
     }

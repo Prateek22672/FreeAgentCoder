@@ -247,7 +247,7 @@ function whichLook(prompt: string): Clarifying | undefined {
         question: 'Keep your site’s design and polish it, or give it a new look?',
         choices: [
             { label: 'Polish my design', detail: 'Same fonts and colours, made cleaner, with smooth motion', prompt: `${clean} (${KEEP_LOOK_SAID})` },
-            { label: 'A new look', detail: 'New colours, fonts and style from a design picked for your site. Buttons, forms and words stay as they are', prompt: `${clean} (${NEW_LOOK_SAID})` },
+            { label: 'A new look (early test)', detail: 'New colours, fonts and style. Takes longer and may need fixing after; type "undo" to go back', prompt: `${clean} (${NEW_LOOK_SAID})` },
         ],
     };
 }

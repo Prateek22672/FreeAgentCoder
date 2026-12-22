@@ -1,5 +1,6 @@
 import { asksAboutThisComputer, asksForSomethingNew, CHAT_SYSTEM, isAQuestion, isGeneralQuestion, isSmallTalk, machineNote, QUESTION_SYSTEM } from './agent/intent';
 import { asksToUndo } from './agent/asksToUndo';
+import { needsFolder, NO_FOLDER_SYSTEM } from './agent/noFolder';
 import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
 import { HostingChat, type HostingHost } from './agent/hostingChat';
 import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding, asksForLogin } from './agent/understand';
@@ -1151,6 +1152,10 @@ export class Controller implements vscode.Disposable {
         this.stoppedByUser = false;
         const folder = vscode.workspace.workspaceFolders?.[0];
         if (!folder) {
+            // Talking needs no folder; only work on files does.
+            if (!attachments.length && !needsFolder(typed) && (await this.answerWithoutFolder(typed))) {
+                return;
+            }
             this.post({
                 type: 'error',
                 message: 'Open a folder to start.',
@@ -1959,6 +1964,35 @@ export class Controller implements vscode.Disposable {
         } catch {
             return undefined;
         }
+    }
+
+    /** A greeting at once, a question by a model with no tools; false when no model can be asked. */
+    private async answerWithoutFolder(typed: string): Promise<boolean> {
+        const quick = quickReply(typed, { ...this.quickContext(''), paused: undefined, lastReply: undefined });
+        if (quick && 'reply' in quick) {
+            await this.replyAtOnce(typed, quick.reply);
+            return true;
+        }
+        const route = planRoute(await this.routableKeys(), this.model, 'fast', (id) => this.usage.today(id).requests, undefined, this.usage.slowProviders());
+        const entries = this.chain.build(route.steps);
+        if (!entries.length) {
+            return false;
+        }
+        const before = exchangesFrom(this.transcript as never).slice(-3);
+        const turnId = `turn-${Date.now().toString(36)}-talk${++this.quickTurns}`;
+        const at = Date.now();
+        this.post({ type: 'turnStart', turnId, prompt: typed, tier: 'fast', tierReason: 'A question, answered with no project folder', pinned: false, playbooks: [], at, quiet: true });
+        let content: string;
+        try {
+            const asked = [...before.map((e) => `Me: ${e.user}\nYou: ${e.agent}`), `Me: ${typed}`].join('\n\n');
+            content = (await complete(new ModelRouter(entries), NO_FOLDER_SYSTEM, asked, AbortSignal.timeout(60_000))).text.trim() || 'I got no answer. Please ask again.';
+        } catch (error) {
+            content = `I could not get an answer just now: ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`;
+        }
+        this.post({ type: 'assistant', turnId, content });
+        this.post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: Date.now() - at, tokens: 0, files: [], canUndo: false, quiet: true });
+        await this.saveChat();
+        return true;
     }
 
     /** What a short message is answered from: the project, the agent's last question, and a task left paused. */

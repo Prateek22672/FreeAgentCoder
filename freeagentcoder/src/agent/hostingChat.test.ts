@@ -39,6 +39,17 @@ describe('hostingAsk', () => {
         expect(hostingAsk('publish my changes')).toEqual({ kind: 'update' });
     });
 
+    it('reads a request that also asks for the link', () => {
+        // Typed by the owner on 22 Dec; both went to the model, which ran the Vercel command line and asked for a login.
+        expect(hostingAsk('make it live and give an link')).toEqual({ kind: 'start' });
+        expect(hostingAsk('deploy and give vercel link')).toEqual({ kind: 'start', host: 'vercel' });
+        expect(hostingAsk('give me a live link')).toEqual({ kind: 'start' });
+        expect(hostingAsk('deploy it on netlify and send me the link')).toEqual({ kind: 'start', host: 'netlify' });
+        for (const text of ['give me the link', 'give me a link to the docs', 'add a share button and give me the link', 'make the game live and add a score']) {
+            expect(hostingAsk(text), text).toBeUndefined();
+        }
+    });
+
     it('leaves a task that only mentions hosting to the agent', () => {
         for (const text of ['build a landing page and deploy it', 'how do I deploy this', 'add a deploy script', 'deploy the server to AWS with docker', 'update my site with a new menu', 'publish the npm package']) {
             expect(hostingAsk(text), text).toBeUndefined();
