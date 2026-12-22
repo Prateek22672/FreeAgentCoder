@@ -1,29 +1,32 @@
 /**
- * The pet's drawing (pet.ts): our own little panda, black and white, round eye patches and big shiny eyes. Fixed markup,
- * no user text. Colours and which pose shows are set in styles.css by the classes here.
+ * The pet's drawing (pet.ts): our own baby otter, brown and cream, with a small pebble in the accent colour in its paws.
+ * Fixed markup, no user text. Colours and which pose shows are set in styles.css by the classes here.
  *
  * Both arms are drawn twice: down, in front of the body, and up, behind it, so a raised paw shows beside the head and
  * never over the face.
  */
-export const PANDA_SVG = `<svg viewBox="0 0 100 106" xmlns="http://www.w3.org/2000/svg" focusable="false">
-<g class="pet-up pet-l"><g><path class="pp-black" d="M36 64C26 62 14 56 7 46C2 38-12 40-11 51C-10 62 6 74 32 77Z"/><circle class="pp-pad" cx="-1.5" cy="50" r="4.8"/></g></g>
-<g class="pet-up pet-r"><g transform="matrix(-1 0 0 1 100 0)"><path class="pp-black" d="M36 64C26 62 14 56 7 46C2 38-12 40-11 51C-10 62 6 74 32 77Z"/><circle class="pp-pad" cx="-1.5" cy="50" r="4.8"/></g></g>
-<path class="pp-white" d="M32 64C22 76 23 97 40 98L60 98C77 97 78 76 68 64Z"/>
-<g><ellipse class="pp-black" cx="29" cy="94" rx="14" ry="11"/><ellipse class="pp-pad" cx="29" cy="97" rx="5.6" ry="4.4"/><circle class="pp-pad" cx="22.3" cy="91.2" r="2.1"/><circle class="pp-pad" cx="29" cy="89" r="2.3"/><circle class="pp-pad" cx="35.7" cy="91.2" r="2.1"/></g>
-<g transform="matrix(-1 0 0 1 100 0)"><ellipse class="pp-black" cx="29" cy="94" rx="14" ry="11"/><ellipse class="pp-pad" cx="29" cy="97" rx="5.6" ry="4.4"/><circle class="pp-pad" cx="22.3" cy="91.2" r="2.1"/><circle class="pp-pad" cx="29" cy="89" r="2.3"/><circle class="pp-pad" cx="35.7" cy="91.2" r="2.1"/></g>
-<g class="pet-down pet-l"><g><path class="pp-black" d="M31 65C22 68 20 79.5 28 83.5C35 86.5 45 83.5 46 77.5C46.5 72.5 41 71 37 72.5C36.5 69 34.5 66 31 65Z"/></g></g>
-<g class="pet-down pet-r"><g transform="matrix(-1 0 0 1 100 0)"><path class="pp-black" d="M31 65C22 68 20 79.5 28 83.5C35 86.5 45 83.5 46 77.5C46.5 72.5 41 71 37 72.5C36.5 69 34.5 66 31 65Z"/></g></g>
-<circle class="pp-black" cx="20" cy="17" r="13.5"/><circle class="pp-black" cx="80" cy="17" r="13.5"/>
-<path class="pp-white" d="M50 9C73 9 92 23 92 43C93 61 76 72 50 72C24 72 7 61 8 43C8 23 27 9 50 9Z"/>
-<ellipse class="pp-patch" cx="32" cy="43" rx="10.5" ry="13.5" transform="rotate(38 32 43)"/><ellipse class="pp-patch" cx="68" cy="43" rx="10.5" ry="13.5" transform="rotate(-38 68 43)"/>
+export const OTTER_SVG = `<svg viewBox="0 0 100 106" xmlns="http://www.w3.org/2000/svg" focusable="false">
+<path class="po-dark" d="M66 97C82 101 101 97 106 84C110 73 104 64 97 66C91 68 95 75 91 81C87 87 77 86 69 82Z"/>
+<g class="pet-up pet-l"><g><path class="po-fur" d="M35 66C24 64 12 57 5 47C1 40-11 42-10 52C-8 63 8 76 33 79Z"/><path class="po-pad" d="M-5.5 50a4.6 4.6 0 1 1 9 1.6a4.6 4.6 0 0 1-9-1.6Z"/></g></g>
+<g class="pet-up pet-r"><g transform="matrix(-1 0 0 1 100 0)"><path class="po-fur" d="M35 66C24 64 12 57 5 47C1 40-11 42-10 52C-8 63 8 76 33 79Z"/><path class="po-pad" d="M-5.5 50a4.6 4.6 0 1 1 9 1.6a4.6 4.6 0 0 1-9-1.6Z"/></g></g>
+<path class="po-fur" d="M31 62C19 75 20 99 39 100L61 100C80 99 81 75 69 62Z"/>
+<path class="po-cream" d="M38 66C30 77 31 96 43 97.5L57 97.5C69 96 70 77 62 66Z"/>
+<g><path class="po-dark" d="M43 97C43 91 36 88 29 89C20 90 13 95 15 99C16 101.5 19 101 20.5 99.8C21.5 102.8 26 102.8 27.5 100.4C29.5 103 34 102.6 35 100.2C38 102 43 101 43 97Z"/></g><g transform="matrix(-1 0 0 1 100 0)"><path class="po-dark" d="M43 97C43 91 36 88 29 89C20 90 13 95 15 99C16 101.5 19 101 20.5 99.8C21.5 102.8 26 102.8 27.5 100.4C29.5 103 34 102.6 35 100.2C38 102 43 101 43 97Z"/></g>
+<g class="pet-down pet-l"><g><path class="po-stone" d="M50 74.5C56.5 74.5 60 78.5 60 83C60 88 56 90.5 50 90.5C44 90.5 40 88 40 83C40 78.5 43.5 74.5 50 74.5Z"/><path class="po-shine" d="M45 80Q47 77.6 50.5 77.6"/><path class="po-fur" d="M29 66C20 70 19 82 28 86.5C34 89.3 43 88.5 45.5 84.5C47 81 43 78.5 39 79C36.5 76 34 69 29 66Z"/></g></g>
+<g class="pet-down pet-r"><g transform="matrix(-1 0 0 1 100 0)"><path class="po-fur" d="M29 66C20 70 19 82 28 86.5C34 89.3 43 88.5 45.5 84.5C47 81 43 78.5 39 79C36.5 76 34 69 29 66Z"/></g></g>
+<g><circle class="po-fur" cx="12.5" cy="29" r="8"/><circle class="po-ear" cx="12.5" cy="29.5" r="4"/></g><g transform="matrix(-1 0 0 1 100 0)"><circle class="po-fur" cx="12.5" cy="29" r="8"/><circle class="po-ear" cx="12.5" cy="29.5" r="4"/></g>
+<path class="po-fur" d="M50 8C72 8 90 20 91.5 41C93 60 77 71.5 50 71.5C23 71.5 7 60 8.5 41C10 20 28 8 50 8Z"/>
+<path class="po-cream" d="M50 46C55 37 79 38 88.5 48C90 61 74 70 50 70C26 70 10 61 11.5 48C21 38 45 37 50 46Z"/>
+<path class="po-brow" d="M27 24.5Q31.5 21.2 36 23.5M64 23.5Q68.5 21.2 73 24.5"/>
 <g class="pet-eyes">
-<g class="pet-open"><g class="pet-eye"><circle class="pp-white-of-eye" cx="34" cy="42" r="5.8"/><circle class="pp-pupil" cx="34.4" cy="42.4" r="4.5"/><circle class="pp-glint" cx="36" cy="40.4" r="1.9"/><circle class="pp-glint" cx="33" cy="44.4" r="0.9"/></g><g class="pet-eye"><circle class="pp-white-of-eye" cx="66" cy="42" r="5.8"/><circle class="pp-pupil" cx="65.6" cy="42.4" r="4.5"/><circle class="pp-glint" cx="67.2" cy="40.4" r="1.9"/><circle class="pp-glint" cx="64.2" cy="44.4" r="0.9"/></g></g>
-<g class="pet-happy"><path class="pp-arc" d="M28 45Q34 36 40 45"/><path class="pp-arc" d="M60 45Q66 36 72 45"/></g>
+<g class="pet-open"><g class="pet-eye"><circle class="po-pupil" cx="31.5" cy="37" r="7.4"/><circle class="pp-glint" cx="34" cy="34.2" r="2.7"/><circle class="pp-glint" cx="29.2" cy="40.2" r="1.3"/></g><g class="pet-eye"><circle class="po-pupil" cx="68.5" cy="37" r="7.4"/><circle class="pp-glint" cx="71" cy="34.2" r="2.7"/><circle class="pp-glint" cx="66.2" cy="40.2" r="1.3"/></g></g>
+<g class="pet-happy"><path class="po-arc" d="M25 40Q31.5 30 38 40"/><path class="po-arc" d="M62 40Q68.5 30 75 40"/></g>
 </g>
-<path class="pp-ink" d="M45 53.5Q50 51 55 53.5Q54 58 50 59Q46 58 45 53.5Z"/>
-<path class="pet-smile pp-mouth" d="M50 59V61.5M44 61.5Q47 66 50 61.5Q53 66 56 61.5"/>
-<g class="pet-laugh"><path class="pp-ink" d="M43.5 61H56.5C56 67.5 53.5 69.5 50 69.5C46.5 69.5 44 67.5 43.5 61Z"/><path class="pp-tongue" d="M46 67Q50 64 54 67Q52 69 50 69Q48 69 46 67Z"/></g>
-<ellipse class="pp-blush" cx="19" cy="57" rx="6" ry="3.6"/><ellipse class="pp-blush" cx="81" cy="57" rx="6" ry="3.6"/>
+<path class="po-whisker" d="M22 54L4 51M22 58L5 60.5M78 54L96 51M78 58L95 60.5"/>
+<path class="po-nose" d="M41.5 46.5C41.5 42.8 45 42 50 42C55 42 58.5 42.8 58.5 46.5C58.5 50.5 54 53 50 53C46 53 41.5 50.5 41.5 46.5Z"/><path class="po-shine" d="M46 45Q48.5 43.9 51.5 44.2"/>
+<path class="pet-smile po-mouth" d="M50 53V56.5M40.5 56Q45 62.5 50 56.5Q55 62.5 59.5 56"/>
+<g class="pet-laugh"><path class="po-mouth" d="M39.5 55.5Q45 60 50 56Q55 60 60.5 55.5"/><path class="po-ink" d="M42.5 58Q46.5 59.6 50 56.8Q53.5 59.6 57.5 58C57.5 64.5 54.5 67.5 50 67.5C45.5 67.5 42.5 64.5 42.5 58Z"/><path class="pp-tongue" d="M45 64Q50 60.6 55 64Q53.4 67.5 50 67.5Q46.6 67.5 45 64Z"/></g>
+<ellipse class="pp-blush" cx="21" cy="50" rx="5.5" ry="3.2"/><ellipse class="pp-blush" cx="79" cy="50" rx="5.5" ry="3.2"/>
 </svg>`;
 
 /** The parachute it comes down under, drawn behind it: canopy above, a cord from it to each raised paw. */

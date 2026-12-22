@@ -1,6 +1,7 @@
 /**
  * Fyxie on the new-chat page (the owner, 17 Dec: "a pet you can drag and drop"; 19 Dec: "this kind of panda works",
- * then "cute, black and white"): a little panda (petArt.ts) sitting on the top edge of the chat box. On a fresh page it
+ * then "cute, black and white"; 22 Dec: "the otter baby character
+ * replacing the panda"): a baby otter (petArt.ts) sitting on the top edge of the chat box. On a fresh page it
  * lives a little:
  *
  * - its eyes follow the pointer round the panel, and look down at the box while you type;
@@ -12,7 +13,7 @@
  * not hear it (it says nothing). With reduced motion it sits still, and a drop puts it straight back.
  */
 
-import { PANDA_SVG, PARACHUTE_SVG } from './petArt';
+import { OTTER_SVG, PARACHUTE_SVG } from './petArt';
 
 /** How long each move lasts, in ms (the desktop bot's own). */
 export const PET_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720, read: 1300, poke: 650, dizzy: 1500 } as const;
@@ -26,7 +27,7 @@ const DIZZY_WITHIN = 2_500;
 const SIZE = 58;
 /** The room above its head that the parachute opens into, in pixels (0.8em in styles.css). */
 const CHUTE = Math.round(SIZE * 0.8);
-/** The parachute's room and the panda under it. */
+/** The parachute's room and the otter under it. */
 const HEIGHT = Math.round(SIZE * 1.86);
 /** How fast it floats down under the parachute, in pixels a second. */
 const FLOAT_SPEED = 120;
@@ -73,7 +74,7 @@ export class Pet {
     constructor() {
         this.bot = document.createElement('span');
         this.bot.className = 'pet-bot';
-        this.bot.innerHTML = PANDA_SVG;
+        this.bot.innerHTML = OTTER_SVG;
         this.eyes = this.bot.querySelector<SVGGElement>('.pet-eyes')!;
         const chute = document.createElement('i');
         chute.className = 'pet-chute';

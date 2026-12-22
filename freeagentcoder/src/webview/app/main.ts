@@ -467,7 +467,7 @@ const RECENT_SHOWN = 3;
 let moreIdeasOpen = false;
 
 function renderWelcome(): void {
-    // Once the page is drawn, the panda takes the side with no small buttons.
+    // Once the page is drawn, the otter takes the side with no small buttons.
     queueMicrotask(() => pet.settle());
     // A new person builds on the free trial right away: the wall of key cards only comes up when the trial is off or spent
     // (the owner, 30 Nov: "the first screen dumped keys on them; it looked like it only works by adding keys"). On the trial,
