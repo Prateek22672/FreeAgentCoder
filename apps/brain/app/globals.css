@@ -186,24 +186,17 @@
 .demo-words p { grid-area: 1 / 1; font-size: 16.5px; line-height: 1.5; color: var(--muted); opacity: 0; transition: opacity .3s; }
 .demo-words p[data-on] { opacity: 1; }
 
-/* The end of every page: ink, one line to start something with, every link, and the name from edge to edge, whole. */
+/* The end of every page: the name at a readable size, the links beside it and one line, on the page's own colour. */
 @layer components {
-  .site-footer { --muted: #a5a5ad; container-type: inline-size; background: #121214; color: #fff; font-family: var(--font-cine), var(--font-sans); }
-  .site-footer-in { padding: clamp(3.5rem, 8vw, 7rem) clamp(20px, 3cqw, 44px) 26px; }
-  .site-footer-ask label { display: block; font-size: clamp(2.3rem, 6.2cqw, 6.6rem); font-weight: 640; line-height: .96; letter-spacing: -.035em; text-wrap: balance; }
-  .site-footer-ask div { display: flex; gap: 14px; margin-top: clamp(22px, 3cqw, 44px); border-bottom: 2px solid #fff; }
-  .site-footer-ask div:focus-within { border-color: #f26b3e; }
-  .site-footer-ask input { flex: 1; min-width: 0; padding: 14px 0; background: none; font-size: clamp(1.1rem, 2.2cqw, 2.1rem); font-weight: 500; letter-spacing: -.02em; color: #fff; outline: none; }
-  .site-footer-ask input::placeholder { color: #85858d; }
-  .site-footer-ask button { display: inline-flex; align-items: center; gap: 10px; align-self: center; flex: none; min-height: 50px; padding: 0 24px; border-radius: 999px; background: #f26b3e; color: #121214; font-size: 17px; font-weight: 650; transition: background .2s; }
-  .site-footer-ask button:hover { background: #ff865c; }
-  .site-footer-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 24px; margin-top: clamp(3rem, 6cqw, 6rem); }
-  .site-footer-links p { padding-bottom: 14px; border-bottom: 1.5px solid #3a3a40; font-size: 15px; font-weight: 600; color: var(--muted); }
-  .site-footer-links ul { display: grid; gap: 2px; margin-top: 12px; }
-  .site-footer-links li a { display: inline-block; padding: 6px 0; font-size: clamp(16px, 1.45cqw, 21px); font-weight: 550; line-height: 1.2; letter-spacing: -.015em; transition: color .2s; }
-  .site-footer-links li a:hover { color: #ff9a77; }
-  /* 100% of the footer less its own edges, over the width of the word at this letter spacing. */
-  .site-footer-name { margin: clamp(3rem, 6cqw, 6rem) 0 0 -.05em; font-size: calc((100cqw - 2 * clamp(20px, 3cqw, 44px)) / 7.1); font-weight: 660; line-height: 1.1; letter-spacing: -.035em; white-space: nowrap; color: #d97757; user-select: none; }
-  .site-footer-end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; margin-top: 14px; font-size: 14.5px; color: var(--muted); }
-  @media (min-width: 900px) { .site-footer-links { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .site-footer { padding: clamp(3.5rem, 7vw, 5.5rem) max(clamp(20px, 3vw, 44px), calc((100% - 1560px) / 2 + 44px)) 28px; background: var(--bg); color: var(--text); font-family: var(--font-cine), var(--font-sans); }
+  .site-footer-top { display: grid; gap: 52px; }
+  .site-footer-name { margin: 14px 0 12px -.03em; font-size: clamp(2.6rem, 7.4vw, 6.2rem); font-weight: 520; line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
+  .site-footer-name + p { font-size: 16px; color: var(--muted); }
+  .site-footer nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, auto)); gap: 36px 28px; }
+  .site-footer nav p { font-family: var(--font-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .site-footer nav ul { margin-top: 12px; }
+  .site-footer nav a { display: inline-block; padding: 5px 0; font-size: 16px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; transition: color .2s; }
+  .site-footer nav a:hover { color: var(--accent); }
+  .site-footer-end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; margin-top: clamp(3rem, 6vw, 5rem); padding-top: 22px; border-top: 1px solid var(--border-strong); font-size: 14.5px; color: var(--muted); }
+  @media (min-width: 1080px) { .site-footer-top { grid-template-columns: minmax(0, 1fr) auto; } .site-footer nav { grid-template-columns: repeat(3, auto); gap: 0 clamp(32px, 4vw, 72px); padding-top: 8px; } }
 }

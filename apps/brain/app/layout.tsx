@@ -29,8 +29,8 @@ export const metadata: Metadata = {
         'free gemini api key',
         'byok ai coding',
     ],
-    authors: [{ name: 'Codeloft' }],
-    creator: 'Codeloft',
+    authors: [{ name: PRODUCT }],
+    creator: PRODUCT,
     category: 'technology',
     alternates: { canonical: '/' },
     openGraph: {

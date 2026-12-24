@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -132,5 +132,18 @@ describe('the live list of free OpenRouter models', () => {
         expect(SAVED.models.length).toBeGreaterThan(5);
         expect(contextWords(1_048_576)).toBe('1M');
         expect(contextWords(262_144)).toBe('262K');
+    });
+});
+
+// The owner, 24 Dec 2026: one name everywhere. Only the address of the public repository still has the old one in it.
+describe('one name', () => {
+    it('no page, guide or label says Codeloft', () => {
+        const found = ['app', 'components', 'lib'].flatMap((folder) =>
+            readdirSync(path.join(root, folder), { recursive: true, encoding: 'utf8' })
+                .filter((file) => /\.(tsx?|css)$/.test(file))
+                .filter((file) => /(?<!FreeAgentCoder-)codeloft/i.test(readFileSync(path.join(root, folder, file), 'utf8')))
+                .map((file) => `${folder}/${file}`),
+        );
+        expect(found).toEqual([]);
     });
 });

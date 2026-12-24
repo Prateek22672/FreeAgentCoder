@@ -72,7 +72,7 @@ export default function PrivacyPage() {
                     <p className="text-[12px] font-semibold uppercase tracking-wider text-accent">Privacy</p>
                     <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Privacy policy</h1>
                     <p className="mt-4 text-lg leading-relaxed text-muted">
-                        For FreeAgentCoder, the VS Code extension; Fyx, its desktop sidekick; and this website. Published by Codeloft. In short: your code, your mail and your files stay on your
+                        For FreeAgentCoder, the VS Code extension; Fyx, its desktop sidekick; and this website. In short: your code, your mail and your files stay on your
                         computer unless you ask an AI model to work on them, and we never collect who you are.
                     </p>
                     <p className="mt-3 text-[12.5px] text-faint">Updated {UPDATED}</p>
@@ -220,7 +220,7 @@ export default function PrivacyPage() {
                     <Section title="Changes and contact">
                         <P>If this policy changes, the new version is posted here with a new date.</P>
                         <P>
-                            FreeAgentCoder and Fyx are published by <B>Codeloft</B>.
+                            <B>FreeAgentCoder</B> and <B>Fyx</B> come from one small, independent maker.
                             <br />
                             Contact: <Mail>{CONTACT_EMAIL}</Mail>
                         </P>

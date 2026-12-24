@@ -13,7 +13,7 @@ export function StructuredData({ data }: { data: object | object[] }) {
 export const organization = {
     '@type': 'Organization',
     '@id': `${SITE_URL}/#organization`,
-    name: 'Codeloft',
+    name: PRODUCT,
     url: SITE_URL,
     logo: { '@type': 'ImageObject', url: `${SITE_URL}/media/freeagentcoder-icon-512.png`, width: 512, height: 512 },
     sameAs: [GITHUB],

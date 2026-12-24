@@ -282,7 +282,7 @@ export const CLINE_ALTERNATIVE: Article = {
                 ['When a free key hits its limit', 'You change provider or model', 'Moves to your next key by itself', 'You change the model', 'You change provider or model'],
                 ['Local models', 'Yes, set up for you', 'No', 'Yes', 'Yes'],
                 ['Works in', 'VS Code, JetBrains, terminal, desktop', 'VS Code', 'VS Code, JetBrains, terminal', 'VS Code'],
-                ['Who runs it now', 'Replit, from December 2026', 'Codeloft, a small independent maker', 'Anaconda, from July 2026', 'Its community, since Roo Code closed'],
+                ['Who runs it now', 'Replit, from December 2026', 'A small, independent maker', 'Anaconda, from July 2026', 'Its community, since Roo Code closed'],
                 ['Licence', 'Apache 2.0', 'MIT', 'MIT', 'Apache 2.0'],
             ],
         ),
