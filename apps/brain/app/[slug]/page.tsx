@@ -1,14 +1,16 @@
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { StructuredData, faqPage, graph, organization, website } from '@/components/StructuredData';
+import { SiteFooter } from '@/components/SiteFooter';
+import { SiteNav } from '@/components/SiteNav';
+import { StructuredData, faqPage, graph, imageObject, organization, website } from '@/components/StructuredData';
 import { Icon } from '@/components/icons';
 import { ARTICLES, articleBySlug, headingId, relatedTo, type Block } from '@/lib/articles';
 import { contextWords, readFreeModels } from '@/lib/openrouterFree';
 import { InstallLink } from '@/components/InstallLink';
+import { GUIDE_PICTURES, PICTURES, pictureUrl, type PictureName } from '@/lib/media';
 import { PRODUCT, SITE_URL, canonical } from '@/lib/site';
-import { Logo } from '@/components/Logo';
 
 type Params = Promise<{ slug: string }>;
 
@@ -169,6 +171,30 @@ function Content({ block }: { block: Block }) {
     }
 }
 
+/** A picture in a guide, a little wider than the text. Pressing it opens it full size. */
+function Picture({ name }: { name: PictureName }) {
+    const { alt, caption } = PICTURES[name];
+    return (
+        <figure className="my-8 md:-mx-10">
+            <a href={pictureUrl(name)} aria-label="Open the picture full size">
+                {/* eslint-disable-next-line @next/next/no-img-element -- already the right sizes and format */}
+                <img
+                    src={pictureUrl(name)}
+                    srcSet={`${pictureUrl(name, 800)} 800w, ${pictureUrl(name)} 1600w`}
+                    sizes="(min-width: 768px) 800px, 94vw"
+                    width={1600}
+                    height={1000}
+                    alt={alt}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-auto w-full rounded-[18px]"
+                />
+            </a>
+            <figcaption className="mt-3 text-[13.5px] text-faint md:px-10">{caption}</figcaption>
+        </figure>
+    );
+}
+
 export default async function ArticlePage({ params }: { params: Params }) {
     const { slug } = await params;
     const article = articleBySlug(slug);
@@ -176,8 +202,18 @@ export default async function ArticlePage({ params }: { params: Params }) {
     const others = relatedTo(article.slug);
     const sections = article.blocks.flatMap((block) => (block.type === 'h2' ? [block.text] : []));
     const url = canonical(`/${article.slug}`);
+    const pictures = GUIDE_PICTURES[article.slug] ?? [];
+    /** The picture that closes the section this block ends, if it ends one. */
+    const pictureAfter = (index: number): PictureName | undefined => {
+        const next = article.blocks[index + 1];
+        if (next && next.type !== 'h2') return undefined;
+        const heading = article.blocks.slice(0, index + 1).findLast((block) => block.type === 'h2');
+        return pictures.find((entry) => heading?.type === 'h2' && entry.in === heading.text)?.picture;
+    };
 
     return (
+        <>
+        <SiteNav />
         <main className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
             <StructuredData
                 data={graph([
@@ -190,7 +226,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
                         description: article.description,
                         ...(article.published ? { datePublished: article.published } : {}),
                         dateModified: article.updated,
-                        image: `${url}/opengraph-image`,
+                        image: [`${url}/opengraph-image`, ...pictures.map((entry) => imageObject(entry.picture))],
                         author: { '@id': `${SITE_URL}/#organization` },
                         mainEntityOfPage: url,
                         publisher: { '@id': `${SITE_URL}/#organization` },
@@ -208,14 +244,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
                 ])}
             />
 
-            <header className="flex h-14 items-center justify-between">
-                <Link href="/" className="flex items-center gap-2 font-display text-[15px] font-semibold text-fg">
-                    <Logo /> FreeAgentCoder
-                </Link>
-                <InstallLink className="rounded-md bg-fg px-3 py-1.5 text-[13px] font-semibold text-bg hover:opacity-90">Install extension</InstallLink>
-            </header>
-
-            <article className="pt-10">
+            <article className="pt-8">
                 <Link href="/guides" className="text-[12px] font-semibold uppercase tracking-wider text-accent hover:underline">
                     Guides
                 </Link>
@@ -238,9 +267,15 @@ export default async function ArticlePage({ params }: { params: Params }) {
                     </nav>
                 )}
 
-                {article.blocks.map((block, i) => (
-                    <Content key={i} block={block} />
-                ))}
+                {article.blocks.map((block, i) => {
+                    const picture = pictureAfter(i);
+                    return (
+                        <Fragment key={i}>
+                            <Content block={block} />
+                            {picture && <Picture name={picture} />}
+                        </Fragment>
+                    );
+                })}
 
                 <section className="mt-12">
                     <h2 className="font-display text-xl font-semibold tracking-tight text-fg">Questions</h2>
@@ -285,5 +320,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
                 </nav>
             </article>
         </main>
+        <SiteFooter />
+        </>
     );
 }

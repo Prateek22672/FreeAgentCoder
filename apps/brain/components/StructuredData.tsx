@@ -1,3 +1,4 @@
+import { PICTURES, pictureUrl, type PictureName, type Video } from '@/lib/media';
 import { DESCRIPTION, GITHUB, MARKETPLACE, PRODUCT, SITE_URL, canonical } from '@/lib/site';
 
 /**
@@ -14,8 +15,32 @@ export const organization = {
     '@id': `${SITE_URL}/#organization`,
     name: 'Codeloft',
     url: SITE_URL,
+    logo: { '@type': 'ImageObject', url: `${SITE_URL}/media/freeagentcoder-icon-512.png`, width: 512, height: 512 },
     sameAs: [GITHUB],
 };
+
+/** A picture on the site, as search engines read it. */
+export const imageObject = (name: PictureName) => ({ '@type': 'ImageObject', contentUrl: `${SITE_URL}${pictureUrl(name)}`, url: `${SITE_URL}${pictureUrl(name)}`, name: PICTURES[name].alt, caption: PICTURES[name].caption, width: 1600, height: 1000 });
+
+/** A video on the page at `url`, with its chapters as places a search result can link to (?t=, see WatchVideo). */
+export const videoObject = (video: Video, url: string) => ({
+    '@type': 'VideoObject',
+    '@id': `${url}#video`,
+    name: video.name,
+    description: video.description,
+    thumbnailUrl: [`${SITE_URL}/media/${video.thumbnail}`],
+    uploadDate: `${video.published}T00:00:00Z`,
+    duration: `PT${video.seconds}S`,
+    contentUrl: `${SITE_URL}/media/${video.file}`,
+    width: video.width,
+    height: video.height,
+    isFamilyFriendly: true,
+    inLanguage: 'en',
+    publisher: { '@id': `${SITE_URL}/#organization` },
+    ...(video.chapters.length
+        ? { hasPart: video.chapters.map((c, i) => ({ '@type': 'Clip', name: c.name, startOffset: Math.floor(c.at), endOffset: Math.floor(video.chapters[i + 1]?.at ?? video.seconds), url: `${url}?t=${Math.floor(c.at)}` })) }
+        : {}),
+});
 
 export const website = {
     '@type': 'WebSite',
@@ -40,6 +65,8 @@ export const extensionApp = {
     url: MARKETPLACE,
     downloadUrl: MARKETPLACE,
     license: 'https://opensource.org/licenses/MIT',
+    image: `${SITE_URL}/media/freeagentcoder-icon-512.png`,
+    screenshot: (['plan', 'finished', 'approve', 'keys'] as const).map(imageObject),
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     featureList: [

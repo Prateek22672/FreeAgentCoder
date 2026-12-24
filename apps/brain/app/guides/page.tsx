@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { StructuredData, graph, organization, website } from '@/components/StructuredData';
-import { InstallLink } from '@/components/InstallLink';
-import { Logo } from '@/components/Logo';
+import { SiteFooter } from '@/components/SiteFooter';
+import { SiteNav } from '@/components/SiteNav';
 import { TOPICS, articleBySlug } from '@/lib/articles';
 import { SITE_URL, canonical } from '@/lib/site';
 
@@ -24,6 +24,8 @@ export default function GuidesPage() {
     const listed = TOPICS.flatMap((topic) => topic.slugs);
 
     return (
+        <>
+        <SiteNav />
         <main className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
             <StructuredData
                 data={graph([
@@ -52,14 +54,7 @@ export default function GuidesPage() {
                 ])}
             />
 
-            <header className="flex h-14 items-center justify-between">
-                <Link href="/" className="flex items-center gap-2 font-display text-[15px] font-semibold text-fg">
-                    <Logo /> FreeAgentCoder
-                </Link>
-                <InstallLink className="rounded-md bg-fg px-3 py-1.5 text-[13px] font-semibold text-bg hover:opacity-90">Install extension</InstallLink>
-            </header>
-
-            <h1 className="pt-10 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Guides to free AI coding in VS Code</h1>
+            <h1 className="pt-8 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Guides to free AI coding in VS Code</h1>
             <p className="mt-4 text-lg leading-relaxed text-muted">What is really free, what the limits are, and how to set it up. Each guide answers one question and gives the date it was checked.</p>
 
             {TOPICS.map((topic) => (
@@ -82,5 +77,7 @@ export default function GuidesPage() {
                 </section>
             ))}
         </main>
+        <SiteFooter />
+        </>
     );
 }

@@ -17,6 +17,8 @@ export function GET(): Response {
         `- [VS Code Marketplace](${MARKETPLACE})`,
         `- [Source code](${GITHUB})`,
         `- [Install page](${canonical('/install')})`,
+        `- [Demo video](${canonical('/demo')}): one task from a request to tested code, 21 seconds`,
+        `- [Logo, pictures and descriptions](${canonical('/brand')})`,
         `- [Privacy](${canonical('/privacy')})`,
     ];
     for (const topic of TOPICS) {

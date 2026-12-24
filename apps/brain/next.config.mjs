@@ -27,6 +27,11 @@ const nextConfig = {
         ],
       },
       {
+        // Pictures and videos: kept for a week, and still shown while a newer one is fetched.
+        source: '/media/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' }],
+      },
+      {
         // Running a repository in the browser needs SharedArrayBuffer, which
         // needs the page to be cross-origin isolated. Only the workbench pages
         // get these headers: they load nothing from other origins, and the

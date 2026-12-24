@@ -69,7 +69,7 @@ describe('links between the pages', () => {
     });
 
     it('has no link inside a guide that leads nowhere', () => {
-        const pages = new Set(['/', '/guides', '/install', '/fyxable', '/privacy', ...slugs.map((slug) => `/${slug}`)]);
+        const pages = new Set(['/', '/guides', '/install', '/fyxable', '/demo', '/brand', '/privacy', ...slugs.map((slug) => `/${slug}`)]);
         const keys = readFileSync(path.join(root, 'lib/keylinks.ts'), 'utf8');
         for (const article of ARTICLES) {
             for (const link of linksIn(article)) {

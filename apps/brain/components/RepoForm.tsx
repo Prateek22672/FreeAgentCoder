@@ -93,7 +93,6 @@ export function RepoForm({ examples }: { examples: string[] }) {
 
   return (
     <form
-      className="tilt-3d"
       onSubmit={(e) => {
         e.preventDefault();
         go(value);
@@ -103,12 +102,11 @@ export function RepoForm({ examples }: { examples: string[] }) {
           it on load would scroll straight past the hero. */}
       <div
         ref={box}
-        data-depth="2"
         data-over={over ? '' : undefined}
-        className="repo-drop rounded-[18px] border border-black/30 bg-[#161616] p-2 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.7)] focus-within:border-[#d97757]"
+        className="repo-drop rounded-[20px] border border-line-strong bg-white p-2 focus-within:border-[#d97757]"
       >
         <div className="flex items-center gap-2.5 pl-3">
-          <svg viewBox="0 0 16 16" width={18} height={18} className="shrink-0 text-white/50" fill="currentColor" aria-hidden>
+          <svg viewBox="0 0 16 16" width={18} height={18} className="shrink-0 text-muted" fill="currentColor" aria-hidden>
             <path d="M8 .2a8 8 0 0 0-2.5 15.6c.4 0 .5-.2.5-.4v-1.5c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.3 1.9.9 2.3.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.6 7.6 0 0 1 4 0c1.5-1 2.2-.8 2.2-.8.4 1.1.2 1.9.1 2.1.5.6.8 1.3.8 2.1 0 3.1-1.9 3.8-3.6 4 .3.3.6.8.6 1.5v2.2c0 .2.1.5.6.4A8 8 0 0 0 8 .2Z" />
           </svg>
           <input
@@ -119,11 +117,11 @@ export function RepoForm({ examples }: { examples: string[] }) {
             }}
             placeholder="Paste a GitHub repo"
             aria-label="GitHub repository"
-            className="min-w-0 flex-1 bg-transparent py-3 text-[15.5px] text-white outline-none placeholder:text-white/40"
+            className="min-w-0 flex-1 bg-transparent py-3 text-[16px] text-fg outline-none placeholder:text-faint"
           />
           <button
             type="submit"
-            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[12px] bg-[#d97757] px-5 text-[15px] font-semibold text-white shadow-[0_8px_24px_-10px_#d97757] transition-transform hover:scale-[1.03]"
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[13px] bg-fg px-5 text-[15px] font-semibold text-white transition-colors hover:bg-black"
           >
             {opening ? (
               <>
@@ -145,18 +143,18 @@ export function RepoForm({ examples }: { examples: string[] }) {
           onChange={(e) => setTask(e.target.value)}
           placeholder="Optional: what should change?"
           aria-label="What do you want to change"
-          className="mt-1 block w-full rounded-[10px] bg-white/[0.04] px-3.5 py-2.5 text-[13.5px] text-white outline-none placeholder:text-white/35 focus:bg-white/[0.07]"
+          className="mt-1 block w-full rounded-[13px] bg-panel-2 px-3.5 py-3 text-[15px] text-fg outline-none placeholder:text-faint"
         />
       </div>
-      {error && <p className="mt-2 text-center text-sm text-bad">{error}</p>}
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      {error && <p className="mt-2 text-sm text-bad">{error}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         {opening ? (
-          <p className="flex items-center gap-2 text-[13px] font-medium text-zinc-800" role="status">
+          <p className="flex items-center gap-2 text-[14px] font-medium text-fg" role="status">
             <span className="size-1.5 animate-pulse rounded-full bg-[#16a34a]" /> Reading {opening} from GitHub, a few seconds…
           </p>
         ) : (
           <>
-            {examples.length > 0 && <span className="text-[13px] text-zinc-600">Try a real one, or drag it in:</span>}
+            {examples.length > 0 && <span className="mr-1 text-[14px] text-muted">Or try one:</span>}
             {examples.map((example) => (
               <button
                 key={example}
@@ -171,7 +169,7 @@ export function RepoForm({ examples }: { examples: string[] }) {
                   go(example);
                 }}
                 title="Click to open, or drag onto the box"
-                className="repo-chip rounded-full border border-black/10 bg-white/70 px-3 py-1 font-mono text-[12.5px] text-zinc-800 shadow-sm transition-colors hover:border-[#d97757] hover:bg-white"
+                className="repo-chip rounded-full border border-line-strong bg-white px-3 py-1.5 font-mono text-[13px] text-fg transition-colors hover:border-[#d97757]"
               >
                 {example}
               </button>
