@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteNav } from '@/components/SiteNav';
-import { canonical } from '@/lib/site';
+import { canonical, CONTACT_EMAIL } from '@/lib/site';
 
 export const metadata: Metadata = {
     title: { absolute: 'Privacy policy · FreeAgentCoder and Fyx' },
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 /** The day this policy last changed: update it with every change below. */
-const UPDATED = '5 December 2026';
+const UPDATED = '24 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -24,6 +24,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const P = ({ children }: { children: ReactNode }) => <p className="mt-4 text-[15px] leading-relaxed text-muted">{children}</p>;
 const B = ({ children }: { children: ReactNode }) => <strong className="font-semibold text-fg">{children}</strong>;
+const Mail = ({ children }: { children: ReactNode }) => (
+    <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-fg underline underline-offset-4">
+        {children}
+    </a>
+);
 
 function List({ items }: { items: ReactNode[] }) {
     return (
@@ -205,7 +210,7 @@ export default function PrivacyPage() {
                                     <B>Usage counts:</B> turn them off as above; what was sent expires on the schedule above.
                                 </>,
                                 <>
-                                    <B>On our side:</B> we hold no name or email, so we cannot look you up. To have records removed sooner, contact us with your install id, shown by{' '}
+                                    <B>On our side:</B> we hold no name or email, so we cannot look you up. To have records removed sooner, <Mail>write to us</Mail> with your install id, shown by{' '}
                                     <B>FreeAgentCoder: Anonymous Usage Data</B> then <B>Show me what is sent</B>.
                                 </>,
                             ]}
@@ -217,7 +222,7 @@ export default function PrivacyPage() {
                         <P>
                             FreeAgentCoder and Fyx are published by <B>Codeloft</B>.
                             <br />
-                            Contact: [owner to add]
+                            Contact: <Mail>{CONTACT_EMAIL}</Mail>
                         </P>
                     </Section>
                 </article>

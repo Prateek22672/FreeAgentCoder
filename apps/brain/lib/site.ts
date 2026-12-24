@@ -36,6 +36,8 @@ export const CLI_COMMAND = 'npm install -g freeagentcoder';
  * top of the home page and the copy button appear with it, and before that the command fails for whoever copies it.
  */
 export const CLI_LIVE: boolean = false;
+/** The address people may write to, shown on the privacy page. */
+export const CONTACT_EMAIL = 'freeagentcoder@gmail.com';
 export const PRODUCT = 'FreeAgentCoder';
 export const TAGLINE = 'Your codebase has a brain.';
 
