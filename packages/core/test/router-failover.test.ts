@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProviderError } from '../src/providers/errors';
+import { classify, ProviderError } from '../src/providers/errors';
 import { ModelRouter, type RouterEntry, type RouterEvent } from '../src/providers/router';
 import type { AssistantMessage } from '../src/types';
 import { say, ScriptedProvider, type Step } from './helpers';
@@ -20,6 +20,24 @@ async function drive(router: ModelRouter) {
   }
   return { events, message: next.value as AssistantMessage };
 }
+
+describe('a model whose day is spent', () => {
+  it('is never tried while set aside, and is used again once its day comes back', async () => {
+    // 16 Dec: every run began by trying five spent Gemini models in turn, the last one a 44 s wait.
+    let now = 1_000;
+    const spent = entry('spent', [say('spent is back')]);
+    const other = entry('other', [say('o1')]);
+    const router = new ModelRouter([spent, other], { now: () => now, sleep: async () => {} });
+    router.setAside(spent, 50_000);
+    expect((await drive(router)).message.content).toBe('o1');
+    expect(spent.provider.requests).toHaveLength(0);
+    // A time already past sets nothing aside.
+    router.setAside(other, 500);
+    now = 50_001;
+    router.newTask();
+    expect((await drive(router)).message.content).toBe('spent is back');
+  });
+});
 
 describe('ModelRouter failover speed', () => {
   it('fails over at once on a server error and skips the broken model while it cools down', async () => {
@@ -168,5 +186,15 @@ describe('ModelRouter failover speed', () => {
     now += 60_000;
     expect((await drive(router)).message.content).toBe('b2');
     expect(a.provider.requests).toHaveLength(2);
+  });
+});
+
+describe('an account the provider has switched off', () => {
+  it('is a dead key, not a bad request to try again later', () => {
+    // 16 Dec: Groq answered 400 with these words for every model of the key.
+    expect(classify(400, '', 'Organization has been restricted. Please reach out to support if you believe this was in error.')).toBe('auth');
+    expect(classify(400, 'organization_restricted', 'nope')).toBe('auth');
+    expect(classify(400, '', 'Your account is suspended')).toBe('auth');
+    expect(classify(400, '', 'messages: must not be empty')).toBe('bad_request');
   });
 });

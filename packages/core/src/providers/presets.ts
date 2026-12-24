@@ -134,7 +134,8 @@ export const PRESETS: Record<string, ProviderPreset> = {
     keyEnv: ['NVIDIA_API_KEY', 'NGC_API_KEY'],
     needsKey: true,
     free: true,
-    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
+    // What a key is tested with. Not Ultra: down from 20 Dec, it made every good key read as failing (24 Dec).
+    defaultModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
     // Nemotron 3 Super and GLM-5.3 were retired (NVIDIA's model list, 28 Nov): their successors take their places.
     models: ['nvidia/nemotron-3-ultra-550b-a55b', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
     prefer: [/^nvidia\/nemotron-[\d.]+-ultra/, /^nvidia\/nemotron-[\d.]+-super/, /^nvidia\/nemotron-[\d.]+-lightning/, /^z-ai\/glm-\d/],

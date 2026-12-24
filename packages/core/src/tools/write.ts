@@ -12,7 +12,11 @@ import { propsLine, wiringNote } from '../util/wiring';
 import { hidesErrors } from '../util/loosen';
 import { KEEPS_RECORDS, plainForRecords, plainRefusal } from '../util/records';
 import { emojiProblem } from '../util/emoji';
+import { handWrittenMotion, styleProblem } from '../util/styleKeep';
+import { keepsJavaScript, sameNameModule } from '../util/projectLanguage';
+import { kitIconNote } from '../util/kitIcons';
 import { toolError, type Tool } from './types';
+import { toolKind } from '../design/toolPage';
 
 /** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
 export const FRONT_END_ONLY = /\b(?:front[\s-]?end[\s-]?only|only\s+(?:a\s+)?front[\s-]?end|client[\s-]?side\s+only)\b/i;
@@ -44,6 +48,29 @@ async function handWrittenStore(ws: Workspace, abs: string, content: unknown, ex
   if (!kit || used) return undefined;
   storesTold.add(at);
   return "Not written: this app keeps records, and add_records writes each kind's data (kept in the browser, with a useRecords hook) and its whole page from tested templates. Call add_records for each kind first (e.g. name \"booking\", fields with their types, page \"Bookings\", currency \"INR\"), then write only what it does not cover.";
+}
+
+/** Apps already pointed to add_design once, by workspace: the second try is written. */
+const designsTold = new Set<string>();
+
+/** add_design has run here: its stylesheet is the design, and further CSS is the model's own business. */
+export const designGiven = (root: string): void => void designsTold.add(root);
+
+/**
+ * More than a few rules of CSS written by hand, while add_design is on offer and has not been used: sent back once. With
+ * add_shop_desk on offer, a screen written by hand before it too: the desk's screens are ours and tested.
+ */
+function handWrittenDesign(ws: Workspace, abs: string, content: unknown, offered: ReadonlySet<string> | undefined): string | undefined {
+  const desk = !!offered?.has('add_shop_desk');
+  if (!(desk || offered?.has('add_design')) || typeof content !== 'string') return undefined;
+  const screen = desk && /[\\/]src[\\/].+\.jsx?$/i.test(abs) && content.length >= 1_500;
+  if (!screen && (!/\.(?:css|scss)$/i.test(abs) || content.length < 2_500)) return undefined;
+  if (content.includes("/* The app's design:") || designsTold.has(ws.root)) return undefined;
+  designsTold.add(ws.root);
+  if (desk) {
+    return "Not written: add_shop_desk builds this app's billing desk in one call from tested files (Billing, Inventory, Invoices, Returns and Activity log, with its design and its rules' tests). Call add_shop_desk first, then change only what the request asks beyond it.";
+  }
+  return "Not written: this app has no design yet, and add_design gives it a finished one in one call (a designer's fonts and colours, every element styled, a side menu that works on a phone). Call add_design first, then use its classes and write only what it does not cover.";
 }
 
 async function inProject(ws: Workspace, abs: string): Promise<boolean> {
@@ -106,6 +133,8 @@ const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|go|rs|java|kt|rb|php|cs)$/i;
 const STATEMENT = /(?:^|[;{}\s])(?:import|export|const|let|function|interface|type|return|class|def|from)\s/g;
 /** Content refused once as one line, per file: sent again unchanged, it is saved (a minified file is allowed). */
 const oneLineRefused = new Map<string, string>();
+/** Requests whose tool page was begun by hand and pointed to create_project: once each. */
+const toolPageRefused = new Set<string>();
 
 /**
  * A code file that came with its line breaks lost: several statements on one line. On 15 Nov a model's whole files came
@@ -169,12 +198,20 @@ export const writeFileTool: Tool<Args> = {
     // about 2M tokens each). Never insisted on: the same file sent again is written.
     const handStore = await handWrittenStore(ws, abs, args.content, st, ctx.request);
     if (handStore) return toolError(handStore);
+    const handDesign = handWrittenDesign(ws, abs, args.content, ctx.offered);
+    if (handDesign) return toolError(handDesign);
     // A server in an app the person asked to be a front end only: on 22 Nov a tuition app got one, and its build started
     // it and never ended. The person's words decide, not the model's plan.
     if (!st && FRONT_END_ONLY.test(ctx.request ?? '') && /\.[cm]?[jt]sx?$/i.test(abs) && STARTS_SERVER.test(args.content)) {
       return toolError(
         `Not written: the person asked for a front end only, and ${shown} starts a server. The data lives in the browser (the app's store module, with localStorage); there is no server or API to add. If something truly needs one, say so in your answer instead of adding it.`,
       );
+    }
+    // A new file another one of its name would hide (App.tsx beside App.jsx), or a TypeScript file in a JavaScript
+    // project: the desk upgrade of 8 Dec did both, and its finished screens were never shown (see projectLanguage.ts).
+    if (!st) {
+      const language = (await sameNameModule(ws, abs, shown)) ?? (await keepsJavaScript(ws, abs, shown, ctx.request));
+      if (language) return toolError(language);
     }
     // An app that keeps records begun by hand as a plain page (a new .html or plain .js file, with no project around it):
     // the tuition release check (rc3, 22 Nov) never called create_project and wrote index.html, styles.css, storage.js
@@ -184,6 +221,15 @@ export const writeFileTool: Tool<Args> = {
       const host = ctx.guardWrite?.(abs, args.content);
       if (host) return toolError(host);
       if (plainForRecords(ctx.request)) return toolError(`Not written: ${plainRefusal(ctx.request)}`);
+      // A page people use (a calculator, a weather page, a menu at the table), begun by hand: 17 Dec, the EMI page skipped
+      // create_project, wrote an 867-line stylesheet and spent 60 steps and 1.5M tokens fixing its own layout, while the
+      // café and weather pages took the finished starter and passed in 313K and 118K. Said once; asked again, it is written.
+      const tool = /\.html?$/i.test(abs) && ctx.request ? toolKind(ctx.request) : undefined;
+      if (tool && !toolPageRefused.has(ctx.request!)) {
+        toolPageRefused.add(ctx.request!);
+        const what = { calculator: 'a working calculator', weather: 'a working weather page on Open-Meteo', menu: 'a working menu to order from at the table' }[tool];
+        return toolError(`Not written: this is a page people use, and create_project with kind "static" sets it up as ${what}, finished from tested parts in a designed look (fields, results, table, states, phone layout). Call create_project first, then change its words, fields and sums with edit_file. Writing it by hand costs far more steps and looks patched together.`);
+      }
     }
     const first = unwrapContent(abs, args.content);
     const repaired = repairEscaped(abs, first.content);
@@ -215,6 +261,8 @@ export const writeFileTool: Tool<Args> = {
       syntaxBroken(abs, st ? before : undefined, content, shown) ??
       emojiProblem(abs, st ? before : undefined, content, ctx.request, shown) ??
       (await hidesErrors(ws, abs, shown, st ? before : undefined, content)) ??
+      (await styleProblem(ws, abs, shown, st ? before : undefined, content, 'Not written')) ??
+      handWrittenMotion(ws, abs, st ? before : undefined, content, ctx.offered) ??
       ctx.guardWrite?.(abs, content);
     if (broken) return toolError(broken);
     const display = { type: 'diff' as const, path: shown, before, after: content, created: !st };
@@ -223,7 +271,7 @@ export const writeFileTool: Tool<Args> = {
     // what it and the places that draw it disagree on (a tester's App.jsx gave setOrders where BillingDesk called
     // onCompleteSale, 22 Nov).
     const props = propsLine(abs, content);
-    const wiring = await wiringNote(ws, abs, content);
+    const wiring = `${await wiringNote(ws, abs, content)}${await kitIconNote(ws, abs, content)}`;
     return {
       preview: display,
       run: async () => {

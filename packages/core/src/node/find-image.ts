@@ -112,10 +112,13 @@ export async function stockPhotos(wanted: { query: string; target: string }[], s
   const search = stockSearch;
   if (!search || !wanted.length) return saved;
   const used = new Set<string>();
+  // A stranger in the picture reads as the business's own staff, and their apron carries another shop's name (14 Dec,
+  // the bakery runs): a picture of the thing comes first, unless people were asked for.
+  const people = /\b(?:man|men|woman|women|person|people|chef|baker|barista|worker|staff|owner|team|portrait|smiling|girl|boy|lady|guy)\b/i;
   const one = async ({ query, target }: { query: string; target: string }) => {
     try {
       const found = (await search(query, minWidth, signal).catch(() => [])).filter((c) => usable(c, minWidth) && !used.has(c.url));
-      const best = found[0];
+      const best = (people.test(query) ? undefined : found.find((c) => !people.test(c.title))) ?? found[0];
       if (!best) return;
       used.add(best.url);
       const res = await fetch(best.url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), headers: { 'user-agent': UA } });

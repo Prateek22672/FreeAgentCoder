@@ -7,7 +7,7 @@ import { APP_KIT_TSX } from '../src/design/appKit';
 import { APP_WIDGETS_TSX } from '../src/design/appWidgets';
 import { DASHBOARDS, dashboardTsx } from '../src/design/dashboards';
 import { deskAppTs, deskKitTsx, deskLayoutTsx, deskPageTsx, deskSections, deskSiteTs } from '../src/design/deskFrame';
-import { addRecords, recordsProblems, type RecordsArgs } from '../src/node/records';
+import { addRecords, addRecordsTool, recordsProblems, tidyRecords, type RecordsArgs } from '../src/node/records';
 import { LocalWorkspace } from '../src/node/local-workspace';
 import { missingNames } from '../src/tools/imports';
 import { syntaxError } from '../src/util/syntax';
@@ -31,6 +31,8 @@ const SERVICES: RecordsArgs = { name: 'service', page: 'Services', currency: 'IN
 const PAYMENTS: RecordsArgs = { name: 'payment', page: 'Payments', currency: 'INR', fields: [{ name: 'student', type: 'text', required: true }, { name: 'amount', type: 'money', required: true }, { name: 'month', type: 'month' }, { name: 'status', type: 'choice', options: ['Due', 'Paid'] }] };
 const BOOKINGS: RecordsArgs = { name: 'booking', page: 'Bookings', currency: 'INR', fields: [{ name: 'pet', type: 'text', required: true }, { name: 'owner', type: 'text' }, { name: 'day', type: 'date', required: true }, { name: 'time', type: 'time' }, { name: 'service', type: 'choice', options: ['Bath', 'Haircut'] }] };
 const LESSONS: RecordsArgs = { name: 'lesson', page: 'Lessons', fields: [{ name: 'student', type: 'text', required: true }, { name: 'day', type: 'date', required: true }, { name: 'time', type: 'time' }, { name: 'subject', type: 'choice', options: ['Maths', 'Science'] }] };
+/** What the pet salon's model sent (15 Dec): the service as a "choice" with no options. */
+const APPOINTMENTS = { name: 'appointment', page: 'Appointments', fields: [{ name: 'pet', type: 'text', required: true }, { name: 'serviceId', type: 'choice', required: true }, { name: 'day', type: 'date', required: true }, { name: 'time', type: 'time' }] } as RecordsArgs;
 const checkpoints = { record() {} };
 
 function kitFiles(): Record<string, string> {
@@ -95,8 +97,36 @@ describe('add_records: a kind of record in a front-end app from tested templates
   it('never writes over a page the agent already built, and says what is wrong with a spec', async () => {
     const ws = new MemoryWorkspace({ ...kitFiles(), 'src/pages/Students.tsx': 'export function Students() { return <p>Mine</p>; }' });
     expect(await addRecords(ws, STUDENTS, { checkpoints })).toMatch(/^Not added: src\/pages\/Students\.tsx already has its own page/);
-    expect(recordsProblems({ name: 'student', fields: [{ name: 'id', type: 'text' }] })).toEqual(['field "id" is made by the recipe itself; leave it out.']);
-    expect(recordsProblems({ name: 'student', fields: [{ name: 'status', type: 'choice' }] })[0]).toContain('give its options');
+    expect(recordsProblems({ name: '!', fields: [] }).join(' ')).toContain('give fields');
+  });
+
+  it('puts small slips right instead of refusing the whole record', () => {
+    const { args, notes } = tidyRecords({ name: 'booking', fields: [{ name: 'id', type: 'text' }, { name: 'service', type: 'select' as never }, { name: 'total', type: 'currency' as never }, { name: 'total', type: 'money' }, { name: 'slot', type: 'interval' as never }] });
+    expect(args.fields.map((f) => [f.name, f.type])).toEqual([['service', 'choice'], ['total', 'money'], ['slot', 'text']]);
+    expect(notes.join(' ')).toMatch(/"id" was left out.*"total" was there twice/);
+    expect(recordsProblems(args)).toEqual([]);
+  });
+
+  it('picks a booking\'s service from the services already added, and keeps a text box when there is nothing to pick from', async () => {
+    const ws = new MemoryWorkspace(kitFiles());
+    await addRecords(ws, SERVICES, { checkpoints });
+    const out = await addRecords(ws, APPOINTMENTS, { checkpoints });
+    expect(out).toMatch(/^Added appointments/);
+    expect(out).toContain('"serviceId" is "service" and is picked from services');
+    expect(out).toContain('service: string (one of the services\' name)');
+    expect(await ws.readFile('/src/lib/appointments.ts')).toContain("name: 'service', label: \"Service\", type: 'choice', required: true, from: 'services'");
+    const page = await ws.readFile('/src/pages/Appointments.tsx');
+    expect(page).toContain("import { services } from '../lib/services';");
+    expect(page).toContain('return { service: servicesList.map((item) => String(item.name)) };');
+    expect(syntaxError('/src/pages/Appointments.tsx', page)).toBeUndefined();
+    expect(await missingNames(ws, '/src/pages/Appointments.tsx', page)).toEqual([]);
+
+    const alone = new MemoryWorkspace(kitFiles());
+    const tool = await addRecordsTool.prepare!(APPOINTMENTS, { workspace: alone, checkpoints } as never);
+    const added = 'content' in tool ? tool : await tool.run();
+    expect(String(added.content)).toContain('"serviceId" is a text box');
+    expect(await alone.readFile('/src/lib/appointments.ts')).toContain("name: 'serviceId', label: \"Service Id\", type: 'text'");
+    expect(await alone.readFile('/src/pages/Appointments.tsx')).not.toContain('usePicks');
   });
 
   // A real type check, in a project with React and the kit's packages installed: FAC_TYPECHECK_BASE names one (any
@@ -121,6 +151,9 @@ describe('add_records: a kind of record in a front-end app from tested templates
       expect(await addRecords(local, PAYMENTS, { checkpoints })).toMatch(/^Added/);
       expect(await addRecords(local, BOOKINGS, { checkpoints })).toMatch(/^Added/);
       expect(await addRecords(local, LESSONS, { checkpoints })).toMatch(/^Added/);
+      // Picked from another list, in the two layouts that draw it differently (a list by day, a month grid).
+      expect(await addRecords(local, APPOINTMENTS, { checkpoints })).toContain('picked from services');
+      expect(await addRecords(local, { ...APPOINTMENTS, name: 'class visit', page: 'Visits', layout: 'calendar' }, { checkpoints })).toMatch(/^Added/);
       const sections = deskSections(TUITION);
       for (const layout of DASHBOARDS) writeFileSync(path.join(dir, 'src', 'pages', `Home_${layout.id}.tsx`), dashboardTsx(layout.id, sections, TUITION));
       let output = '';

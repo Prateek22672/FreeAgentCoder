@@ -7,7 +7,7 @@
  * and falls back to the site when it cannot answer. Built by build.mjs, deployed with wrangler (see README.md).
  */
 import { GET as trialModels } from '../app/api/trial/v1/models/route';
-import { noteWorkerError, readExtTrialSettings, type WorkerErrorKind } from '../lib/extTrial';
+import { handedOverToday, noteWorkerError, readExtTrialSettings, type WorkerErrorKind } from '../lib/extTrial';
 import { poolTargets } from '../lib/keypool';
 import { storeName } from '../lib/kv';
 import { refreshSharedCapacity } from '../lib/trialCapacity';
@@ -52,6 +52,29 @@ export function workerFailed(error: unknown, ctx: WorkerContext): Response {
     });
 }
 
+/** Bodies over this are handed to the site unread (wrangler.toml TRIAL_BIG_BYTES; 0 turns the hand-off off). */
+const BIG_BYTES = 300_000;
+/**
+ * The most handed over in a day (TRIAL_BIG_PER_DAY), so a busy stretch nobody is watching cannot use up the site's
+ * free CPU and get it paused: past this, a big request is tried here like any other.
+ */
+const BIG_PER_DAY = 200;
+
+/**
+ * A request too big to read within the free plan's 10 ms of CPU: answered at once, from its stated length alone, with a
+ * server error that the extension sends on to the site. Counted there as "worker-big", not as a failure.
+ */
+export async function tooBig(request: Request, limit = Number(process.env.TRIAL_BIG_BYTES ?? BIG_BYTES)): Promise<Response | undefined> {
+    if (!(limit > 0) || !(Number(request.headers.get('content-length')) > limit)) return undefined;
+    // Read only for a big request. With no answer from the storage, nothing is handed over.
+    const handed = await handedOverToday().catch(() => Infinity);
+    if (handed >= Number(process.env.TRIAL_BIG_PER_DAY ?? BIG_PER_DAY)) return undefined;
+    return new Response(JSON.stringify({ error: { message: 'Cloudflare could not answer this request (big); asking the site instead.', code: 'worker_big', type: 'worker_error' } }), {
+        status: 502,
+        headers: { 'content-type': 'application/json' },
+    });
+}
+
 let checked: { at: number; body: string } | undefined;
 
 /**
@@ -82,6 +105,8 @@ export default {
             return health();
         }
         if (pathname === '/v1/chat/completions' && request.method === 'POST') {
+            const handedOn = await tooBig(request);
+            if (handedOn) return handedOn;
             // The counting after an answer runs past the response: waitUntil keeps it alive, or it could be cut off.
             try {
                 return await handleTrial(withClientAddress(request), (task) => ctx.waitUntil(task.catch(() => undefined)));

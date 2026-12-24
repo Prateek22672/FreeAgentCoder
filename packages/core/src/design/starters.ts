@@ -11,8 +11,10 @@
  */
 
 export interface Look {
-  /** One Google Fonts stylesheet with every family and weight the look uses. */
+  /** The stylesheet with every family and weight the look uses (Google Fonts, or Fontshare for a Fontshare-only look). */
   fonts: string;
+  /** A second stylesheet when the families come from two services (a Fontshare heading over a Google body). */
+  fontsMore?: string;
   display: string;
   body: string;
   mono: string;
@@ -39,6 +41,13 @@ export interface Look {
   glyph: number;
   /** The Frame tones that suit the palette, in turn. */
   tones: ('ink' | 'accent' | 'stone' | 'dusk')[];
+  /** A reference design's measured surfaces, line and quiet text; else they are mixed from ink and background. */
+  surface?: string;
+  surface2?: string;
+  line?: string;
+  muted?: string;
+  /** Corner radius of buttons, in px, when it differs from the frames' rule. */
+  buttonRadius?: number;
 }
 
 const google = (families: string[]) => `https://fonts.googleapis.com/css2?${families.map((f) => `family=${f}`).join('&')}&display=swap`;
@@ -333,7 +342,7 @@ const INDEX_HTML = (look: Look, name: string, description: string) => `<!doctype
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="${look.fonts}" />
+    <link rel="stylesheet" href="${look.fonts}" />${look.fontsMore ? `\n    <link rel="stylesheet" href="${look.fontsMore}" />` : ''}
   </head>
   <body>
     <div id="root"></div>

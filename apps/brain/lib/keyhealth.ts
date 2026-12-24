@@ -285,6 +285,17 @@ export async function checkKey(provider: string, key: string): Promise<Health> {
 
 /** One real request with a one-token answer, to prove the key can answer right now. */
 async function testRequest(provider: string, key: string): Promise<Health> {
+    // A model its provider took away says nothing about the key: the next one is asked, three at most.
+    const models = [...new Set([PRESETS[provider]?.defaultModel, ...(PRESETS[provider]?.models ?? [])])].filter(Boolean).slice(0, 3) as string[];
+    let last: Health | undefined;
+    for (const model of models.length ? models : ['']) {
+        last = await testModel(provider, key, model);
+        if (!/\(HTTP 4(?:04|10)\)|DEGRADED function/i.test(last.message)) break;
+    }
+    return last!;
+}
+
+async function testModel(provider: string, key: string, model: string): Promise<Health> {
     const preset = PRESETS[provider];
     const at = Date.now();
     if (!preset) return { state: 'error', message: 'No test request for this provider.', at };
@@ -295,8 +306,8 @@ async function testRequest(provider: string, key: string): Promise<Health> {
         ? { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }
         : { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(preset.headers ?? {}) };
     const body = anthropic
-        ? { model: preset.defaultModel, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }
-        : { model: preset.defaultModel, messages: [{ role: 'user', content: 'hi' }], [preset.maxTokensParam ?? 'max_tokens']: 1 };
+        ? { model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }
+        : { model, messages: [{ role: 'user', content: 'hi' }], [preset.maxTokensParam ?? 'max_tokens']: 1 };
     try {
         const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(15_000) });
         const ms = Date.now() - started;

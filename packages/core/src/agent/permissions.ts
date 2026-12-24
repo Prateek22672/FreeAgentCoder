@@ -72,7 +72,7 @@ export function removesGitLock(command: string): boolean {
 }
 
 /** The folders a delete command names (rm -r, rmdir /s, rd /s, Remove-Item -Recurse), as written. */
-function deletedFolders(command: string): string[] {
+export function deletedFolders(command: string): string[] {
   const out: string[] = [];
   for (const part of command.split(/&&|\|\||;|\|/)) {
     const words = part.trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
@@ -135,6 +135,8 @@ const DANGEROUS: [RegExp, string][] = [
   [/\b(?:curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(?:sh|bash|zsh|iex|powershell)\b/i, 'runs a script downloaded from the internet'],
   [/\b(?:Invoke-Expression|iex)\b/i, 'evaluates dynamic code'],
   [/\b(?:shutdown|reboot|halt|poweroff)\b/i, 'shuts down the machine'],
+  // By name, so it takes whatever matches: on 22 Dec a run tried `pkill -f ControlCe`, macOS's Control Centre.
+  [/\b(?:pkill|killall)\b/, 'stops programs by name, which may not be only this project\'s'],
   [/\bkill(?:all)?\s+-9\b|\btaskkill\b.*\/f\b/i, 'force-kills processes'],
   [/\bchmod\s+-R\b|\bchown\s+-R\b/, 'changes permissions recursively'],
   [/\bdocker\s+(?:system\s+prune|rm|rmi|volume\s+rm)\b/, 'deletes Docker resources'],

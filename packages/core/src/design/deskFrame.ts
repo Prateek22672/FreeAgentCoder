@@ -22,6 +22,8 @@ export interface DeskSection {
   icon: DeskIcon;
   /** One line under the page's title: what the page is for. */
   sub: string;
+  /** Money paid and still owed (fees, memberships), as apart from a shop's bills. */
+  owed?: true;
 }
 
 /** The parts a brief can name, in the order a desk shows them, each with the words that name it. */
@@ -34,7 +36,7 @@ const PARTS: { words: RegExp; section: Omit<DeskSection, 'page'> & { page: strin
   // names them (Students, Patients, Members) in deskSections.
   { words: /\b(?:customers?|clients?|patients?|members?|students?)\s+(?:list|lists|records?|register|database|directory|details|profiles?|management|accounts?)\b|\b(?:manage|list of|register of|records of)\s+(?:customers|clients|patients|members|students)\b|\b(?:students|patients|members)\b|\bcrm\b/i, section: { page: 'Customers', to: '/customers', label: 'Customers', icon: 'customers', sub: 'The people you serve, and what they have had.' } },
   // Money owed and paid, apart from a shop's bills: a tutor's monthly fees, a gym's memberships, who still owes.
-  { words: /\b(?:fees?|dues?|owes?|unpaid|subscriptions?|memberships?|collections?)\b/i, section: { page: 'Payments', to: '/payments', label: 'Payments', icon: 'billing', sub: 'Who has paid, and who still owes.' } },
+  { words: /\b(?:fees?|dues?|owes?|unpaid|subscriptions?|memberships?|collections?)\b/i, section: { page: 'Payments', to: '/payments', label: 'Payments', icon: 'billing', sub: 'Who has paid, and who still owes.', owed: true } },
   { words: /\b(?:pricing|prices?|margins?|discounts?|profit)\b/i, section: { page: 'Pricing', to: '/pricing', label: 'Pricing', icon: 'pricing', sub: 'Margins, discounts and the price that goes on the bill.' } },
   { words: /\b(?:logs?|history|activity|ledger|audit|reports?)\b/i, section: { page: 'Activity', to: '/activity', label: 'Activity', icon: 'activity', sub: 'What happened, newest first.' } },
   { words: /\bsettings?\b/i, section: { page: 'Settings', to: '/settings', label: 'Settings', icon: 'settings', sub: 'The details the rest of the app uses.' } },
@@ -53,8 +55,15 @@ export function deskSections(text: string): DeskSection[] {
   const parts = named.length ? named.slice(0, 4) : [{ page: 'Records', to: '/records', label: 'Records', icon: 'records' as const, sub: 'Everything you keep, in one list.' }];
   // The people in the brief's own word: a tutor keeps Students, a clinic Patients, a gym Members (the right words per kind).
   const people = /\b(students|patients|members|clients)\b/i.exec(text)?.[1];
-  const worded = parts.map((part) => (part.page === 'Customers' && people ? { ...part, label: people[0]!.toUpperCase() + people.slice(1).toLowerCase(), sub: `Your ${people.toLowerCase()}, and what each has had.` } : part));
-  return [{ page: 'Home', to: '/', label: 'Dashboard', icon: 'dashboard', sub: 'The day at a glance.' }, ...worded];
+  // The file, the address and the name on screen are one word: a part labelled Students in Customers.tsx, or a
+  // "Dashboard" in Home.tsx, made a run write its own Students and Dashboard pages beside them (16 Dec).
+  const named_as = (part: DeskSection, word: string): DeskSection => ({ ...part, page: word, to: `/${word.toLowerCase()}`, label: word });
+  const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1).toLowerCase();
+  const worded = parts.map((part) => {
+    if (part.page === 'Customers' && people) return { ...named_as(part, capital(people)), sub: `Your ${people.toLowerCase()}, and what each has had.` };
+    return part.owed && /\bfees\b/i.test(text) ? named_as(part, 'Fees') : part;
+  });
+  return [{ page: 'Dashboard', to: '/', label: 'Dashboard', icon: 'dashboard', sub: 'The day at a glance.' }, ...worded];
 }
 
 /** The small line under the name in the top bar, after the kind of business when the brief says it. */
@@ -184,11 +193,13 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 /**
- * An icon by its name (plus, trash-2, download, send, receipt, inventory, billing…). A name it does not know draws a
- * small dot instead of failing the build; use one of IconName for a real icon.
+ * An icon by its name (plus, trash-2, download, send, receipt, inventory, billing…). A name it does not know is tried
+ * without its ending (calendar-plus draws calendar); one it still does not know draws a small dot instead of failing
+ * the build, so use one of IconName for a real icon.
  */
 export function Icon({ name, className = 'size-5' }: { name: IconName | (string & {}); className?: string }) {
-  const d = (PATHS as Record<string, string>)[name];
+  const known = PATHS as Record<string, string>;
+  const d = known[name] ?? known[name.replace(/-[^-]+$/, '')] ?? known[name.split('-')[0]!];
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {d ? <path d={d} /> : <circle cx="12" cy="12" r="2.5" />}
@@ -220,7 +231,7 @@ export * from './ui';
 export function PageHead({ title, sub, action, eyebrow, children }: { title: string; sub?: string; action?: ReactNode; eyebrow?: string; children?: ReactNode }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <header className="grid gap-4">
+    <header className="desk-head grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium text-muted">{eyebrow ?? today}</p>
@@ -273,7 +284,7 @@ export function Action({ children, icon, quiet, variant, className = '', type = 
 }
 
 /** How a family lays out its navigation (AppFamily.nav). */
-export type DeskNav = 'sidebar' | 'top' | 'pill';
+export type DeskNav = 'sidebar' | 'rail' | 'top' | 'pill';
 
 /**
  * src/components/Layout.tsx: the app's frame, in the family's own navigation (the owner, 28 Nov: a full-width bar in the
@@ -284,32 +295,18 @@ export type DeskNav = 'sidebar' | 'top' | 'pill';
  * - top: a light top bar with a hairline under it, the parts as quiet links, the current one tinted.
  * - pill: the same bar, the parts in a rounded group with the current one filled.
  */
-/** The frames that suit each family, its own first. */
-const NAVS_FOR: Record<string, DeskNav[]> = {
-  desk: ['sidebar', 'top'],
-  'soft-saas': ['sidebar', 'pill'],
-  'editorial-luxe': ['top', 'sidebar'],
-  airy: ['pill', 'sidebar'],
-  night: ['sidebar', 'top'],
-  'warm-playful': ['pill', 'sidebar'],
-  corporate: ['top', 'sidebar'],
-};
+/** A menu across the top, asked for in so many words ("top bar", "tabs at the top", "no sidebar"). */
+const TOP_ASKED = /\b(?:top (?:bar|nav(?:igation)?(?: ?bar)?|menu(?! (?:items?|dish(?:es)?|picks?|sellers?))|tabs)|(?:nav(?:igation)?(?: ?bar)?|menu|tabs) (?:at|on|across) (?:the )?top|horizontal (?:nav(?:igation)?(?: ?bar)?|menu|tabs)|(?:no|without(?: a)?) side ?bar)\b/i;
+const TOP_REFUSED = /\b(?:no|not|without(?: a)?) (?:a )?top (?:bar|nav|menu|tabs)/i;
 
 /**
- * This project's frame: one that suits its family, from its name, and not the one the last app got (the owner, 28 Nov:
- * "the dashboard could be more like a side bar as well", after a second tuition app came with the same pill bar).
+ * The menu of an app someone works in: a side panel with names, and beside it the page of the one that is lit (the
+ * owner, 16 Dec: "mostly priotize a dashboard like left sidebar and labels"). A bar on top, or a slim icon rail, only
+ * when the person asks for it; a design's own picture no longer decides where the menu goes.
  */
-export function pickNav(family: string, own: DeskNav, seed: string, recent: string[] = []): DeskNav {
-  const options = NAVS_FOR[family] ?? [own];
-  let hash = 2166136261;
-  for (const ch of seed.toLowerCase()) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
-  // Mixed, so every bit depends on every letter (the lowest bit alone gave six names one frame).
-  hash = (hash ^ (hash >>> 16)) >>> 0;
-  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
-  hash = (hash ^ (hash >>> 13)) >>> 0;
-  const start = hash % options.length;
-  const order = options.map((_, i) => options[(start + i) % options.length]!);
-  return order.find((nav) => nav !== recent[0]) ?? order[0]!;
+export function pickNav(request: string): DeskNav {
+  if (TOP_ASKED.test(request) && !TOP_REFUSED.test(request)) return /\bpill/i.test(request) ? 'pill' : 'top';
+  return /\bicon(?:-only)? (?:rail|side ?bar|menu)\b/i.test(request) ? 'rail' : 'sidebar';
 }
 
 export function deskLayoutTsx(nav: DeskNav = 'sidebar'): string {
@@ -338,7 +335,7 @@ export function Layout() {
     </div>
   );
   return (
-    <div className="min-h-svh bg-paper text-ink">
+    <div className="desk-app min-h-svh bg-paper text-ink">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
         Skip to content
       </a>
@@ -364,16 +361,16 @@ export function Layout() {
   );
 }
 `;
-  if (nav === 'sidebar') {
+  if (nav === 'sidebar' || nav === 'rail') {
     // A side panel that opens and closes (the owner, 28 Nov): closed, a rail of the parts' icons; the choice is kept.
     return (
       head.replace("import { NavLink, Outlet } from 'react-router';", "import { useState } from 'react';\nimport { NavLink, Outlet } from 'react-router';").replace(
-        '  return (\n    <div className="min-h-svh bg-paper text-ink">',
+        '  return (\n    <div className="desk-app min-h-svh bg-paper text-ink">',
         String.raw`  const [closed, setClosed] = useState(() => {
     try {
-      return localStorage.getItem('desk.panel') === 'closed';
+      return localStorage.getItem('desk.panel') ${nav === 'rail' ? "!== 'open'" : "=== 'closed'"};
     } catch {
-      return false;
+      return ${nav === 'rail'};
     }
   });
   const toggle = () => {
@@ -387,13 +384,13 @@ export function Layout() {
     });
   };
   return (
-    <div className="min-h-svh bg-paper text-ink">`,
+    <div className="desk-app min-h-svh bg-paper text-ink">`,
       ) +
       String.raw`      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:hidden">
         <div className="flex h-14 items-center px-4">{brand}</div>
       </header>
       <div className={'md:grid md:transition-[grid-template-columns] md:duration-300 ' + (closed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[256px_minmax(0,1fr)]')}>
-        <aside className="hidden border-r border-line bg-surface md:block">
+        <aside className="desk-side hidden border-r border-line bg-surface md:block">
           <div className={'sticky top-0 flex h-svh flex-col gap-1 overflow-y-auto overflow-x-hidden ' + (closed ? 'items-center px-3 py-4' : 'p-4')}>
             <div className={'flex items-center gap-2 pb-6 pt-2 ' + (closed ? 'flex-col' : 'justify-between px-2')}>
               {closed ? (
@@ -424,7 +421,7 @@ export function Layout() {
                   title={closed ? section.label : undefined}
                   aria-label={closed ? section.label : undefined}
                   className={({ isActive }) =>
-                    'flex items-center rounded-xl text-[0.95rem] transition ' +
+                    'desk-link flex items-center rounded-xl text-[0.95rem] transition ' +
                     (closed ? 'size-11 justify-center ' : 'gap-3 px-3 py-2.5 ') +
                     (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')
                   }
@@ -455,8 +452,8 @@ export function Layout() {
   const group = nav === 'pill' ? 'hidden items-center gap-1 rounded-full border border-line bg-surface-2 p-1 md:flex' : 'hidden items-center gap-1 md:flex';
   const item =
     nav === 'pill'
-      ? `'rounded-full px-4 py-1.5 text-sm transition ' + (isActive ? 'bg-accent font-semibold text-on-accent shadow-card' : 'text-muted hover:text-ink')`
-      : `'rounded-lg px-3 py-2 text-sm transition ' + (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')`;
+      ? `'desk-link rounded-full px-4 py-1.5 text-sm transition ' + (isActive ? 'bg-accent font-semibold text-on-accent shadow-card' : 'text-muted hover:text-ink')`
+      : `'desk-link rounded-lg px-3 py-2 text-sm transition ' + (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')`;
   return (
     head +
     String.raw`      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
@@ -490,7 +487,7 @@ export const DESK_LAYOUT_TSX = deskLayoutTsx('sidebar');
 /** src/pages/Home.tsx: the dashboard, laid out as the reference's: four tiles, a chart beside a list. */
 export function deskHomeTsx(sections: DeskSection[]): string {
   // Each tile in its part's own words: a tutor's desk counts Students and what is Still owed, not Customers and sales.
-  const tileLabel = (s: DeskSection) => (s.page === 'Payments' ? 'Still owed' : s.page === 'Customers' ? s.label : TILE_LABEL[s.icon]);
+  const tileLabel = (s: DeskSection) => (s.owed ? 'Still owed' : s.icon === 'customers' ? s.label : TILE_LABEL[s.icon]);
   const tiles = sections
     .slice(1, 5)
     .map((s) => `  { label: ${JSON.stringify(tileLabel(s))}, icon: ${JSON.stringify(s.icon)} as const },`);

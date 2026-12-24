@@ -26,7 +26,7 @@ export interface TrialWindow {
     fallbacks: number;
     /**
      * Of the fallbacks, those sent here only because an extension had set Cloudflare aside for 10 minutes after three
-     * failures in a row: they follow from failures already counted, and are not failures of their own.
+     * failures in a row, and the big ones the Worker hands over on purpose: neither is a failure of its own.
      */
     asides?: number;
     errors: number;
@@ -83,7 +83,7 @@ export async function trialMonitor(check: (url: string) => Promise<WorkerHealth>
         cloudflare: sum('via:cloudflare'),
         vercel: Math.max(0, sum('requests') - sum('via:cloudflare')),
         fallbacks: sum('fallbacks'),
-        asides: sum('fb:set-aside'),
+        asides: sum('fb:set-aside') + sum('fb:worker-big'),
         errors: sum('workerErrors'),
     };
     const lastError = parse<{ at: number; kind: WorkerErrorKind }>(last);

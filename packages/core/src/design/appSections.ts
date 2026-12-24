@@ -227,18 +227,24 @@ export function HeroSplitControl({ hero, foot }: { hero: HeroCopy; foot?: string
   );
 }
 
+/** What the drawn picture of the hero lists, from site.art: this app's own things, marked an example. */
+export interface Art {
+  title: string;
+  rows: readonly { label: string; value: string }[];
+}
+
 /** A headline that ends in italic serif, an arch-topped picture beside it, and a small card of this week's pick. */
 export function HeroEditorial({
   hero,
   image,
   pick,
-  brand,
+  art,
   points = [],
 }: {
   hero: HeroCopy;
   image?: { src: string; alt: string };
   pick?: { label: string; title: string; note: string };
-  brand?: string;
+  art?: Art;
   points?: readonly { title: string }[];
 }) {
   return (
@@ -255,12 +261,30 @@ export function HeroEditorial({
             {image && image.src ? (
               <img src={image.src} alt={image.alt} className="h-full w-full object-cover" />
             ) : (
-              // Until the business's own photo is set (hero.image in src/data/site.ts): its initial and what it offers, in
-              // its own colours. A note to the developer stood here, in front of every visitor (22 Nov brief shots).
-              // Centred, clear of an arch's round top and of the pick card over the bottom corner.
-              <div className="look-arch-fill flex h-full w-full flex-col items-center justify-center gap-7 px-8 pb-28 pt-16 text-center">
-                <span className="look-monogram" aria-hidden="true">{(brand || hero.title).trim().charAt(0)}</span>
-                {points.length > 0 && (
+              // Until the business's own photo is set (hero.image in src/data/site.ts): a drawing of what happens there
+              // (site.art), in its own colours. One giant initial stood here, and every landing page looked alike and
+              // unfinished (14 Dec). Centred, clear of an arch's round top and of the pick card over the bottom corner.
+              <div className="look-arch-fill flex h-full w-full flex-col items-center justify-center gap-5 px-6 pb-28 pt-20 sm:px-10">
+                {art && art.rows.length > 0 && (
+                  <div className="look-card w-full max-w-sm p-5 text-left" aria-hidden="true">
+                    <p className="flex items-center justify-between gap-3">
+                      <span className="font-display text-lg">{art.title}</span>
+                      <em className="text-[10px] not-italic uppercase tracking-[0.08em] opacity-60">Example</em>
+                    </p>
+                    <ul className="mt-3 grid gap-2">
+                      {art.rows.slice(0, 4).map((row, i) => (
+                        <li key={row.label} className="flex items-center justify-between gap-3 border-t border-line pt-2 text-sm">
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span className={'size-2 shrink-0 rounded-full ' + (i % 2 ? 'bg-line' : 'bg-accent')} />
+                            <span className="truncate tabular-nums">{row.label}</span>
+                          </span>
+                          <span className="look-chip">{row.value}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {!art && points.length > 0 && (
                   <ul className="flex max-w-xs flex-wrap justify-center gap-2" aria-label="What we offer">
                     {points.slice(0, 3).map((p) => (
                       <li key={p.title} className="look-chip">{p.title}</li>

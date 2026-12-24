@@ -3,10 +3,26 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { typecheckThatChecks } from '../src/node/toolchain-mistakes';
-import { appDesign, deskFor, emptyWorkspace, nextSteps, relaxAppTsconfig } from '../src/node/scaffold';
+import { appDesign, deskFor, emptyWorkspace, landingPlan, nextSteps, relaxAppTsconfig } from '../src/node/scaffold';
 import { DESK_LAYOUT_TSX, deskAppTs, deskHomeTsx, deskKitTsx, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs } from '../src/design/deskFrame';
 import { syntaxError } from '../src/util/syntax';
 import { landingKind } from '../src/design/sections';
+import { pickDirection, readAsk } from '../src/design';
+
+describe('a page people use wears a working look, never a showpiece (17 Dec weather page)', () => {
+    const look = (asked: string) => pickDirection(readAsk(asked), undefined, asked).id;
+    it.each([
+        'Make a small weather page to plan treks: search a place by name, then show the next 7 days with chance of rain, min and max temperature and wind, using Open-Meteo (it needs no API key). Remember my last 5 places in the browser, and say so plainly if the weather cannot be fetched. Front end only.',
+        "I'm comparing home loans. Make me an EMI calculator page: loan amount, interest rate and years, the monthly EMI, total interest, a year-by-year table of principal and interest paid, and what changes if I prepay a lump sum in a year I choose. Open it with 10 lakh rupees at 8.5% for 20 years already filled in. Just this one page, nothing saved anywhere.",
+        'Make a QR menu for my cafe, Filter Kaapi House in Chennai. Customers scan the QR on their table and see the menu by category (coffee, tiffin, sweets) with a veg mark and the price in rupees, add items to an order, and send the order to us on WhatsApp with their table number, which comes from the QR link (like ?table=4). Just the menu page, no admin or login. It will mostly be opened on phones.',
+        'a unit converter tool for cooking: cups, grams and spoons',
+    ])('%s', (asked) => {
+        expect(['mono-app', 'editorial-light', 'warm-catalog']).toContain(look(asked));
+    });
+    it('still gives a product launch its showpiece', () => {
+        expect(look('A launch page for our AI assistant app with a waitlist')).toBe('cinema');
+    });
+});
 import { APP_KIT_TSX } from '../src/design/appKit';
 import { APP_WIDGETS_TSX } from '../src/design/appWidgets';
 
@@ -59,6 +75,30 @@ describe('the tool itself is an app, not a page about it (21 Nov)', () => {
     expect(landingKind('A website for my yoga studio where members can track their classes')).toBe('local');
     expect(landingKind('Online courses in watercolour painting, with lessons and a coach')).toBe('course');
     expect(landingKind('A neighbourhood bakery with sourdough and coffee')).toBe('food');
+  });
+
+  it("gives a café's QR menu neither the café's landing page nor the back office's desk (17 Dec)", () => {
+    const ask =
+      'Make a QR menu for my cafe, Filter Kaapi House in Chennai. Customers scan the QR on their table and see the menu by category (coffee, tiffin, sweets) with a veg mark and the price in rupees, add items to an order, and send the order to us on WhatsApp with their table number, which comes from the QR link (like ?table=4). Just the menu page, no admin or login. It will mostly be opened on phones.';
+    expect(landingKind(ask)).toBeUndefined();
+    // The model's own one-line description says only what the business is: the request decides.
+    const design = appDesign('Filter Kaapi House', 'Menu and orders for the cafe', undefined, undefined, ask);
+    expect(design).toBeDefined();
+    expect(design!.family.id).not.toBe('desk');
+    expect(deskFor('Filter Kaapi House', 'Menu and orders for the cafe', design!.family.id, ask)).toBeUndefined();
+    // A café's or restaurant's own site is still one.
+    expect(landingKind('A website for my bakery in Pune with our menu and opening hours')).toBe('food');
+    expect(landingKind('A restaurant website where people can book a table')).toBe('food');
+  });
+
+  it('gives a calculator or a weather page no business page, even with a headline passed for it (17 Dec)', () => {
+    const emi = "I'm comparing home loans. Make me an EMI calculator page: loan amount, interest rate and years, the monthly EMI, total interest. Just this one page, nothing saved anywhere.";
+    const headline = { headline: 'Know your EMI before you sign', intro: 'Monthly EMI, total interest and a yearly table.' };
+    expect(landingPlan('EMI Calculator', 'Home loan EMI calculator with a yearly table', undefined, undefined, emi, headline)).toBeUndefined();
+    expect(landingKind('Trek Weather. A 7-day weather page for treks using the Open-Meteo API')).toBeUndefined();
+    // A business's own words still make a business site, and a page about a tool is still a page.
+    expect(landingPlan("Asha's Kitchen", 'Home-cooked tiffins in Pune', undefined, undefined, 'A website for my tiffin service', headline)?.kind).toBeDefined();
+    expect(landingKind('A landing page for our currency converter app')).toBeDefined();
   });
 });
 

@@ -55,6 +55,7 @@ function trialRequest(body: string): Request {
 
 describe('the free trial handler, end to end on a stand-in model', () => {
     it('streams the answer through whole and counts it, with the bookkeeping handed to after()', async () => {
+        const before = (await store.counts(`pb:exttrial:day:${new Date().toISOString().slice(0, 10)}`)).tokens ?? 0;
         const later: Promise<unknown>[] = [];
         const response = await handleTrial(trialRequest(agentStep()), (task) => later.push(task));
         expect(response.status).toBe(200);
@@ -67,7 +68,8 @@ describe('the free trial handler, end to end on a stand-in model', () => {
         const day = new Date().toISOString().slice(0, 10);
         const counts = await store.counts(`pb:exttrial:day:${day}`);
         expect(counts.requests).toBeGreaterThanOrEqual(1);
-        expect(counts.tokens).toBeGreaterThanOrEqual(44_000);
+        // Read from the end of a 2,000-piece answer: the model's own count, not an estimate.
+        expect((counts.tokens ?? 0) - before).toBe(44_000);
         // Counted as answered on this site: only the Worker sets TRIAL_RUNTIME to cloudflare.
         expect(counts['via:vercel']).toBeGreaterThanOrEqual(1);
         expect(counts['via:cloudflare']).toBeUndefined();

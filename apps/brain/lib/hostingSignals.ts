@@ -84,14 +84,16 @@ export function hostingSignals(monitor: TrialMonitor | undefined, today: ExtTria
 
     // How many fell back, and why.
     const sent = via.cloudflare + via.fallbacks;
+    // Big requests the Worker hands over on purpose are not failures, and do not count against it.
+    const failed = Math.max(0, via.fallbacks - (via.fellBack?.['worker-big'] ?? 0));
     if (on || via.fallbacks) {
         const reasons = topReasons(via.fellBack ?? {}, fellBackWords) || topReasons(via.why ?? {}, (k) => `the Worker: ${WORKER_WHY[k] ?? k}`);
         const share = pct(via.fallbacks, sent);
         if (!via.fallbacks) {
             out.push({ key: 'fallbacks', level: 'ok', title: 'No request fell back today', detail: `${n(via.cloudflare)} answered on Cloudflare.`, action: NOTHING });
-        } else if (via.fallbacks / sent < 0.05) {
+        } else if (failed / sent < 0.05) {
             out.push({ key: 'fallbacks', level: 'ok', title: `${n(via.fallbacks)} of ${n(sent)} fell back today (${share})`, detail: reasons ? `Why: ${reasons}.` : 'Each was answered by Vercel within seconds.', action: NOTHING });
-        } else if (via.fallbacks < 10 || via.fallbacks / sent < 0.25) {
+        } else if (failed < 10 || failed / sent < 0.25) {
             out.push({
                 key: 'fallbacks',
                 level: 'watch',

@@ -17,25 +17,25 @@ interface Rule {
   message: (match: RegExpExecArray) => string;
 }
 
-const KEY = /(?<![\w-])(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{24,}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|(?:sk|rk)_live_[0-9a-zA-Z]{24,})(?![\w-])/;
+export const SECRET_KEY = /(?<![\w-])(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{24,}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|(?:sk|rk)_live_[0-9a-zA-Z]{24,})(?![\w-])/;
 
 /**
  * A setting the build puts in the page every visitor downloads. Names that say they are secret only: a Supabase anon key
  * or a Firebase web key is public by design, so VITE_SUPABASE_ANON_KEY is left alone.
  */
-const PUBLIC_SECRET = String.raw`(?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP)_\w*?(?:SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|OPENAI|ANTHROPIC|GEMINI|GROQ|MISTRAL|STRIPE_SK)\w*`;
+export const PUBLIC_SECRET_SETTING = String.raw`(?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP)_\w*?(?:SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|OPENAI|ANTHROPIC|GEMINI|GROQ|MISTRAL|STRIPE_SK)\w*`;
 const publicSecret = (name: string) =>
   `${name} goes into the page every visitor downloads, so it is not secret there: keep the key on the server (no VITE_ or NEXT_PUBLIC_ prefix) and call it through your own API route.`;
 
 const RULES: Rule[] = [
   {
     files: /\.(?:[cm]?[jt]sx?)$/,
-    test: new RegExp(String.raw`\b(?:import\.meta\.env|process\.env)\.(${PUBLIC_SECRET})`),
+    test: new RegExp(String.raw`\b(?:import\.meta\.env|process\.env)\.(${PUBLIC_SECRET_SETTING})`),
     message: (m) => publicSecret(m[1]!),
   },
   {
     files: /\.(?:[cm]?[jt]sx?|py|json)$/,
-    test: KEY,
+    test: SECRET_KEY,
     message: () => 'A secret key is written in the code: anyone who sees the code can use it. Move it to server/.env (in .gitignore), read it from process.env, and make a new key, as this one is no longer secret.',
   },
   {
@@ -81,7 +81,7 @@ export async function securityScan(ws: Workspace, part: { dir: string; name: str
   // The part's own settings files, which the build reads for the page.
   for (const name of ['.env', '.env.local', '.env.production']) {
     const text = await ws.readFile(ws.join(part.dir, name)).catch(() => undefined);
-    const m = text === undefined ? null : new RegExp(String.raw`^[ \t]*(${PUBLIC_SECRET})[ \t]*=[ \t]*\S`, 'm').exec(text);
+    const m = text === undefined ? null : new RegExp(String.raw`^[ \t]*(${PUBLIC_SECRET_SETTING})[ \t]*=[ \t]*\S`, 'm').exec(text);
     if (m) problems.push({ part: part.name, stage: 'security', file: name, line: text!.slice(0, m.index).split('\n').length, message: publicSecret(m[1]!) });
   }
   const auth = await hasAuth(ws, own);

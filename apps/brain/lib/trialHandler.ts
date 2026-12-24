@@ -33,6 +33,8 @@ const QUICK_START_MS = 3_500;
 const DEADLINE_MS = 285_000;
 /** Too little time left to be worth starting another key. */
 const LAST_TRY_MS = 20_000;
+/** How much of an answer's end is kept to read its token count from. */
+const TAIL_BYTES = 4_096;
 
 function error(message: string, status: number, code: string): Response {
     return new Response(JSON.stringify({ error: { message, code, type: code } }), { status, headers: { 'content-type': 'application/json' } });
@@ -58,7 +60,10 @@ function bodyFor(target: PoolTarget, body: Record<string, unknown>, model: strin
 
 const BUSY_KEY = 'trial:busy:';
 /** Said by a provider whose model is overloaded for everyone, not by a key that is out of requests. */
-const overloaded = (status: number, text: string) => status === 503 || /high demand|overloaded|over capacity|unavailable/i.test(text);
+const overloaded = (status: number, text: string) => status === 503 || /high demand|overloaded|over capacity|unavailable|degraded function|function cannot be invoked/i.test(text);
+
+/** The model itself is gone or not offered now, for every key alike: it is set aside, and the key is not blamed. */
+const modelGone = (status: number, text: string) => status === 404 || status === 410 || /end of life|no longer available/i.test(text);
 
 /** Models that were busy for some request in the last ten minutes, so this one does not wait on them too. */
 async function busyModels(refs: string[]): Promise<Set<string>> {
@@ -67,9 +72,12 @@ async function busyModels(refs: string[]): Promise<Set<string>> {
     return new Set(unique.filter((_, i) => marks[i]));
 }
 
-/** A failure worth handing to the next key, rather than back to the extension. */
+/**
+ * A failure worth handing to the next key, rather than back to the extension. A model that is down can say so with a 400:
+ * NVIDIA's "DEGRADED function cannot be invoked" went straight back to people on 20 and 21 Dec, with other models free.
+ */
 const retryable = (status: number, text: string) =>
-    status === 429 || status === 401 || status === 403 || status === 404 || status === 413 || status >= 500 || /too large|context length|maximum context|too many tokens|rate limit|quota/i.test(text);
+    status === 429 || status === 401 || status === 403 || status === 404 || status === 413 || status >= 500 || overloaded(status, text) || /provider returned error|too large|context length|maximum context|too many tokens|rate limit|quota/i.test(text);
 
 /**
  * The trial request, wherever it runs: this site (route.ts) or the Cloudflare Worker (worker/index.ts). `after` keeps
@@ -180,8 +188,9 @@ export async function handleTrial(request: Request, after: (task: Promise<unknow
             const full = (await upstream.text().catch(() => '')).slice(0, 8_000);
             const detail = full.slice(0, 300);
             clearTimeout(deadline);
-            if (retryable(upstream.status, full)) {
-                after(recordPoolCall(target.id, false));
+            if (retryable(upstream.status, full) || modelGone(upstream.status, full)) {
+                const gone = modelGone(upstream.status, full);
+                if (!gone) after(recordPoolCall(target.id, false));
                 noteAttemptFailed();
                 if (upstream.status === 429 || /rate limit|quota/i.test(full)) {
                     // A key its provider allows 0 requests (no plan) would fail every minute; set it aside for a day.
@@ -193,6 +202,8 @@ export async function handleTrial(request: Request, after: (task: Promise<unknow
                     // Out for the day on its main big-task model: what it answered today is its real allowance, for the trial's cap.
                     if (dailyQuota(full) && !none && model === (target.models?.deep ?? MODELS[target.provider]?.deep)) after(noteKeyFull(target.id));
                     after(logEvent(`pool:${target.provider}`, 'info', `Key ${target.id.slice(0, 6)} rate-limited; resting ${seconds >= 3600 ? `${Math.round(seconds / 3600)} h` : `${seconds} s`}`));
+                } else if (gone) {
+                    markBusy(target, model, `is not offered now (${upstream.status})`);
                 } else if (overloaded(upstream.status, full)) {
                     markBusy(target, model, `is overloaded (${upstream.status})`);
                 } else {
@@ -201,7 +212,10 @@ export async function handleTrial(request: Request, after: (task: Promise<unknow
                 last = { status: upstream.status, text: detail };
                 continue;
             }
-            // The request itself was refused (a malformed tool call, say): the extension handles that best.
+            // The request itself was refused (a malformed tool call, say): the extension handles that best. Counted and
+            // logged all the same: two days of refusals showed on the admin as 0 failed.
+            after(fyx ? noteFyxAsk('failed') : note('failed', install));
+            after(logEvent(`trial:${target.provider}`, 'warn', `${model} refused the request, ${upstream.status}: ${detail}`));
             return new Response(full || JSON.stringify({ error: { message: `HTTP ${upstream.status}` } }), {
                 status: upstream.status,
                 headers: { 'content-type': 'application/json' },
@@ -242,52 +256,50 @@ function relay(
     stream: ReadableStream<Uint8Array>,
     ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish'; tier: TrialTier; fyx: boolean; shared?: string },
 ): Response {
-    const decoder = new TextDecoder();
-    let tail = '';
-    let reported = 0;
+    // The end of the answer, kept as it arrived: the token count is there, and it is read once, when the answer ends.
+    const tail: Uint8Array[] = [];
+    let tailBytes = 0;
     let chars = 0;
     let settled = false;
+    const reported = () => {
+        const decoder = new TextDecoder();
+        const text = tail.map((piece) => decoder.decode(piece, { stream: true })).join('');
+        let count = 0;
+        for (const match of text.matchAll(/"total_tokens"\s*:\s*(\d+)/g)) count = Number(match[1]);
+        return count;
+    };
     const settle = (ok: boolean) => {
         if (settled) return;
         settled = true;
         after(recordPoolCall(ctx.id, ok));
-        const tokens = reported || ctx.promptTokens + Math.ceil(chars / 4);
+        const tokens = reported() || ctx.promptTokens + Math.ceil(chars / 4);
         if (ctx.fyx) after((ok ? chargeFyxAsk(ctx.install, ctx.address, tokens, ctx.provider) : noteFyxAsk('failed')));
         else if (ok) after(charge(ctx.install, ctx.address, tokens, ctx.provider, ctx.from, ctx.tier, ctx.shared));
         else after(note('failed', ctx.install));
     };
-    const counted = stream.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-            // Each chunk is passed on first, then looked at only where the token count can be: splitting every chunk into
-            // lines and testing each was most of this request's CPU time, which the free hosting counts.
-            transform(chunk, controller) {
-                controller.enqueue(chunk);
-                chars += chunk.byteLength;
-                const text = tail + decoder.decode(chunk, { stream: true });
-                if (text.includes('total_tokens')) {
-                    for (const match of text.matchAll(/"total_tokens"\s*:\s*(\d+)/g)) reported = Number(match[1]);
-                }
-                // Enough of the end to find a count split between two chunks.
-                tail = text.slice(-64);
-            },
-            flush() {
-                settle(true);
-            },
-        }),
-    );
-    // A cancelled stream (Stop pressed, or a dropped connection) still counts the call.
-    const reader = counted.getReader();
+    // One stream layer, and each piece only passed on: decoding and searching every piece through two layers took most
+    // of the CPU of a long answer, more than the Worker's free 10 ms (24 Dec, 7 of 65 requests fell back).
+    const reader = stream.getReader();
     const body = new ReadableStream<Uint8Array>({
         async pull(controller) {
             try {
                 const { done, value } = await reader.read();
-                if (done) controller.close();
-                else controller.enqueue(value);
+                if (done) {
+                    settle(true);
+                    controller.close();
+                    return;
+                }
+                chars += value.byteLength;
+                tail.push(value);
+                tailBytes += value.byteLength;
+                while (tail.length > 1 && tailBytes - tail[0]!.byteLength >= TAIL_BYTES) tailBytes -= tail.shift()!.byteLength;
+                controller.enqueue(value);
             } catch (err) {
                 settle(false);
                 controller.error(err);
             }
         },
+        // A cancelled stream (Stop pressed, or a dropped connection) still counts the call.
         cancel(reason) {
             settle(chars > 0);
             after(reader.cancel(reason));

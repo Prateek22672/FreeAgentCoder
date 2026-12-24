@@ -9,7 +9,7 @@ vi.mock('../lib/trialHandler', () => ({
 }));
 
 const worker = await import('../worker/index');
-const { extTrialStats } = await import('../lib/extTrial');
+const { extTrialStats, noteFallback } = await import('../lib/extTrial');
 
 describe('the Worker when a request fails inside it', () => {
     it('answers with a server error the extension passes on to the site, and counts why', async () => {
@@ -28,6 +28,20 @@ describe('the Worker when a request fails inside it', () => {
         await Promise.all(tasks);
         const [today] = await extTrialStats(1);
         expect(today!.via.why.calls).toBe(1);
+    });
+
+    it('hands a big request to the site unread, up to the daily ceiling', async () => {
+        const sized = (bytes: number) => new Request('https://trial.example/v1/chat/completions', { method: 'POST', headers: { 'content-length': String(bytes) }, body: '{}' });
+        expect(await worker.tooBig(sized(1_000))).toBeUndefined();
+        const handed = await worker.tooBig(sized(400_000));
+        expect(handed!.status).toBe(502);
+        // The words the extension reads the reason from, and never "the free trial", which it would not pass on.
+        const text = await handed!.text();
+        expect(text).toContain('could not answer this request (big)');
+        expect(text).not.toMatch(/free trial/i);
+        expect(await worker.tooBig(sized(400_000), 0)).toBeUndefined();
+        for (let i = 0; i < 200; i++) await noteFallback('worker-big');
+        expect(await worker.tooBig(sized(400_000))).toBeUndefined();
     });
 
     it('names the reason from what the runtime threw', () => {

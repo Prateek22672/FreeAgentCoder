@@ -143,7 +143,7 @@ describe('the task token limit', () => {
     // Three more limits after the first, then a pause at the ceiling.
     expect(notices).toHaveLength(3);
     expect(notices[0]!.type === 'notice' && notices[0]!.message).toMatch(/carries on by itself/);
-    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget' });
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget', cause: 'ceiling' });
   });
 
   it('finishes without pausing when the task ends inside the stretch', async () => {
@@ -161,7 +161,7 @@ describe('the task token limit', () => {
     const agent = agentWith([call('read_file', { path: 'src/app.ts' }), call('read_file', { path: 'src/app.ts' }), say('Done.')]);
     const events = await collect(agent.run('look'));
     expect(events.some((e) => e.type === 'notice' && /still making progress/.test(e.message))).toBe(false);
-    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget', steps: 1 });
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget', steps: 1, cause: 'no-progress' });
   });
 });
 

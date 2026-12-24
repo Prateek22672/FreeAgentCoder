@@ -1,6 +1,9 @@
 import { APP_KIT_TSX } from '../design/appKit';
 import { APP_SECTIONS_TSX } from '../design/appSections';
 import { APP_WIDGETS_TSX } from '../design/appWidgets';
+import { staticKitApi } from '../design';
+import { KIT_STATIC } from '../design/kitFiles';
+import { SECTIONS_CSS } from '../design/sectionStyles';
 
 /**
  * The app's kit, read as create_project wrote it: its parts and their props in a few lines, not 450. A pet salon's model
@@ -14,12 +17,22 @@ const KITS: [RegExp, string][] = [
   [/[\\/]components[\\/]sections\.tsx$/i, APP_SECTIONS_TSX],
 ];
 
+/**
+ * A plain page's kit and the landing sections' styles, as create_project wrote them. On 17 Dec an EMI calculator's
+ * model read js/kit.js, css/kit.css and css/sections.css whole (about 1,300 lines) before writing a line of its own.
+ */
+const PAGE_KITS: [RegExp, string, 'kit' | 'sections'][] = [
+  [/[\\/]css[\\/]kit\.css$/i, KIT_STATIC['css/kit.css'] ?? '', 'kit'],
+  [/[\\/]js[\\/]kit\.js$/i, KIT_STATIC['js/kit.js'] ?? '', 'kit'],
+  [/[\\/](?:css|src[\\/]styles)[\\/]sections\.css$/i, SECTIONS_CSS, 'sections'],
+];
+
 const normal = (text: string) => text.replace(/\r\n/g, '\n').trimEnd();
 
 /** Whether this is one of the kit's files, unchanged. */
 export function isKitFile(path: string, text: string): boolean {
-  const kit = KITS.find(([re]) => re.test(path))?.[1];
-  return kit !== undefined && normal(kit) === normal(text);
+  const kit = KITS.find(([re]) => re.test(path))?.[1] ?? PAGE_KITS.find(([re]) => re.test(path))?.[1];
+  return !!kit && normal(kit) === normal(text);
 }
 
 /** Each exported part with its props, one line each, the long type annotations kept short. */
@@ -45,6 +58,18 @@ export function kitParts(text: string): string[] {
 /** What a read of an unchanged kit file returns. */
 export function kitCard(shown: string, text: string): string {
   const lines = text.split(/\r?\n/).length;
+  const page = PAGE_KITS.find(([, kit]) => kit && normal(kit) === normal(text))?.[2];
+  if (page === 'kit') {
+    return [`${shown} is the page's kit as create_project wrote it, unchanged (${lines} lines), so here is how to use it instead of the code:`, staticKitApi(), '', 'To see one part, grep for its class or attribute, or read just its lines with offset and limit (up to 80 lines).'].join('\n');
+  }
+  if (page === 'sections') {
+    return [
+      `${shown} is the landing sections' styles as create_project wrote them, unchanged (${lines} lines), so here is what to do with them instead of the code:`,
+      "- Restyle the page through the tokens in the site's own stylesheet (colours, fonts, radius), never by editing this file; put new rules below the tokens there.",
+      '- A section you drop needs nothing here; a section you add is written in the same style in your own stylesheet.',
+      "- To see one section's rules, grep for its class (for example the section's id in index.html), or read just its lines with offset and limit (up to 80 lines).",
+    ].join('\n');
+  }
   return [
     `${shown} is the app's kit as create_project wrote it, unchanged (${lines} lines), so here are its parts and their props instead of the code:`,
     ...kitParts(text),

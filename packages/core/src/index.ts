@@ -1,6 +1,7 @@
 export * from './types';
 export { bestMatches, matchScore, MATCH_THRESHOLD, words } from './util/match';
 export { Agent, announcesAction, announcesPlan, errorSignature, tooSmallMessage, type AgentEvent, type AgentOptions, type RunOptions } from './agent/agent';
+export { asksOf, FEATURES, unmetAsks, unmetAsksFeedback, type Feature } from './agent/asks';
 export { exploreTool, exploreTools, type ExploreArgs } from './agent/explore';
 export {
   PermissionPolicy,
@@ -8,6 +9,7 @@ export {
   isReadOnlyCommand,
   dangerousReason,
   deletesProject,
+  deletedFolders,
   catastrophicReason,
   commandPrefix,
   type PermissionMode,
@@ -64,7 +66,7 @@ export {
   type Look,
   type Recipe,
 } from './design';
-export { REFERENCE_THEMES, setThemesOff, themeFor, type ThemeReference } from './design';
+export { REFERENCE_THEMES, landingKindsOf, landingThemeFor, setDesignMemory, setThemesOff, themeFor, type DesignMemory, type ThemeReference } from './design';
 export { OpenAICompatProvider, type OpenAICompatConfig } from './providers/openai';
 export { AnthropicProvider, type AnthropicConfig, type Effort } from './providers/anthropic';
 export {
@@ -105,5 +107,10 @@ export { estimateTokens, truncateMiddle, stripAnsi } from './util/text';
 export { hideSecrets, SECRET_MARKER } from './util/secrets';
 export { lineDiff, type DiffLine } from './util/diff';
 export { wiringIssues, wiringNote, type WiringIssue } from './util/wiring';
+export { pageReloads, ROUTE_INSTEAD } from './util/routerImports';
 export { fieldIssues, type FieldIssue } from './util/fields';
 export { emojiIn, emojiProblem } from './util/emoji';
+export { designBrief, readSiteDesign, type SiteDesign } from './util/siteDesign';
+export { definedClasses, isStyleFile, styleProblem, usedWords } from './util/styleKeep';
+export { asksKeepLook, asksLookUnsaid, asksNewLook, asksRestyle, asksUiOnly, lostWords, lostWorkings, madeUpClasses, notUiCommand, notUiFile } from './util/restyle';
+export { lookAnchors, lookSaid, newLookBrief, newLookChoice, recolour, remapColour, siteAnchors, swapFonts, whyLook, type LookAnchors } from './util/newLook';

@@ -13,7 +13,8 @@ const column = (tier: TrialTier): 'fast' | 'deep' => (tier === 'fast' ? 'fast' :
 export const MODELS: Record<string, { fast: string; deep: string }> = {
     gemini: { fast: 'gemini-3.5-flash-lite', deep: 'gemini-3.8-flash' },
     groq: { fast: 'openai/gpt-oss-120b', deep: 'openai/gpt-oss-120b' },
-    nvidia: { fast: 'nvidia/nemotron-3-super-120b-a12b', deep: 'nvidia/nemotron-3-ultra-550b-a55b' },
+    // Nemotron 3 Super was retired in November: every quick step sent to it failed until 24 Dec.
+    nvidia: { fast: 'nvidia/nemotron-3.5-lightning-30b-a3b', deep: 'nvidia/nemotron-3-ultra-550b-a55b' },
     mistral: { fast: 'mistral-small-latest', deep: 'mistral-medium-latest' },
     cerebras: { fast: 'gpt-oss-120b', deep: 'gpt-oss-120b' },
     openrouter: { fast: 'openrouter/free', deep: 'openrouter/free' },
@@ -35,6 +36,8 @@ export const ORDER: Record<TrialTier, string[]> = {
  */
 export const BACKUP: Record<string, Partial<Record<'fast' | 'deep', string>>> = {
     gemini: { deep: 'gemini-3.6-flash', fast: 'gemini-3.1-flash-lite' },
+    // Nemotron 3 Ultra went down on 20 Dec and answered 404 from 21 Dec, while NVIDIA's other models kept working.
+    nvidia: { deep: 'nvidia/nemotron-3.5-super-vl-120b-a12b', fast: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
 };
 /** For someone sitting there waiting (the Fyx desktop assistant): the providers that answer fastest, in order. */
 const QUICK_ORDER = ['groq', 'cerebras', 'gemini', 'nvidia', 'openrouter', 'mistral', 'custom', 'openai'];

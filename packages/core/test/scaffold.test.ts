@@ -139,10 +139,15 @@ describe('create_project', () => {
     expect(result.content).toContain('by changing the words, not the markup');
     expect(result.content).toContain('Its signature, from the attributes on <body>:');
     expect(result.content).toContain('Set no font sizes for headings');
-    // Ten bakeries: several signatures, and the accent turned round the wheel for some of them.
-    const signatures = Array.from({ length: 10 }, (_, i) => landingPlan(`Bakery ${i}`, 'a bakery')!.signature);
-    expect(new Set(signatures.map((s) => JSON.stringify(s))).size).toBeGreaterThan(7);
-    expect(signatures.some((s) => s.hue !== 0)).toBe(true);
+    // Ten bakeries: several reference designs and signatures; a design's accent stays as measured. A direction the person
+    // names is theirs, and its accent is still turned round the wheel for some.
+    const plans = Array.from({ length: 10 }, (_, i) => landingPlan(`Bakery ${i}`, 'a bakery')!);
+    expect(new Set(plans.map((p) => p.theme)).size).toBeGreaterThan(2);
+    expect(new Set(plans.map((p) => JSON.stringify(p.signature))).size).toBeGreaterThan(5);
+    expect(plans.every((p) => p.signature.hue === 0)).toBe(true);
+    const named = Array.from({ length: 10 }, (_, i) => landingPlan(`Bakery ${i}`, 'a bakery', undefined, 'warm-catalog', 'a bakery site in the warm-catalog direction')!);
+    expect(named.every((p) => !p.theme && p.direction === 'warm-catalog')).toBe(true);
+    expect(named.some((p) => p.signature.hue !== 0)).toBe(true);
     // The same name with another description is another page.
     expect(landingPlan('Crumb & Co', 'a bakery for sourdough')!.signature).not.toEqual(landingPlan('Crumb & Co', 'a café with pastries and coffee')!.signature);
   });
@@ -402,7 +407,7 @@ describe('the look of an app made with create_project', () => {
       await writeFiles('fullstack', root, 'Skyline Trips', 'Plan trips with friends.', undefined, 'airy');
       const read = (rel: string) => readFile(path.join(root, 'client', rel), 'utf8');
       // A calm brief gets the family's calm look: Material 3 for the airy family (22 Nov).
-      expect(await read('index.html')).toMatch(/<html lang="en" data-look="material" data-tiles="\w+" data-cards="\w+" data-buttons="\w+" data-tables="\w+" data-badges="\w+" data-fields="\w+">/);
+      expect(await read('index.html')).toMatch(/<html lang="en" data-look="material" data-tiles="\w+" data-cards="\w+" data-buttons="\w+" data-tables="\w+" data-badges="\w+" data-fields="\w+"(?: data-[a-z]+="\w+")*>/);
       expect(await read('src/styles/look.css')).toContain('[data-look="material"] .look-app-nav a[aria-current="page"]');
       expect(await read('src/styles/look.css')).not.toMatch(/\.look-(?:cta|popular) \{ background: (?:radial|linear)-gradient/);
       expect(await read('src/main.tsx')).toContain("import './index.css';\nimport './styles/look.css';");

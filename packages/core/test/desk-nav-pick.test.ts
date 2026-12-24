@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { deskLayoutTsx, pickNav } from '../src/design/deskFrame';
 
-describe('the desk frame per project (the owner, 28 Nov: "the dashboard could be more like a side bar as well")', () => {
-  it('picks a frame that suits the family, the same for the same name, and not the last one given', () => {
-    const names = ['Tuition Desk', 'Fee Book', 'Class Ledger', 'Bloom Yoga', 'Little Steps', 'Crumb Bakery'];
-    const picks = new Set(names.map((name) => pickNav('warm-playful', 'pill', name)));
-    expect([...picks].every((nav) => ['pill', 'sidebar'].includes(nav))).toBe(true);
-    expect(picks.size).toBe(2);
-    expect(pickNav('warm-playful', 'pill', 'Fee Book')).toBe(pickNav('warm-playful', 'pill', 'Fee Book'));
-    const first = pickNav('desk', 'sidebar', 'Gold Desk');
-    expect(pickNav('desk', 'sidebar', 'Gold Desk', [first])).not.toBe(first);
-    // A family it does not know keeps its own.
-    expect(pickNav('unknown', 'top', 'Anything')).toBe('top');
+describe('where the menu of an app goes (the owner, 16 Dec: "prioritize a dashboard like left sidebar and labels")', () => {
+  it('is the side panel, whatever the app is for', () => {
+    for (const brief of ['A tuition desk for students and fees', 'A railway ticket booking desk', 'Our top menu items and their stock', 'A navbar with the shop name']) {
+      expect(pickNav(brief), brief).toBe('sidebar');
+    }
+    expect(pickNav('Billing desk, no top bar please')).toBe('sidebar');
+  });
+
+  it('is what the person asked for when they say so', () => {
+    expect(pickNav('A shop desk with a top navigation bar')).toBe('top');
+    expect(pickNav('Put the tabs at the top')).toBe('top');
+    expect(pickNav('no sidebar, a pill menu across the top')).toBe('pill');
+    expect(pickNav('a slim icon rail on the left')).toBe('rail');
   });
 
   it('gives the side panel a button that opens and closes it, kept in the browser', () => {

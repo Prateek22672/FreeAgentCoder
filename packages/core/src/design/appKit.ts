@@ -21,7 +21,8 @@ export const KIT_API = [
   '- ConfirmDialog({ open, title, text, confirmLabel, onConfirm, onCancel }): before a delete or a cancel.',
   '- Dialog (also Modal)({ open, title, description, footer, onClose or onOpenChange, children }): a form or details over the page.',
   '- StatCard({ label, value, delta: number, trend: number[] }), KpiTile({ label, value, note, trend }), Chips({ label, options: { value, label, count }[], selected, onToggle }), Segmented({ label, options, value, onChange }).',
-  '- AreaChart({ labels, series: { name, values }[] }), Donut({ label, total, parts: { name, value }[] }), RankedList({ items: { name, value }[] }), MiniCalendar({ marked: day numbers }).',
+  '- AreaChart({ labels, series: { name, values }[], curve, fill: soft|hatched|none, target, marker: index, ends }), BarChart({ labels, values, variant: solid|soft|hatched|dots|thin, highlight: index, target }), Donut({ label, total, parts: { name, value }[] }), Gauge({ value, label, unit, variant: ticks|arc|segments }), SegmentBar({ parts, variant: solid|ticks|capsules }), RankedList({ items: { name, value }[] }), MiniCalendar({ marked: day numbers }).',
+  '- KpiHero({ label, value, unit, delta, values, labels, chart: line|bars, tone: surface|accent, note }): the one big figure with its chart. KpiChart({ label, value, delta, chart: spark|bars|dots|rings|share, values or parts }): a tile with a small chart. HeaderBand({ title, sub, tone: accent|ink|soft, image, figures, actions }). DataTable({ title, columns: { key, label, kind: text|person|status|number|date }[], rows }), AvatarList({ items: { name, sub, value, status }[] }), StatusPill({ status }), PromptCard({ suggestions, onAsk }) only where the app can answer.',
   '- Icon({ name, className }), names: plus, minus, x, check, edit, pencil, trash-2, search, filter, calendar, user, phone, bookings, settings, tag, download, send, receipt, package, shopping-cart, trending-up, info, alert-triangle, chevron-right, arrow-left, sparkles.',
   "- Any other icon: import it by name from lucide-react, which the starter has (import { PawPrint, Scissors, CalendarDays } from 'lucide-react'; <PawPrint className=\"size-4\" aria-hidden />). Icons, never emoji, in the app's screens.",
 ].join('\n');
@@ -29,7 +30,7 @@ export const KIT_API = [
 export const APP_KIT_TSX = String.raw`import { cloneElement, isValidElement, useEffect, useRef, type ComponentProps, type HTMLAttributes, type ReactNode } from 'react';
 
 // The dashboard parts, from here too: models import them from either file (21 Nov: "KpiTile" from ui failed a build).
-export { AreaChart, Donut, Gauge, KpiTile, MiniCalendar, RankedList, TaskList, ToggleRow, Wave } from './widgets';
+export { AreaChart, Avatar, AvatarList, BarChart, DataTable, Donut, Gauge, HeaderBand, KpiChart, KpiHero, KpiTile, MiniCalendar, PromptCard, RankedList, RingRow, SegmentBar, SparkLine, StatusPill, TaskList, ToggleRow, Wave } from './widgets';
 
 /**
  * This app's building blocks: compose screens from these, styled only by the tokens in src/index.css, so every screen

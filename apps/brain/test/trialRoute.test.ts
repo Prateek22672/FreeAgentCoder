@@ -57,6 +57,9 @@ describe('the admin monitor and the address handed to extensions', () => {
             // Requests sent here while an extension had set Cloudflare aside are counted apart, by the hour too.
             await noteFallback('set-aside');
             expect((await trialMonitor(async () => live)).window.asides).toBe(1);
+            // Big requests handed over on purpose are not failures either.
+            await noteFallback('worker-big');
+            expect((await trialMonitor(async () => live)).window.asides).toBe(2);
         } finally {
             globalThis.fetch = realFetch;
             shared.__trialRoute = undefined;

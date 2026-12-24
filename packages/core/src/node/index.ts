@@ -12,6 +12,10 @@ import { fetchUrlTool } from './fetch-url';
 import { diagnoseTool } from './diagnose';
 import type { ApiContract } from './bootCheck';
 import { addResourceTool } from './resource';
+import { addDesignTool, bareWebApp } from './design-tool';
+import { addMotionTool } from './motion-tool';
+import { applyLookTool } from './look-tool';
+import { addShopDeskTool } from './shop-desk';
 import { addRecordsTool } from './records';
 import { libraryDocsTool } from './library-docs';
 import { findImageTool } from './find-image';
@@ -23,13 +27,18 @@ import { makeZipTool } from './zip';
 
 export { LocalWorkspace } from './local-workspace';
 export { detectShell, execShell, killTree, portBusy, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
-export { createProjectTool, type ProjectKind } from './scaffold';
+export { createProjectTool, landingPlan, type ProjectKind } from './scaffold';
+export { addDesignTool, bareWebApp, type BareApp } from './design-tool';
+export { addMotionTool } from './motion-tool';
+export { applyLookTool } from './look-tool';
+export { addShopDeskTool, deskSettings, wantsShopDesk, type DeskSettings } from './shop-desk';
 export { checkZip, gb, makeZipTool, planZip, zipCommandMistake, zipFolder, ZIP_LEAVE_OUT, type ZipPlan, type ZipResult } from './zip';
 export { gitMistake, GITHUB_FILE_LIMIT, GITHUB_PUSH_LIMIT } from './git-guard';
 export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
 export { diagnose, diagnoseTool, parseBuild, parseTsc, typeCheck, type DiagnoseOptions, type Problem } from './diagnose';
 export { bootCheck, bootCommand, crashOf, isServerPart, mountedLists, startHint, type ApiContract, type ApiContractResult } from './bootCheck';
 export { securityScan } from './securityScan';
+export { detectSite, hostsFor, HOSTS, lastPublished, preparePublish, publish, type Host, type Plan, type Site } from './hosting';
 export { missingIds, pageIdNote } from './pageIds';
 export { addResource, addResourceTool, madeScriptIn, pluralOf, resourceProblems, type FieldSpec, type ResourceArgs } from './resource';
 export { addRecords, addRecordsTool, recordsProblems, RECORDS_TS, type RecordField, type RecordsArgs } from './records';
@@ -83,8 +92,16 @@ export interface LocalAgentOptions {
   afterEdit?: AgentOptions['afterEdit'];
   /** See AgentOptions.guardWrite. */
   guardWrite?: AgentOptions['guardWrite'];
+  /** See AgentOptions.guardCommand. */
+  guardCommand?: AgentOptions['guardCommand'];
+  /** See AgentOptions.guardRead. */
+  guardRead?: AgentOptions['guardRead'];
+  /** See AgentOptions.carefulEdits. */
+  carefulEdits?: AgentOptions['carefulEdits'];
   /** See AgentOptions.request. */
   request?: AgentOptions['request'];
+  /** See AgentOptions.said. */
+  said?: AgentOptions['said'];
 }
 
 export interface LocalAgent {
@@ -132,6 +149,10 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
         createProjectTool(shell),
         addResourceTool,
         addRecordsTool,
+        addDesignTool,
+        addMotionTool,
+        applyLookTool,
+        addShopDeskTool,
         processTool(processes),
         makeZipTool(),
         fetchUrlTool,
@@ -152,7 +173,11 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
     settlePlan: opts.settlePlan,
     afterEdit: opts.afterEdit,
     guardWrite: opts.guardWrite,
+    guardCommand: opts.guardCommand,
+    guardRead: opts.guardRead,
+    carefulEdits: opts.carefulEdits,
     request: opts.request,
+    said: opts.said,
   });
   return { agent, workspace, shell, processes, codeIndex, instructionsFile: instructions?.file, warnings };
 }

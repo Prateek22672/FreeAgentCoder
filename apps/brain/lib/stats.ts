@@ -42,7 +42,49 @@ export interface Report {
         bySpecialist: Record<string, { tasks: number; failed: number }>;
         quality: { corrected: number; codeTasks: number; verified: number; requests: number; tokens: number };
         learning: { lessons: number; shortcuts: number; fyxTasks: number; shortcutRuns: number; tokensSaved: number };
+        /** From 0.7.1 (the quality plan, 7 Dec 2026): tasks by kind of request, and how they ended. */
+        byKind: Record<string, { tasks: number; done: number; failed: number }>;
+        /** From 0.7.1: a new install's very first task, sent once. */
+        firstTask?: { kind: string; outcome: 'done' | 'stopped' | 'failed'; cause?: string; requests: number; tokens: number };
+        /** From 0.7.1: tasks by the tokens they used. */
+        tokenBands: Record<string, number>;
     };
+}
+
+/** Tokens a task used, in the bands the extension counts (telemetry/payload.ts tokenBand), smallest first. */
+export const TOKEN_BANDS = ['under-100k', '100k-300k', '300k-600k', '600k-1m', 'over-1m'] as const;
+const KIND_SLUG = /^[a-z]{2,20}(?::[a-z0-9-]{1,30})?$/;
+
+function kindCounts(raw: unknown): Record<string, { tasks: number; done: number; failed: number }> {
+    const out: Record<string, { tasks: number; done: number; failed: number }> = {};
+    if (!raw || typeof raw !== 'object') return out;
+    for (const [kind, value] of Object.entries(raw as Record<string, unknown>).slice(0, 20)) {
+        if (!KIND_SLUG.test(kind) || !value || typeof value !== 'object') continue;
+        const row = value as Record<string, unknown>;
+        const tasks = count(row.tasks, 10_000);
+        out[kind] = { tasks, done: Math.min(count(row.done, 10_000), tasks), failed: Math.min(count(row.failed, 10_000), tasks) };
+    }
+    return out;
+}
+
+function firstTaskOf(raw: unknown): Report['counters']['firstTask'] {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const f = raw as Record<string, unknown>;
+    const kind = typeof f.kind === 'string' && KIND_SLUG.test(f.kind) ? f.kind : undefined;
+    const outcome = f.outcome === 'done' || f.outcome === 'stopped' || f.outcome === 'failed' ? f.outcome : undefined;
+    if (!kind || !outcome) return undefined;
+    const cause = text(f.cause, SLUG, 40);
+    return { kind, outcome, ...(cause && outcome !== 'done' ? { cause } : {}), requests: count(f.requests, 10_000), tokens: count(f.tokens, 100_000_000) };
+}
+
+function bandCounts(raw: unknown): Record<string, number> {
+    const out: Record<string, number> = {};
+    if (!raw || typeof raw !== 'object') return out;
+    for (const band of TOKEN_BANDS) {
+        const times = count((raw as Record<string, unknown>)[band], 10_000);
+        if (times) out[band] = times;
+    }
+    return out;
 }
 
 function count(value: unknown, max = 100_000): number {
@@ -97,6 +139,9 @@ export function parseReport(body: unknown): Report | undefined {
             bySpecialist: specialistCounts(counters.bySpecialist),
             quality: qualityCounts(counters.quality),
             learning: learningCounts(counters.learning),
+            byKind: kindCounts(counters.byKind),
+            firstTask: firstTaskOf(counters.firstTask),
+            tokenBands: bandCounts(counters.tokenBands),
         },
     };
 }
@@ -201,6 +246,29 @@ export async function recordReport(report: Report): Promise<void> {
                   DAY_TTL,
               )
             : Promise.resolve(),
+        Object.keys(counters.byKind).length
+            ? store.addCounts(
+                  `pb:kind:${day}`,
+                  Object.fromEntries(Object.entries(counters.byKind).flatMap(([kind, row]) => [[`${kind}:tasks`, row.tasks], [`${kind}:done`, row.done], [`${kind}:failed`, row.failed]])),
+                  DAY_TTL,
+              )
+            : Promise.resolve(),
+        Object.keys(counters.tokenBands).length ? store.addCounts(`pb:bands:${day}`, counters.tokenBands, DAY_TTL) : Promise.resolve(),
+        counters.firstTask
+            ? store.addCounts(
+                  `pb:first:${day}`,
+                  {
+                      tasks: 1,
+                      [counters.firstTask.outcome]: 1,
+                      [`kind:${counters.firstTask.kind}`]: 1,
+                      ...(counters.firstTask.outcome === 'done' ? { [`donekind:${counters.firstTask.kind}`]: 1 } : {}),
+                      ...(counters.firstTask.cause ? { [`cause:${counters.firstTask.cause}`]: 1 } : {}),
+                      requests: counters.firstTask.requests,
+                      tokens: counters.firstTask.tokens,
+                  },
+                  DAY_TTL,
+              )
+            : Promise.resolve(),
         store.addMember(`pb:active:${day}`, report.install, DAY_TTL),
         report.counters.tasks ? store.addMember(`pb:used:${day}`, report.install, DAY_TTL) : Promise.resolve(),
         report.counters.tasks
@@ -260,7 +328,47 @@ export interface Stats {
     reportingInstalls: number;
     /** Tasks and failures by specialist over the period. */
     bySpecialist: Record<string, { tasks: number; failed: number }>;
+    /** From 0.7.1: what people ask, by kind, and how it ended, most asked first. */
+    byKind: { kind: string; tasks: number; done: number; failed: number }[];
+    /** From 0.7.1: new installs' first tasks, how they ended and why the ones that failed stopped. */
+    firstTasks: { tasks: number; done: number; stopped: number; failed: number; requests: number; tokens: number; causes: { cause: string; times: number }[]; kinds: { kind: string; tasks: number; done: number }[] };
+    /** From 0.7.1: tasks by the tokens they used, smallest band first. */
+    tokenBands: { band: string; tasks: number }[];
     durable: boolean;
+}
+
+/** The first-task counts of a period, summed day by day (`pb:first`), read into one summary. */
+export function firstTaskSummary(totals: Record<string, number>): Stats['firstTasks'] {
+    const causes: { cause: string; times: number }[] = [];
+    const kinds = new Map<string, { tasks: number; done: number }>();
+    for (const [field, value] of Object.entries(totals)) {
+        if (field.startsWith('cause:')) causes.push({ cause: field.slice(6), times: value });
+        else if (field.startsWith('kind:')) (kinds.get(field.slice(5)) ?? kinds.set(field.slice(5), { tasks: 0, done: 0 }).get(field.slice(5))!).tasks += value;
+        else if (field.startsWith('donekind:')) (kinds.get(field.slice(9)) ?? kinds.set(field.slice(9), { tasks: 0, done: 0 }).get(field.slice(9))!).done += value;
+    }
+    return {
+        tasks: totals.tasks ?? 0,
+        done: totals.done ?? 0,
+        stopped: totals.stopped ?? 0,
+        failed: totals.failed ?? 0,
+        requests: totals.requests ?? 0,
+        tokens: totals.tokens ?? 0,
+        causes: causes.sort((a, b) => b.times - a.times),
+        kinds: [...kinds].map(([kind, row]) => ({ kind, ...row })).sort((a, b) => b.tasks - a.tasks),
+    };
+}
+
+/** The kind counts of a period (`pb:kind`, fields "build:tasks"…), most asked first. */
+export function kindRows(totals: Record<string, number>): Stats['byKind'] {
+    const rows = new Map<string, { tasks: number; done: number; failed: number }>();
+    for (const [field, value] of Object.entries(totals)) {
+        const at = field.lastIndexOf(':');
+        const kind = field.slice(0, at);
+        const part = field.slice(at + 1);
+        if (at <= 0 || (part !== 'tasks' && part !== 'done' && part !== 'failed')) continue;
+        (rows.get(kind) ?? rows.set(kind, { tasks: 0, done: 0, failed: 0 }).get(kind)!)[part] += value;
+    }
+    return [...rows].map(([kind, row]) => ({ kind, ...row })).sort((a, b) => b.tasks - a.tasks);
 }
 
 async function sumDays(prefix: string, days: number): Promise<Record<string, number>> {
@@ -279,6 +387,7 @@ async function peopleOver(prefix: string, days: number, from = 0): Promise<numbe
 }
 
 export async function readStats(days = 30): Promise<Stats> {
+    const [kindTotals, firstTotals, bandTotals] = await Promise.all([sumDays('pb:kind', days), sumDays('pb:first', days), sumDays('pb:bands', days)]);
     const [specTotals, totals, failureTotals, dailyRaw, activeToday, week, lastWeek, month, usedToday, usedWeek, usedMonth, ids] = await Promise.all([
         sumDays('pb:spec', days),
         sumDays('pb:day', days),
@@ -342,6 +451,9 @@ export async function readStats(days = 30): Promise<Stats> {
             (acc[id] ??= { tasks: 0, failed: 0 })[kind] += value;
             return acc;
         }, {}),
+        byKind: kindRows(kindTotals),
+        firstTasks: firstTaskSummary(firstTotals),
+        tokenBands: TOKEN_BANDS.map((band) => ({ band, tasks: bandTotals[band] ?? 0 })),
         durable: kvConfigured,
     };
 }

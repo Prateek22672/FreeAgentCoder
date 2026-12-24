@@ -53,8 +53,14 @@ export class ProviderError extends Error {
  */
 export function isOverloaded(error: ProviderError): boolean {
   if (error.overloaded) return true;
-  return error.kind === 'server' && (error.status === 503 || /high demand|overloaded|over capacity|unavailable|try again later/i.test(error.message));
+  return error.kind === 'server' && (error.status === 503 || /high demand|overloaded|over capacity|unavailable|try again later/i.test(error.message) || MODEL_DOWN.test(error.message));
 }
+
+/**
+ * A model that is down at its provider, said with a 400 as if the request were wrong: NVIDIA's "Function id '...':
+ * DEGRADED function cannot be invoked" (20-21 Dec, Nemotron 3 Ultra, 34 times in our own runs).
+ */
+export const MODEL_DOWN = /\bdegraded function\b|\bfunction cannot be invoked\b/i;
 
 /** "7.66s", "2m59.5s", "250ms", "1h2m3s", "34" (seconds). */
 export function parseDuration(text: string): number | undefined {
@@ -112,6 +118,9 @@ export function classify(status: number, code: string, message: string): Provide
   const m = message.toLowerCase();
   const c = code.toLowerCase();
   if (status === 401 || c.includes('invalid_api_key') || c === 'unauthenticated') return 'auth';
+  // An account the provider has switched off is a dead key, not a bad request: Groq answers 400 "Organization has been
+  // restricted" (16 Dec), which was parked for a while and tried again later in the same build.
+  if (c === 'organization_restricted' || /\b(?:organi[sz]ation|account|project|api key) (?:has been |is |was )?(?:restricted|suspended|disabled|deactivated|banned)\b/.test(m)) return 'auth';
   if (
     status === 413 ||
     c.includes('context_length') ||
@@ -123,7 +132,7 @@ export function classify(status: number, code: string, message: string): Provide
   if (status === 403) return /quota|rate limit/.test(m) ? 'rate_limit' : 'auth';
   if (
     c === 'tool_use_failed' ||
-    /failed to call a function|tool call validation|failed_generation|invalid tool call|error parsing tool call|tool_use_failed/.test(m)
+    /failed to call a function|tool call validation|failed_generation|invalid tool call|invalid tool generation|error parsing tool call|tool_use_failed/.test(m)
   ) {
     return 'bad_tool_call';
   }
@@ -136,7 +145,7 @@ export function classify(status: number, code: string, message: string): Provide
   ) {
     return 'model_not_found';
   }
-  if (status >= 500 || status === 408) return 'server';
+  if (status >= 500 || status === 408 || MODEL_DOWN.test(m)) return 'server';
   return 'bad_request';
 }
 
@@ -170,11 +179,14 @@ export async function errorFromResponse(res: Response, provider: string): Promis
   // Gemini's compat layer sometimes wraps the error in an array.
   const root = (Array.isArray(json) ? json[0] : json) as Record<string, unknown> | undefined;
   const err = (root?.error ?? root) as Record<string, unknown> | string | undefined;
-  const message =
+  const said =
     (typeof err === 'string' ? err : (err?.message as string | undefined)) ??
     (root?.message as string | undefined) ??
     (root?.detail as string | undefined) ??
     (body.slice(0, 400) || res.statusText || `HTTP ${res.status}`);
+  // OpenRouter says only "Provider returned error" and puts what the provider said beside it: that is the real reason.
+  const raw = typeof err === 'object' && err ? (err.metadata as { raw?: unknown } | undefined)?.raw : undefined;
+  const message = /^provider returned error\.?$/i.test(said) && typeof raw === 'string' && raw ? `${said}: ${raw.slice(0, 400)}` : said;
   const code = typeof err === 'object' && err ? String(err.code ?? err.type ?? err.status ?? '') : '';
   const kind = classify(res.status, code, message);
   return new ProviderError(`${provider}: ${message}`, kind, {

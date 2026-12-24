@@ -17,6 +17,11 @@ TRIAL_RUNTIME = "cloudflare"
 # The site's salt is set but blank (from .env.example), so the admin form skips it; blank here too, or every person is
 # counted twice, once on each side. A real salt on the site would be sent from the admin form, and this line removed.
 BRAIN_TRIAL_SALT = ""
+# A request body over this many bytes is handed to the site unread, to stay inside the free 10 ms of CPU. The site's
+# own CPU allowance pays for it: raise it if Vercel's Active CPU runs high, "0" turns the hand-off off.
+TRIAL_BIG_BYTES = "300000"
+# And at most this many a day, so nobody has to watch Vercel: past it, big requests are tried here as before.
+TRIAL_BIG_PER_DAY = "200"
 
 # The shared daily cap, worked out every ten minutes on a run of its own (lib/trialCapacity.ts): it reads about 40
 # keys, and a request may make only 50 calls on the free plan, so requests read the result instead.

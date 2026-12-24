@@ -74,11 +74,12 @@ const MAX32 = 0xffffffff;
 const MAX16 = 0xffff;
 const CHUNK = 4 * 1024 * 1024;
 
-/** Glob-ish match of one exclude rule against a path relative to the folder. */
+/** Glob-ish match of one exclude rule against a path relative to the folder. A rule starting with / is that one path. */
 function excluded(rel: string, rules: string[]): boolean {
   const parts = rel.split('/');
   const name = parts.at(-1)!;
   return rules.some((rule) => {
+    if (rule.startsWith('/')) return rel.toLowerCase() === rule.slice(1).toLowerCase();
     if (rule.startsWith('*.')) return name.toLowerCase().endsWith(rule.slice(1).toLowerCase());
     if (rule.includes('*')) {
       const re = new RegExp(`^${rule.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
@@ -596,6 +597,40 @@ function duration(ms: number): string {
 
 // ---------------------------------------------------------------- the make_zip tool
 
+/**
+ * What a project makes when it builds (dist/, coverage/; build/ for Create React App and Docusaurus), beside each
+ * package.json with a build script, as exact paths: rebuildable, and stale by the time anyone opens the zip. A real
+ * user's zip of their site carried its old dist/ (20 Dec). A build/ folder of icons (Electron) stays: only a known
+ * builder's is its output.
+ */
+export async function buildOutputs(folderAbs: string): Promise<string[]> {
+  const out: string[] = [];
+  const look = async (rel: string, depth: number): Promise<void> => {
+    const dir = rel ? path.join(folderAbs, rel) : folderAbs;
+    const manifest = await fsp.readFile(path.join(dir, 'package.json'), 'utf8').catch(() => undefined);
+    if (manifest) {
+      let build = '';
+      try {
+        build = String((JSON.parse(manifest) as { scripts?: Record<string, string> }).scripts?.build ?? '');
+      } catch {
+        /* not a manifest we can read */
+      }
+      if (build) {
+        const names = ['dist', 'coverage', ...(/react-scripts|craco|docusaurus/.test(build) ? ['build'] : [])];
+        for (const name of names) {
+          if ((await fsp.stat(path.join(dir, name)).catch(() => undefined))?.isDirectory()) out.push(`/${rel ? `${rel}/` : ''}${name}`);
+        }
+      }
+    }
+    if (depth >= 2) return;
+    for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      if (e.isDirectory() && !e.name.startsWith('.') && !['node_modules', 'dist', 'build', 'coverage', 'vendor'].includes(e.name)) await look(rel ? `${rel}/${e.name}` : e.name, depth + 1);
+    }
+  };
+  await look('', 0);
+  return out;
+}
+
 /** Left out unless asked: history, installed packages, caches, and secrets (zips get shared). */
 export const ZIP_LEAVE_OUT = [
   '.git', 'node_modules', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.next', '.turbo', '.parcel-cache',
@@ -633,13 +668,13 @@ export function makeZipTool(): Tool<MakeZipArgs> {
   return {
     name: 'make_zip',
     description:
-      'Zip a folder into a .zip of any size (files over 2 GB, archives over 4 GB), with live progress and no time limit, then read the finished archive back to prove it opens. Use it for every zip, never a shell zip (Compress-Archive, tar, zip, 7z, Python zipfile): those break on big folders or get cut off by the command time limit. Leaves out .git, node_modules, virtual envs, caches and .env files unless keep_all. Checks the drive has room first. It returns only when the archive is finished and checked, so there is nothing to poll or verify afterwards.',
+      'Zip a folder into a .zip of any size (files over 2 GB, archives over 4 GB), with live progress and no time limit, then read the finished archive back to prove it opens. Use it for every zip, never a shell zip (Compress-Archive, tar, zip, 7z, Python zipfile): those break on big folders or get cut off by the command time limit. Leaves out .git, node_modules, virtual envs, caches, build output (dist) and .env files unless keep_all. Checks the drive has room first. It returns only when the archive is finished and checked, so there is nothing to poll or verify afterwards.',
     parameters: {
       type: 'object',
       properties: {
         folder: { type: 'string', description: 'The folder to zip (relative to the project, or absolute)' },
         output: { type: 'string', description: 'Where to write the .zip (a file or a folder). Default: next to the folder, named after it' },
-        keep_all: { type: 'boolean', description: 'Also pack .git, node_modules, virtual envs, caches and .env files. Default false' },
+        keep_all: { type: 'boolean', description: 'Also pack .git, node_modules, virtual envs, caches, build output and .env files. Default false' },
         exclude: { type: 'array', items: { type: 'string' }, description: 'More to leave out: a file or folder name at any depth, or *.ext' },
         contents_only: { type: 'boolean', description: "Put the folder's contents at the top of the archive instead of the folder itself (AWS Lambda, browser-extension uploads). Default false" },
       },
@@ -656,7 +691,7 @@ export function makeZipTool(): Tool<MakeZipArgs> {
       if (!st) return toolError(`There is no folder at ${shown}.`);
       if (!st.isDirectory()) return toolError(`${shown} is a file, not a folder: give the folder that holds it.`);
       const output = await outputFor(folderAbs, args.output, (p) => ws.resolve(p));
-      const exclude = [...(args.keep_all ? [] : ZIP_LEAVE_OUT), ...(args.exclude ?? [])];
+      const exclude = [...(args.keep_all ? [] : [...ZIP_LEAVE_OUT, ...(await buildOutputs(folderAbs))]), ...(args.exclude ?? [])];
       let plan: ZipPlan;
       try {
         plan = await planZip(folderAbs, output, exclude, ctx.signal);

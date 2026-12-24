@@ -49,6 +49,12 @@ const READ_KEEP_FILES = 6;
  * Continue: about 31K tokens a request on 15 Nov, against 15K before them. A file bigger than this is cut as before.
  */
 const READ_KEEP_CHARS = 28_000;
+/** How many whole reads stay in view, and how much of them together (a task that works across many pages keeps more). */
+export interface ReadKeep {
+  files: number;
+  chars: number;
+}
+const READ_KEEP: ReadKeep = { files: READ_KEEP_FILES, chars: READ_KEEP_CHARS };
 /** An old read shorter than this stays as it is: the line in its place would cost about as much. */
 const FOLD_READ_OVER = 600;
 /** Steps the agent's own notes stay whole, and the length under which one is left as it is. */
@@ -75,6 +81,9 @@ export const NOT_READ_AGAIN = 'Not read again: ';
  */
 function isWholeRead(call: ToolCall | undefined, content: string): boolean {
   if (content.startsWith(NOT_READ_AGAIN)) return false;
+  // A finished file's outline or the kit's parts (tools/outline.ts, kitCard.ts) is not its code: counted as a whole read,
+  // the next read of it was refused as "in full above, every line numbered", and on 17 Dec a gym build ran `cat` to see it.
+  if (/instead of the code:$/.test(content.split('\n', 1)[0] ?? '')) return false;
   return (call?.args.offset === undefined && call?.args.limit === undefined) || content.startsWith(WHOLE_READ);
 }
 const WRITES = new Set(['write_file', 'edit_file']);
@@ -104,7 +113,7 @@ function pathOf(call: ToolCall | undefined): string | undefined {
  * READ_KEEP_STEPS) and no write or edit of the file came after it; otherwise undefined. A read of such a file again only
  * repeats what is in view: one task read the same route file 16 times (21 Nov).
  */
-export function wholeReadInView(messages: Message[], path: string): number | undefined {
+export function wholeReadInView(messages: Message[], path: string, keep: ReadKeep = READ_KEEP): number | undefined {
   const want = path.trim().replace(/\\/g, '/').replace(/^\.\//, '');
   const calls = new Map<string, ToolCall>();
   const stepOf = new Map<string, number>();
@@ -147,9 +156,9 @@ export function wholeReadInView(messages: Message[], path: string): number | und
   let kept = 0;
   let chars = 0;
   for (const [p, at] of [...newest.entries()].filter(([, at]) => step - at < READ_KEEP_STEPS).sort((a, b) => b[1] - a[1])) {
-    if (kept >= READ_KEEP_FILES) break;
+    if (kept >= keep.files) break;
     const s = size.get(p) ?? 0;
-    if (chars + s > READ_KEEP_CHARS) continue;
+    if (chars + s > keep.chars) continue;
     chars += s;
     kept++;
     if (p === want) return step - at;
@@ -170,7 +179,7 @@ export function timesToldInView(messages: Message[], path: string): number {
   return told;
 }
 
-export function requestView(messages: Message[]): Message[] {
+export function requestView(messages: Message[], keep: ReadKeep = READ_KEEP): Message[] {
   // Which call produced each result, and the order of steps.
   const calls = new Map<string, ToolCall>();
   const stepOf = new Map<string, number>();
@@ -224,9 +233,9 @@ export function requestView(messages: Message[]): Message[] {
   const keptWhole = new Set<string>();
   let keptChars = 0;
   for (const [path] of [...newest.entries()].filter(([, at]) => lastStep - at < READ_KEEP_STEPS).sort((a, b) => b[1] - a[1])) {
-    if (keptWhole.size >= READ_KEEP_FILES) break;
+    if (keptWhole.size >= keep.files) break;
     const size = readSize.get(path) ?? 0;
-    if (keptChars + size > READ_KEEP_CHARS) continue;
+    if (keptChars + size > keep.chars) continue;
     keptChars += size;
     keptWhole.add(path);
   }
@@ -262,7 +271,17 @@ export function requestView(messages: Message[]): Message[] {
   /** The line each result carries for its call's text left out (see leftOutLine), by call id. */
   const leftOut = new Map<string, string>();
   for (const call of calls.values()) if (call.leftOut) leftOut.set(call.id, leftOutLine(call.leftOut));
-  const out = messages.map((m) => {
+  const setUp = setUpAs(messages, calls);
+  const out = messages.map((original) => {
+    let m = original;
+    // A request's lines for setting up and for other stacks, once create_project has set the project up. The field itself
+    // never goes out: the trial's server passes messages on as they are.
+    if (m.role === 'user' && m.setupLines) {
+      const { setupLines, ...rest } = m;
+      const drop = new Set(setUp?.map((key) => setupLines[key]).find(Boolean));
+      m = drop.size ? { ...rest, content: m.content.split('\n').filter((line) => !drop.has(line)).join('\n') } : rest;
+      changed = true;
+    }
     if (m.role === 'assistant' && m.toolCalls?.length) {
       seen++;
       if (lastStep - seen < RECENT_STEPS) return m;
@@ -351,6 +370,22 @@ export function requestView(messages: Message[]): Message[] {
     changed = true;
     return { ...m, content: cut(m.content, max) };
   }
+}
+
+/**
+ * How create_project set the project up, once a call of it has succeeded: the keys a request's setupLines are looked up
+ * by, the most specific first ("react:portfolio", then "react").
+ */
+function setUpAs(messages: Message[], calls: Map<string, ToolCall>): string[] | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'tool' || m.name !== 'create_project' || m.isError) continue;
+    const kind = calls.get(m.toolCallId)?.args.kind;
+    if (typeof kind !== 'string') continue;
+    const starter = calls.get(m.toolCallId)?.args.starter;
+    return typeof starter === 'string' ? [`${kind}:${starter}`, kind] : [kind];
+  }
+  return undefined;
 }
 
 /** Of the earlier turns' tool output, this much (the newest) stays on a follow-up request; the rest becomes a line. */

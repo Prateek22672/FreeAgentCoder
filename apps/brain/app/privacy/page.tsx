@@ -137,7 +137,7 @@ export default function PrivacyPage() {
                             <>
                                 <B>Anonymous usage counts, only if you say yes.</B> Off until you agree, and never asked or sent when VS Code&rsquo;s own telemetry is off. They hold a random
                                 install id, version numbers, your operating system, how many keys you have and from which providers (never the keys), how many tasks ran and what stopped them,
-                                and whether Fyx is used. While counts are on, free-trial requests also carry that random install id, so a person using both the trial and their own keys is
+                                the kind of each task (a build, a fix, a question) and how many tokens it used, whether your very first task finished, and whether Fyx is used. While counts are on, free-trial requests also carry that random install id, so a person using both the trial and their own keys is
                                 counted once, and the extension sends anonymous learning records (task outcomes, error types, lessons with names removed). Never code, file names, prompts or keys.
                             </>,
                             <>

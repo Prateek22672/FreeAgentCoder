@@ -8,6 +8,7 @@
  */
 import { componentName, sectionComponent } from './jsx';
 import { LOOKS, type Look } from './starters';
+import { factsOf, finishedSections, headlineOf, offerLabel, ownWords, type Composition, type SiteWords } from './siteWords';
 
 /* ------------------------------------------------------------------ content */
 
@@ -517,8 +518,62 @@ const RESTAURANT: Copy = {
   columns: [['Visit', ['Address', 'Hours', 'Directions']], ['Book', ['Reservations', 'Private dining', 'Gift cards']], ['Follow', ['Instagram', 'Facebook', 'Newsletter']]],
 };
 
+/**
+ * The kind's words with the person's own in their place. Nothing the kind wrote that would claim something about the
+ * business stays (a rating, quotes, figures, "order ahead"): a finished page says only what was given.
+ */
+function withWords(base: Copy, kind: string, name: string, description: string, words: SiteWords): Copy {
+  const label = offerLabel(kind, name, description);
+  const offers = words.offers ?? [];
+  const facts = factsOf(words);
+  const place = kind === 'food' || kind === 'local' || kind === 'property' || kind === 'shop';
+  const cta = words.cta ?? (place ? 'Get in touch' : base.cta);
+  return {
+    ...base,
+    nav: [label, 'About', 'Visit'],
+    cta,
+    cta2: offers.length ? `See the ${label.toLowerCase()}` : 'Find us',
+    // The announcement bar some designs carry says what is sold, in the person's own words.
+    strip: offers.slice(0, 3).map((o) => o.name).join(' · '),
+    // The small line above the headline: never the name over again (the navigation says it), the town if given.
+    eyebrow: words.eyebrow && words.eyebrow.toLowerCase() !== name.toLowerCase() ? words.eyebrow : (words.address?.split(',').pop()?.trim() || name),
+    title: headlineOf(words, name),
+    trust: '',
+    stats: [],
+    logos: [],
+    rating: '',
+    features: (words.highlights ?? []).map((h, i) => ({ icon: (['star', 'heart', 'clock', 'leaf', 'spark', 'shield'] as const)[i % 6]!, title: h.title, text: h.text })),
+    featuresEyebrow: 'Why us',
+    featuresTitle: 'What to expect',
+    // Never "the owners at work" or "the shop front": a stock photo there shows strangers as the owner, or another
+    // business's sign (14 Dec, the bakery run).
+    rows: [{ title: `About ${name}`, text: words.about ?? '', photo: 'hands at work, close up' }],
+    visitPhoto: offers[0] ? `a close photo of ${offers[0].name}` : base.heroPhoto,
+    offerEyebrow: '',
+    offerTitle: label,
+    offers: offers.map((o) => ({ name: o.name, text: o.text ?? '', price: o.price ?? '', photo: `a close photo of ${o.name}` })),
+    services: offers.map((o) => [o.name, o.text ?? '', o.price ?? '']),
+    menu: offers.length ? [{ title: label, items: offers.map((o) => [o.name, o.text ?? '', o.price ?? '']) }] : [],
+    showcaseTitle: 'A closer look',
+    showcaseText: '',
+    // Six: the masonry's three columns come out even (the grid design takes its first five).
+    gallery: [...offers.map((o) => o.name), ...base.gallery.filter((note) => !/front|sign|owner|team|people/i.test(note))].slice(0, 6),
+    plans: [],
+    faqs: (words.faqs ?? []).map((f) => [f.question, f.answer]),
+    ctaTitle: place ? `Visit ${name}` : `Talk to ${name}`,
+    ctaText: '',
+    ctaButton: cta,
+    // A town alone is not somewhere to find.
+    visitTitle: facts.length >= 2 ? 'Find us' : 'Get in touch',
+    facts,
+    columns: [],
+    team: undefined,
+  };
+}
+
 /** The words for a site: its kind's, or those of the kind of business it is within that kind. */
-function copyFor(kind: string, name: string, description: string): Copy {
+function copyFor(kind: string, name: string, description: string, words?: SiteWords): Copy {
+  if (words) return withWords(copyFor(kind, name, description), kind, name, description, words);
   const text = `${name} ${description}`;
   if (kind === 'local' && /\b(?:gym|fitness|crossfit|yoga|pilates|boxing|martial arts|personal train\w*|workouts?)\b/i.test(text)) return FITNESS;
   if (kind === 'food' && /\b(?:restaurant|bistro|dinner|dining|reservations?|book a table|tables?)\b/i.test(text) && !/\b(?:bakery|bakes?|baking|patisserie|p[aâ]tisserie|donuts?|bagels?)\b/i.test(text)) return RESTAURANT;
@@ -579,8 +634,11 @@ const marquee = (seconds: number, items: string[]) => {
 const oneLine = (title: string) => rich(title.replace(/\|/g, ' '));
 /** Something only the owner can say: shown as written, marked so it is replaced before the site goes live. */
 let collecting: Set<string> | undefined;
+/** The person's own strings, when the page is drawn from their words: a fact they gave is shown, another left out. */
+let own: Set<string> | undefined;
 const fill = (text: string, what: string) => {
   collecting?.add(text);
+  if (own) return own.has(text) ? esc(text) : '';
   return `<span data-fill="${esc(what)}">${esc(text)}</span>`;
 };
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -608,10 +666,10 @@ const photo = (note: string, extra = '') => {
 };
 
 /** What each photo frame of a page wants, in the order the page draws them: the queries for its starting photos. */
-export function landingPhotoNotes(kind: string, look: Look, name: string, description: string, sections: string[]): string[] {
+export function landingPhotoNotes(kind: string, look: Look, name: string, description: string, sections: string[], words?: SiteWords): string[] {
   noted = [];
   try {
-    landingHtml(kind, look, name, description, sections);
+    landingHtml(kind, look, name, description, sections, undefined, [], words);
     return noted;
   } finally {
     noted = undefined;
@@ -647,7 +705,8 @@ export const SECTIONS: Record<string, Render> = {
     `<header class="k-site-nav k-site-nav-bar"><a class="k-site-brand" href="#top">${esc(name)}</a><nav class="k-site-links" aria-label="Main">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav><a class="k-site-cta" href="#contact">${esc(copy.cta)}</a></header>`,
   'nav-tab': ({ name, copy }) =>
     `<header class="k-site-nav k-site-nav-tab"><a class="k-site-brand" href="#top">${esc(name)}</a><nav class="k-site-links" aria-label="Main">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav><a class="k-site-cta" href="#contact">${esc(copy.cta)}</a></header>`,
-  'nav-strip': (x) => `<div class="strip">${esc(x.copy.strip)}</div>${SECTIONS['nav-bar']!(x)}`,
+  'nav-strip': (x) => `${x.copy.strip ? `<div class="strip">${esc(x.copy.strip)}</div>` : ''}${SECTIONS['nav-bar']!(x)}`,
+  'nav-pill': (x) => SECTIONS['nav-bar']!(x).replace('k-site-nav-bar', 'k-site-nav-pill'),
 
   'hero-split': ({ description, copy }) =>
     `<section class="hero-split" id="top"><div class="wrap"><div class="copy"><p class="eyebrow">${esc(copy.eyebrow)}</p>${lines(copy.title, 'h1', 'h1')}<p class="lead" data-k-reveal="150">${esc(description)}</p>${buttons(copy)}<p class="trust">${esc(copy.trust)}</p></div>${photo(copy.heroPhoto)}</div></section>`,
@@ -656,7 +715,7 @@ export const SECTIONS: Record<string, Render> = {
   'hero-bleed': ({ description, copy }) =>
     `<section class="hero-bleed" id="top" data-nav="dark">${photo(copy.heroPhoto)}<div class="copy on-dark"><p class="eyebrow">${esc(copy.eyebrow)}</p>${lines(copy.title, 'h1', 'h1')}<p class="lead" data-k-reveal="150">${esc(description)}</p>${buttons(copy, true)}</div></section>`,
   'hero-editorial': ({ name, description, copy }) =>
-    `<section class="hero-editorial" id="top"><div class="wrap">${lines(copy.title, 'h1', 'display')}<div class="below"><div class="copy"><p class="eyebrow">${esc(name)} · ${esc(copy.eyebrow)}</p><p class="lead">${esc(description)}</p>${buttons(copy)}</div>${photo(copy.heroPhoto)}</div></div></section>`,
+    `<section class="hero-editorial" id="top"><div class="wrap">${lines(copy.title, 'h1', 'display')}<div class="below"><div class="copy"><p class="eyebrow">${esc(copy.eyebrow.toLowerCase().includes(name.toLowerCase()) ? copy.eyebrow : `${name} · ${copy.eyebrow}`)}</p><p class="lead">${esc(description)}</p>${buttons(copy)}</div>${photo(copy.heroPhoto)}</div></div></section>`,
   'hero-mock': ({ description, copy }) =>
     `<section class="hero-mock" id="top"><div class="wrap"><div class="copy"><span class="chip"><span class="dot"></span>${esc(copy.eyebrow)}</span>${lines(copy.title, 'h1', 'h1')}<p class="lead" data-k-reveal="150">${esc(description)}</p>${buttons(copy)}<p class="trust">${esc(copy.trust)}</p></div><div class="mock" data-k-reveal="250" role="img" aria-label="The product, until a real screenshot replaces this"><div class="mock-bar"><span></span><span></span><span></span></div><div class="mock-body"><div class="mock-side"><i></i><i></i><i></i><i></i><i></i></div><div class="mock-main"><div class="mock-tiles">${copy.stats.map(([value, label]) => `<div class="mock-tile"><b>${esc(value === '—' ? '0' : value)}</b><small>${esc(label)}</small></div>`).join('')}</div><div class="mock-chart">${[42, 58, 50, 72, 64, 86, 78, 94, 70, 88].map((h) => `<i style="height:${h}%"></i>`).join('')}</div></div></div></div></div></section>`,
   'hero-card': ({ description, copy }) =>
@@ -705,19 +764,19 @@ export const SECTIONS: Record<string, Render> = {
     `<section class="gallery-grid s"><div class="wrap">${head('', copy.showcaseTitle, copy.showcaseText, 'split')}<div class="grid" data-k-stagger="80">${copy.gallery.slice(0, 5).map((g) => photo(g)).join('')}</div></div></section>`,
 
   'quote-big': ({ copy }) =>
-    `<section class="quote-big s s-ink" id="${slug(copy.nav[2] ?? 'reviews')}" data-nav="dark"><div class="wrap"><blockquote data-k-reveal><p data-fill="a real quote, with permission">“${esc(copy.quotes[0]![0])}”</p><footer>— ${fill(copy.quotes[0]![1], 'the real name')}, ${esc(copy.quotes[0]![2])}</footer></blockquote></div></section>`,
+    `<section class="quote-big s s-ink" id="reviews" data-nav="dark"><div class="wrap"><blockquote data-k-reveal><p data-fill="a real quote, with permission">“${esc(copy.quotes[0]![0])}”</p><footer>— ${fill(copy.quotes[0]![1], 'the real name')}, ${esc(copy.quotes[0]![2])}</footer></blockquote></div></section>`,
   'quote-cards': ({ copy }) =>
-    `<section class="quote-cards s s-alt" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap">${head('', copy.rating, '', 'center')}<div class="grid" data-k-stagger="100">${copy.quotes.map(([q, n, r]) => `<figure class="card"><span class="stars" aria-hidden="true">★★★★★</span><blockquote data-fill="a real quote, with permission">“${esc(q)}”</blockquote><figcaption><span class="avatar" aria-hidden="true">${esc(n.slice(0, 1))}</span><span><b>${esc(n)}</b><br><span class="muted">${esc(r)}</span></span></figcaption></figure>`).join('')}</div></div></section>`,
+    `<section class="quote-cards s s-alt" id="reviews"><div class="wrap">${head('', copy.rating, '', 'center')}<div class="grid" data-k-stagger="100">${copy.quotes.map(([q, n, r]) => `<figure class="card"><span class="stars" aria-hidden="true">★★★★★</span><blockquote data-fill="a real quote, with permission">“${esc(q)}”</blockquote><figcaption><span class="avatar" aria-hidden="true">${esc(n.slice(0, 1))}</span><span><b>${esc(n)}</b><br><span class="muted">${esc(r)}</span></span></figcaption></figure>`).join('')}</div></div></section>`,
   'quote-marquee': ({ copy }) =>
-    `<section class="quote-marquee s" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap">${head('', copy.rating, '', 'center')}</div>${marquee(60, [...copy.quotes, ...copy.quotes].map(([q, n, r]) => `<figure class="q" data-fill="a real quote, with permission"><p>“${esc(q)}”</p><span class="small muted">${esc(n)} · ${esc(r)}</span></figure>`))}</section>`,
+    `<section class="quote-marquee s" id="reviews"><div class="wrap">${head('', copy.rating, '', 'center')}</div>${marquee(60, [...copy.quotes, ...copy.quotes].map(([q, n, r]) => `<figure class="q" data-fill="a real quote, with permission"><p>“${esc(q)}”</p><span class="small muted">${esc(n)} · ${esc(r)}</span></figure>`))}</section>`,
 
   'pricing-tiers': ({ copy }) =>
     copy.plans.length >= 3
-      ? `<section class="pricing-tiers s" id="${slug(copy.nav[2] ?? 'pricing')}"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="grid" data-k-stagger="100">${copy.plans.slice(0, 3).map(plan).join('')}</div></div></section>`
+      ? `<section class="pricing-tiers s" id="pricing"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="grid" data-k-stagger="100">${copy.plans.slice(0, 3).map(plan).join('')}</div></div></section>`
       : SECTIONS['pricing-simple']!({ copy } as SectionContext),
   'pricing-simple': ({ copy }) =>
     copy.plans.length
-      ? `<section class="pricing-simple s" id="${slug(copy.nav[2] ?? 'pricing')}"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="grid" data-k-stagger="100">${copy.plans.filter((p, i) => p.featured || i === 0).slice(0, 2).map(plan).join('')}</div></div></section>`
+      ? `<section class="pricing-simple s" id="pricing"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="grid" data-k-stagger="100">${copy.plans.filter((p, i) => p.featured || i === 0).slice(0, 2).map(plan).join('')}</div></div></section>`
       : '',
 
   'faq-accordion': ({ copy }) =>
@@ -825,18 +884,18 @@ export const SECTIONS: Record<string, Render> = {
       : '',
 
   'quote-photo': ({ copy }) =>
-    `<section class="quote-photo s" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap">${photo(copy.gallery[2] ?? copy.heroPhoto)}<blockquote data-k-reveal><span class="stars" aria-hidden="true">★★★★★</span><p data-fill="a real quote, with permission">“${esc(copy.quotes[0]![0])}”</p><footer>— ${fill(copy.quotes[0]![1], 'the real name')}, ${esc(copy.quotes[0]![2])}</footer></blockquote></div></section>`,
+    `<section class="quote-photo s" id="reviews"><div class="wrap">${photo(copy.gallery[2] ?? copy.heroPhoto)}<blockquote data-k-reveal><span class="stars" aria-hidden="true">★★★★★</span><p data-fill="a real quote, with permission">“${esc(copy.quotes[0]![0])}”</p><footer>— ${fill(copy.quotes[0]![1], 'the real name')}, ${esc(copy.quotes[0]![2])}</footer></blockquote></div></section>`,
   'quote-wall': ({ copy }) =>
-    `<section class="quote-wall s s-alt" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap"><div class="summary"><span class="score">${fill('4.9', 'the real average rating')}</span><div><span class="stars" aria-hidden="true">★★★★★</span><p class="muted small">${fill('Rating · number of reviews', 'the real rating and where it is from')}</p></div></div><div class="grid" data-k-stagger="90">${copy.quotes.map(([q, n, r]) => `<figure class="card"><blockquote data-fill="a real quote, with permission">“${esc(q)}”</blockquote><figcaption><span class="avatar" aria-hidden="true">${esc(n.slice(0, 1))}</span><span><b>${esc(n)}</b><br><span class="muted">${esc(r)}</span></span></figcaption></figure>`).join('')}</div></div></section>`,
+    `<section class="quote-wall s s-alt" id="reviews"><div class="wrap"><div class="summary"><span class="score">${fill('4.9', 'the real average rating')}</span><div><span class="stars" aria-hidden="true">★★★★★</span><p class="muted small">${fill('Rating · number of reviews', 'the real rating and where it is from')}</p></div></div><div class="grid" data-k-stagger="90">${copy.quotes.map(([q, n, r]) => `<figure class="card"><blockquote data-fill="a real quote, with permission">“${esc(q)}”</blockquote><figcaption><span class="avatar" aria-hidden="true">${esc(n.slice(0, 1))}</span><span><b>${esc(n)}</b><br><span class="muted">${esc(r)}</span></span></figcaption></figure>`).join('')}</div></div></section>`,
 
   'pricing-table': ({ copy }) =>
     copy.plans.length >= 2
-      ? `<section class="pricing-table s" id="${slug(copy.nav[2] ?? 'pricing')}"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="ptable" role="table" aria-label="Plans"><div class="prow head" role="row"><span role="columnheader"></span>${copy.plans.map((p) => `<span role="columnheader"><b>${esc(p.name)}</b><span class="price">${fill(p.price, 'the real price')}</span></span>`).join('')}</div>${[...new Set(copy.plans.flatMap((p) => p.items))].slice(0, 6).map((item) => `<div class="prow" role="row"><span role="cell">${esc(item)}</span>${copy.plans.map((p) => `<span role="cell" class="${p.items.includes(item) ? 'yes' : 'no'}">${p.items.includes(item) ? '✓' : '–'}</span>`).join('')}</div>`).join('')}<div class="prow foot" role="row"><span role="cell"></span>${copy.plans.map((p) => `<span role="cell"><a class="btn ${p.featured ? 'btn-primary' : 'btn-ghost'}" href="#contact">${esc(copy.cta)}</a></span>`).join('')}</div></div></div></section>`
+      ? `<section class="pricing-table s" id="pricing"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="ptable" role="table" aria-label="Plans"><div class="prow head" role="row"><span role="columnheader"></span>${copy.plans.map((p) => `<span role="columnheader"><b>${esc(p.name)}</b><span class="price">${fill(p.price, 'the real price')}</span></span>`).join('')}</div>${[...new Set(copy.plans.flatMap((p) => p.items))].slice(0, 6).map((item) => `<div class="prow" role="row"><span role="cell">${esc(item)}</span>${copy.plans.map((p) => `<span role="cell" class="${p.items.includes(item) ? 'yes' : 'no'}">${p.items.includes(item) ? '✓' : '–'}</span>`).join('')}</div>`).join('')}<div class="prow foot" role="row"><span role="cell"></span>${copy.plans.map((p) => `<span role="cell"><a class="btn ${p.featured ? 'btn-primary' : 'btn-ghost'}" href="#contact">${esc(copy.cta)}</a></span>`).join('')}</div></div></div></section>`
       : '',
   'pricing-single': ({ copy }) => {
     const plan = copy.plans.find((p) => p.featured) ?? copy.plans[0];
     return plan
-      ? `<section class="pricing-single s s-alt" id="${slug(copy.nav[2] ?? 'pricing')}"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="plan-card" data-k-reveal><p class="eyebrow">${esc(plan.name)}</p><p class="price">${fill(plan.price, 'the real price')}<small>${esc(plan.per)}</small></p><p class="muted">${esc(plan.text)}</p><ul>${plan.items.map((item) => `<li>${esc(item)}</li>`).join('')}</ul><a class="btn btn-primary" href="#contact">${esc(copy.cta)} <i>→</i></a></div></div></section>`
+      ? `<section class="pricing-single s s-alt" id="pricing"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="plan-card" data-k-reveal><p class="eyebrow">${esc(plan.name)}</p><p class="price">${fill(plan.price, 'the real price')}<small>${esc(plan.per)}</small></p><p class="muted">${esc(plan.text)}</p><ul>${plan.items.map((item) => `<li>${esc(item)}</li>`).join('')}</ul><a class="btn btn-primary" href="#contact">${esc(copy.cta)} <i>→</i></a></div></div></section>`
       : '';
   },
   'faq-columns': ({ copy }) =>
@@ -924,8 +983,15 @@ const SAME_COPY: Record<string, string[]> = {
 const copyOf = (id: string) => Object.keys(SAME_COPY).filter((group) => SAME_COPY[group]!.includes(id));
 
 /** The section designs a site gets, in order: one per slot, chosen by the site's name, each piece of copy once. */
-export function planLanding(kind: string, seed: string): string[] {
-  const slots = PAGES[kind] ?? PAGES.local!;
+export function planLanding(kind: string, seed: string, heroes: string[] = [], words?: SiteWords, design?: Composition): string[] {
+  if (words) return finishedSections(kind, hash(`${kind}:${seed}`), words, heroes, design);
+  // A reference design's openings and pieces, where this kind has them, and its navigation; the rest is the name's pick.
+  const pieces: string[] = design ? Object.values(design) : [];
+  const slots = (PAGES[kind] ?? PAGES.local!).map((choices) => {
+    if (design && choices.every((id) => id.startsWith('nav-'))) return [design.nav];
+    const wanted = choices.filter((id) => heroes.includes(id) || pieces.includes(id));
+    return wanted.length ? wanted : choices;
+  });
   let h = hash(`${kind}:${seed}`);
   const shown = new Set<string>();
   const picks = slots.map((choices) => {
@@ -958,6 +1024,8 @@ export interface Signature {
   label: 'mono' | 'rule' | 'pill' | 'dot' | 'number';
   texture: 'none' | 'grain' | 'dots' | 'lines';
   button: 'arrow' | 'circle';
+  /** How a reference design sets its opening: on a dark or accent panel of its own, or centred. */
+  opening?: 'panel' | 'accent' | 'centred';
   /** Degrees the accent turns (OKLCH hue), lightness and chroma kept. */
   hue: number;
 }
@@ -1008,7 +1076,7 @@ export function describeSignature(s: Signature): string {
 
 /** The attributes on <body> (or the page's outer element) that switch the signature on. */
 export function signatureAttributes(s: Signature): string {
-  return `data-frame="${s.frame}" data-words="${s.words}" data-label="${s.label}" data-texture="${s.texture}" data-button="${s.button}"`;
+  return `data-frame="${s.frame}" data-words="${s.words}" data-label="${s.label}" data-texture="${s.texture}" data-button="${s.button}"${s.opening ? ` data-opening="${s.opening}"` : ''}`;
 }
 
 /* A colour turned round the OKLCH wheel, lightness and chroma kept (chroma lowered only to stay displayable). */
@@ -1054,14 +1122,14 @@ export function tokensCss(look: Look, signature?: Signature): string {
   --accent: ${turnHue(look.accent, hue)};
   --on-accent: ${look.onAccent};
   --accent-text: ${turnHue(look.accentText, hue)};
-  --line: color-mix(in srgb, var(--ink) 11%, transparent);
+  --line: ${look.line ?? 'color-mix(in srgb, var(--ink) 11%, transparent)'};
   --line-strong: color-mix(in srgb, var(--ink) 26%, transparent);
-  --muted: color-mix(in srgb, var(--ink) 64%, var(--bg));
-  --surface: color-mix(in srgb, var(--ink) 3.5%, var(--bg));
-  --surface-2: color-mix(in srgb, var(--ink) 8%, var(--bg));
+  --muted: ${look.muted ?? 'color-mix(in srgb, var(--ink) 64%, var(--bg))'};
+  --surface: ${look.surface ?? 'color-mix(in srgb, var(--ink) 3.5%, var(--bg))'};
+  --surface-2: ${look.surface2 ?? 'color-mix(in srgb, var(--ink) 8%, var(--bg))'};
   --radius: ${r}px;
   --radius-sm: ${Math.round(r / 2)}px;
-  --btn-radius: ${r >= 14 ? '999px' : `${r}px`};
+  --btn-radius: ${look.buttonRadius !== undefined ? `${look.buttonRadius}px` : r >= 14 ? '999px' : `${r}px`};
   --font-display: ${look.display};
   --font-body: ${look.body};
   --font-mono: ${look.mono};
@@ -1077,14 +1145,61 @@ export function tokensCss(look: Look, signature?: Signature): string {
 }
 
 /** The page: every section in order, the fonts, the kit and the stylesheets. */
-export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = []): string {
+/** Which part of a page a section is, for the navigation to point at. */
+const PART_OF: Record<string, string> = { offer: 'offer', menu: 'offer', services: 'offer', features: 'about', story: 'about', steps: 'about', quote: 'reviews', pricing: 'pricing', faq: 'faq', visit: 'contact', contact: 'contact', gallery: 'gallery', showcase: 'gallery', team: 'team' };
+const PART_NAMED: [RegExp, string][] = [
+  [/review|testimonial/i, 'reviews'],
+  [/pric|plan/i, 'pricing'],
+  [/faq|question/i, 'faq'],
+  [/visit|contact|reserv|find|book/i, 'contact'],
+  [/gallery/i, 'gallery'],
+  [/team|coach/i, 'team'],
+  [/about|story|how|why|product|feature/i, 'about'],
+];
+
+/**
+ * The page's sections drawn, with every link of the navigation pointing at a section that is there. "Visit" went to
+ * the reviews and "Reservations" nowhere (14 Dec, the bakery run), as each section named itself by its place in the
+ * menu; a link with no section to go to is left out.
+ */
+function drawSections(x: SectionContext, sections: string[], words: SiteWords | undefined): { id: string; html: string }[] {
+  own = words ? ownWords(words) : undefined;
+  try {
+    const drawn = sections.map((id) => ({ id, html: SECTIONS[id]?.(x) ?? '' })).filter((s) => s.html);
+    const anchors = new Map<string, string>();
+    for (const { id, html } of drawn) {
+      const part = PART_OF[id.split('-')[0]!];
+      const anchor = /<(?:section|footer)\b[^>]*?\sid="([^"]+)"/.exec(html)?.[1];
+      if (part && anchor && !anchors.has(part)) anchors.set(part, anchor);
+    }
+    const there = new Set(drawn.flatMap(({ html }) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]!)));
+    const moved = x.copy.nav.map((label) => {
+      const part = PART_NAMED.find(([named]) => named.test(label))?.[1] ?? 'offer';
+      return { from: slug(label), to: anchors.get(part) ?? (there.has(slug(label)) ? slug(label) : undefined) };
+    });
+    return drawn.map(({ id, html }) => {
+      let out = html;
+      for (const { from, to } of moved) {
+        // A button keeps going somewhere (the contact section); a plain link with nowhere to go is dropped.
+        out = out.replace(new RegExp(`<a href="#${from}">([^<]*)</a>`, 'g'), (_, text: string) => (to ? `<a href="#${to}">${text}</a>` : ''));
+        out = out.split(`href="#${from}"`).join(`href="#${to ?? 'contact'}"`);
+      }
+      if (words) out = out.replace(/ data-fill="[^"]*"/g, '').replace(/<(p|span|small|dl)(?: class="(?:trust|sign|eyebrow|lead|small muted|mono|price|facts)")?><\/\1>/g, '');
+      return { id, html: out };
+    });
+  } finally {
+    own = undefined;
+  }
+}
+
+export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = [], words?: SiteWords): string {
   tone = 0;
   shot = 0;
   pictures = photos;
   drawing = 'html';
-  const copy = copyFor(kind, name, description);
-  const x: SectionContext = { name, description, copy, look };
-  const body = sections.map((id) => SECTIONS[id]?.(x) ?? '').filter(Boolean);
+  const copy = copyFor(kind, name, description, words);
+  const x: SectionContext = { name, description: words?.intro ?? description, copy, look };
+  const body = drawSections(x, sections, words).map((s) => s.html);
   const [nav, ...rest] = body;
   return `<!doctype html>
 <html lang="en">
@@ -1095,13 +1210,13 @@ export function landingHtml(kind: string, look: Look, name: string, description:
     <meta name="description" content="${esc(description)}" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="${esc(look.fonts)}" />
+    <link rel="stylesheet" href="${esc(look.fonts)}" />${look.fontsMore ? `\n    <link rel="stylesheet" href="${esc(look.fontsMore)}" />` : ''}
     <link rel="stylesheet" href="css/kit.css" />
     <link rel="stylesheet" href="css/sections.css" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body ${signatureAttributes(signature)}>
-    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block: replace its words, and every element marked data-fill, with the owner's own (or remove it), and keep its tags and classes, which css/sections.css styles (leave that file whole: this site's own look goes in css/style.css). This site's signature, from the attributes on <body>: ${describeSignature(signature)}. -->
+    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block: ${words ? 'its words are the owner\'s own; change them in place' : 'replace its words, and every element marked data-fill, with the owner\'s own (or remove it)'}, and keep its tags and classes, which css/sections.css styles (leave that file whole: this site's own look goes in css/style.css). This site's signature, from the attributes on <body>: ${describeSignature(signature)}. -->
     ${nav}
     <main>
       ${rest.filter((s) => !s.startsWith('<footer')).join('\n      ')}
@@ -1139,15 +1254,15 @@ const SECTION_WORDS: Record<string, string> = {
  * src/sections/, the page's order in src/pages/Home.tsx, the nav and footer in the Layout, which switches the kit's
  * attributes on (src/kit/attrs.js) on every route. The paths are the client's own (src/…, index.html).
  */
-export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = [], options: { accounts?: boolean } = {}): Record<string, string> {
+export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = [], options: { accounts?: boolean; words?: SiteWords } = {}): Record<string, string> {
   tone = 0;
   shot = 0;
   pictures = photos;
   drawing = 'react';
   try {
-    const copy = copyFor(kind, name, description);
-    const x: SectionContext = { name, description, copy, look };
-    const drawn = sections.map((id) => ({ id, html: SECTIONS[id]?.(x) ?? '' })).filter((s) => s.html);
+    const copy = copyFor(kind, name, description, options.words);
+    const x: SectionContext = { name, description: options.words?.intro ?? description, copy, look };
+    const drawn = drawSections(x, sections, options.words);
     // An app people sign in to: its nav gets Sign in, and its main button opens an account.
     if (options.accounts && drawn[0]) {
       drawn[0].html = drawn[0].html.replace('</nav><a class="k-site-cta" href="#contact">', '<a href="/login">Sign in</a></nav><a class="k-site-cta" href="/signup">');
@@ -1205,7 +1320,7 @@ ${footers.map(({ id }) => `      <${componentName(id)} />`).join('\n')}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="${esc(look.fonts)}" />
+    <link rel="stylesheet" href="${esc(look.fonts)}" />${look.fontsMore ? `\n    <link rel="stylesheet" href="${esc(look.fontsMore)}" />` : ''}
   </head>
   <body ${signatureAttributes(signature)}>
     <!-- This site's signature, from the attributes on <body>: ${describeSignature(signature)}. Its sections, in order: ${sections.join(', ')} (src/sections/, the order in src/pages/Home.tsx). -->
@@ -1285,7 +1400,7 @@ export function photoQuery(kind: string, request: string, note: string): string 
 /** What a request's words say the site is, most specific first. A personal site is none of these. */
 const KINDS: [string, RegExp][] = [
   ['food', /\b(?:bakery|bakes?|baking|caf[eé]s?|coffee|restaurants?|bistro|kitchen|food|pizza|sushi|ramen|burger|brewery|bar and|wine bar|deli|patisserie|p[aâ]tisserie|catering|desserts?|ice cream|tea ?room|juice|chocolat\w*|donuts?|bagels?)\b/i],
-  ['local', /\b(?:clinic|dental|dentists?|doctors?|physio\w*|chiropract\w*|salon|barbers?|spa|gym|fitness|yoga|pilates|plumb\w*|electrician|repairs?|cleaning|cleaners|lawyers?|law firm|accountants?|vets?|veterinar\w*|therap\w+|massage|tutors?|tutoring|garage|mechanics?|landscap\w*|movers?|moving company|beauty|nails?|daycare|pharmacy|optician|photograph\w* studio)\b/i],
+  ['local', /\b(?:clinic|dental|dentists?|doctors?|physio\w*|chiropract\w*|salon|barbers?|spa|gym|fitness|yoga|pilates|plumb\w*|electrician|repairs?|cleaning|cleaners|lawyers?|law firm|accountants?|vets?|veterinar\w*|therap\w+|massage|tutors?|tutoring|garage|mechanics?|landscap\w*|movers?|moving company|beauty|nails?|daycare|pharmacy|optician|photograph\w* studio|tattoo\w*|piercings?|lash(?:es)? (?:studio|bar)|brow bar|dance studio|martial arts|dojo|boxing gym|crossfit|groom(?:er|ers|ing)|florists?|tailors?|locksmiths?|roofers?|roofing|hvac|pest control|car wash|laundr(?:y|omat)|dry clean\w*)\b/i],
   ['nonprofit', /\b(?:charity|charities|non-?profit|ngo|foundation|donat\w*|volunteers?|fundrais\w*|community group|cause)\b/i],
   ['course', /\b(?:course|courses|coach|coaching|bootcamp|classes|academy|lessons?|mentor\w*|online school|training program\w*|workshops? series|masterclass)\b/i],
   ['event', /\b(?:event|conference|summit|festival|meetup|concert|expo|hackathon|gala|retreat|wedding)\b/i],
@@ -1306,6 +1421,30 @@ const LANDING_AS_PART = /\b(?:with|and|plus|including|also)\s+(?:an?\s+)?(?:simp
 /** Words that say it is a page about a product or a business, whatever it tracks. */
 const ABOUT_IT = /\b(?:landing page|marketing (?:site|page)|home ?page|website (?:for|about|of)|waitlist|launch page|sign-?up page|promote|showcase)\b/i;
 
+/**
+ * A page customers use at the table rather than read about: a QR menu they order from. On 17 Dec "a QR menu for my
+ * cafe... add items to an order, and send it to us on WhatsApp with their table number. Just the menu page" was built
+ * as the café's landing page, its opening hours, address and reviews left as the starter's placeholders.
+ */
+const AT_THE_TABLE = /\b(?:qr[\s-]*(?:code\s+)?menus?|menus?\s+(?:by|with|from|on)\s+(?:a\s+)?qr|scan(?:s|ning)?\s+(?:the\s+|a\s+)?qr|table\s*(?:numbers?|no\.?))\b/i;
+
+/** The page is what customers use (a QR menu to order from), unless the words also ask for a page about the business. */
+export function usedAtTheTable(text: string): boolean {
+  return AT_THE_TABLE.test(text) && !ABOUT_IT.test(text);
+}
+
+/**
+ * A page to work something out or look something up on. On 17 Dec "an EMI calculator page... just this one page" came
+ * with a headline and an intro, and those words alone made it a local business's page: team photos, a waiting area, a
+ * 629-line sections.css its own 1,045 lines of styles then fought. A weather page "using Open-Meteo" reads as a SaaS one.
+ */
+const TOOL_PAGE = /\b(?:calculators?|converters?|estimators?|weather)\b/i;
+
+/** A page people use rather than read about: a QR menu at the table, a calculator, a weather page. */
+export function usedNotRead(text: string): boolean {
+  return usedAtTheTable(text) || (TOOL_PAGE.test(text) && !ABOUT_IT.test(text));
+}
+
 /** Words that say "a business" without saying which: its page is the local business one. */
 const BUSINESS = /\b(?:business|company|services?|landing page|small business|shop front|website for)\b/i;
 
@@ -1320,7 +1459,7 @@ export function landingKind(text: string): string | undefined {
   // An app that also wants a landing page keeps the app (21 Nov: a pet salon's booking app with "a simple landing page"
   // got a business page and was hand-written without the kit).
   const actions = new Set((text.match(RECORD_ACTIONS) ?? []).map((w) => w.toLowerCase())).size;
-  if (PERSONAL.test(text) || (USE_IT.test(text) && (!ABOUT_IT.test(text) || actions >= 2 || LANDING_AS_PART.test(text)))) {
+  if (PERSONAL.test(text) || usedNotRead(text) || (USE_IT.test(text) && (!ABOUT_IT.test(text) || actions >= 2 || LANDING_AS_PART.test(text)))) {
     return undefined;
   }
   return KINDS.find(([, words]) => words.test(text))?.[0] ?? (BUSINESS.test(text) ? 'local' : undefined);

@@ -294,6 +294,11 @@ export async function noteFallback(why?: string | null): Promise<void> {
     ]);
 }
 
+/** How many big requests the Worker has handed to this site today (each counted as it arrived there). */
+export async function handedOverToday(): Promise<number> {
+    return (await store.counts(`pb:exttrial:day:${today()}`))['fb:worker-big'] ?? 0;
+}
+
 /** Why the Worker could not answer a request it caught: each is answered by this site instead (the extension falls back). */
 export type WorkerErrorKind = 'calls' | 'cpu' | 'network' | 'crash';
 export const LAST_WORKER_ERROR = 'pb:trialworker:last';

@@ -1,11 +1,12 @@
 import { hideSecrets, writesHiddenSecret, SECRET_MARKER } from '../util/secrets';
 import { ProviderError } from '../providers/errors';
-import { ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '../providers/router';
+import { AllProvidersFailedError, ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '../providers/router';
 import { validateArgs } from '../tools/schema';
 import { cascadeNote } from '../tools/css-layers';
 import { importsNote } from '../tools/imports';
 import { fieldsNote } from '../util/fields';
-import { envNote } from '../util/envKeys';
+import { isStyleFile } from '../util/styleKeep';
+import { addMissingEnvKeys, keysLine } from '../util/envKeys';
 import { sendsLinkNote } from '../util/sendsLink';
 import { kitNote } from '../tools/kit-misuse';
 import {
@@ -38,7 +39,7 @@ import {
 import { PermissionPolicy, type ApprovalDecision, type ApprovalRequest } from './permissions';
 import { CheckpointStore, FileReadTracker, type UndoResult } from './state';
 import { extractTextToolCalls } from './textcalls';
-import { NOT_READ_AGAIN, requestView, timesToldInView, wholeReadInView } from './view';
+import { NOT_READ_AGAIN, requestView, timesToldInView, wholeReadInView, type ReadKeep } from './view';
 import { contractNote } from './contract';
 import { fakeToolOutput, NUDGE_FAKE_OUTPUT, withoutFakeOutput } from './honesty';
 
@@ -64,9 +65,10 @@ export interface AgentOptions {
    * Asked when the model is about to end its turn. Return a message to send it
    * back to work (for example, required checks haven't passed), or nothing to
    * let it finish. Asked at most twice per turn. With `notice`, the user is told
-   * in plain words why the reply they just read is not accepted.
+   * in plain words why the reply they just read is not accepted. After those two, it is asked up to twice more with
+   * `onlyBroken`, and only a review marked `broken` (the work does not open at all) is taken then.
    */
-  reviewCompletion?: (message: AssistantMessage) => CompletionReview | Promise<CompletionReview>;
+  reviewCompletion?: (message: AssistantMessage, options?: { onlyBroken?: boolean }) => CompletionReview | Promise<CompletionReview>;
   /**
    * Asked when a final answer leaves plan items open. True when the work itself shows they are done (files were
    * changed and a check passed after the last change): the items are then ticked here, with no further model call.
@@ -85,14 +87,33 @@ export interface AgentOptions {
    * the write (the model gets it as the tool's error); undefined lets it through.
    */
   guardWrite?: (absPath: string, content: string) => string | undefined;
+  /** Asked before a command runs: a message refuses it (the model gets it as the tool's error). */
+  guardCommand?: (command: string) => string | undefined;
+  /** Asked before a file is read: a message refuses it (the model gets it as the tool's error). */
+  guardRead?: (absPath: string) => string | undefined;
+  /**
+   * Whether this task changes a finished site, where patching on with edits that keep failing does more harm than
+   * stopping: with no other model free, it stops (cause 'weak-edits') instead.
+   */
+  carefulEdits?: () => boolean;
   /**
    * The task's request in the person's own words (not the prompt with the editor's notes around it), for tools that
    * plan from it: create_project lays out a back office's parts from what was asked, not from the model's one line.
    */
   request?: () => string | undefined;
+  /**
+   * Everything the person has said in this chat, attachments included: what a fact on a page may come from
+   * (create_project's words). Undefined when the host cannot read all of it, as with a picture attached.
+   */
+  said?: () => string | undefined;
 }
 
-export type CompletionReview = string | { feedback: string; notice?: string } | undefined;
+/** `broken`: the work does not open at all (a page that throws as it loads), which is never left as it is. */
+export type CompletionReview = string | { feedback: string; notice?: string; broken?: boolean } | undefined;
+
+/** Send-backs a turn may have, and the extra ones only for work that does not open at all. */
+const REVIEWS = 2;
+const BROKEN_REVIEWS = 2;
 
 export interface RunOptions {
   signal?: AbortSignal;
@@ -123,17 +144,33 @@ export interface RunOptions {
   /** Resend only this many earlier exchanges (user requests and what followed) this turn. Default: all. */
   history?: number;
   /**
+   * How many whole reads stay in view this turn, and how much of them together. A new look for a whole site works across
+   * all its pages: with the usual six files and 28K characters, older pages fell out and were read again and again (20 Dec).
+   */
+  keepReads?: ReadKeep;
+  /**
    * When the task passes its time estimate (ms since the epoch): once, the agent is told to finish what works and
    * report what is left, instead of starting over. Commands that are running are not cut short.
    */
   timeCheckAt?: number;
   /** After this many reads and searches with nothing changed, the agent is told once to get on with the change. */
   focusAfterReads?: number;
+  /** Lines of this request that stop being sent once create_project has set the project up (see UserMessage.setupLines). */
+  setupLines?: Record<string, string[]>;
 }
 
 /** Said once when a task has read a lot and changed nothing. */
 const FOCUS_CHECK =
   'You have read a lot and changed nothing yet. Stop exploring now. In one sentence say what you will change and why, then change it. If you truly cannot tell what the person wants without guessing, ask them one short question instead and stop.';
+/**
+ * Said when a finished app (create_project wrote it from tested files and its checks passed) is only being looked at.
+ * The chatbot of 16 Dec, finished in its first step, spent 2M tokens and about 100 steps reading, starting and checking
+ * it with nothing changed, carried on each time because a passing check counted as progress.
+ */
+const FINISHED_REPLY =
+  'The app is finished: create_project wrote it from tested files, and its build and tests passed. Nothing in it needs reading, running or checking again: when you finish, FreeAgentCoder opens it, presses its buttons and, where it has sign-in, signs in with a test account itself. If the request asks for something the app does not have, change only that now. Otherwise reply now: what the app has, how to open it, and what the person must add (a key, for example). An app with sign-in: leave its dev server running in the background (npm run dev) for that check.';
+/** Calls on a finished app with nothing changed before it is told to reply, and again at twice as many. */
+const FINISHED_IDLE_AT = 5;
 const LOOKING_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'search_code']);
 const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'create_project', 'edit_document']);
 
@@ -169,7 +206,34 @@ export type AgentEvent =
   | { type: 'compacted'; kind: 'micro' | 'summary'; before: number; after: number }
   | { type: 'usage'; usage: Usage; total: Usage }
   | { type: 'error'; message: string }
-  | { type: 'done'; reason: 'completed' | 'max_steps' | 'budget' | 'aborted' | 'error'; steps: number };
+  | { type: 'done'; reason: 'completed' | 'max_steps' | 'budget' | 'aborted' | 'error'; steps: number; cause?: StopCause };
+
+/**
+ * Why a task stopped short, named where it stops: 523 stops in 30 days reached the admin as "unknown" because these
+ * stops carried no cause (the owner, 7 Dec 2026). Errors: the same error again and again, the same call repeated, every
+ * call failing, a context that stays full, a provider that failed with nothing left to try (`provider:<kind>`), or
+ * something else that broke. Pauses at the token limit: going round in circles, no change landed lately, or the
+ * hard ceiling reached while still landing changes.
+ */
+export type StopCause =
+  | 'same-error'
+  | 'repeat-call'
+  | 'all-failing'
+  | 'context-full'
+  | 'weak-edits'
+  | `provider:${string}`
+  | 'agent-error'
+  | 'looping'
+  | 'no-progress'
+  | 'ceiling';
+
+/** The cause of a step that threw: every model failed or none is set up, one provider's error, too big, or a bug. */
+export function errorCause(err: unknown): StopCause {
+  if (err instanceof AllProvidersFailedError) return err.failures.length ? 'provider:all-failed' : 'provider:no-model';
+  if (err instanceof ProviderError) return `provider:${err.kind.replace(/_/g, '-')}`;
+  if (err instanceof ContextTooLargeError) return 'context-full';
+  return 'agent-error';
+}
 
 const NUDGE_ACT =
   "You described your next step but didn't call a tool. Do it now by calling the right tool. If the task is actually finished, reply with a brief summary of what you did instead.";
@@ -210,6 +274,66 @@ const STRONG_STEPS = 2;
 const PROGRESS_WINDOW = 3;
 const BUDGET_STRETCH = 4;
 const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
+/** Tools that write a project's files in one call: progress like a write. */
+const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'add_design', 'add_motion', 'apply_look', 'add_shop_desk', 'make_zip']);
+/** Checks: progress when they pass. */
+const CHECKING_TOOLS = new Set(['check_page', 'test_app', 'diagnose']);
+
+/**
+ * Whether a call moved the task on, for the token limit: a change landed, a generator wrote files, or a check passed.
+ * Checking its own work used to read as being stuck (the quality plan, 7 Dec 2026): a build checking its pages and
+ * build at the end paused at the limit and was reported as "token-limit", when it was finishing. A check that found
+ * problems, or a diagnose that did not run again because nothing changed, is not progress.
+ */
+export function movesOn(name: string, result: { isError?: boolean; summary?: string }): boolean {
+  if (result.isError) return false;
+  // A look answered without looking (a finished app's unchanged screens) did nothing.
+  if (result.summary?.startsWith('not needed')) return false;
+  if (PROGRESS_TOOLS.has(name) || BUILDING_TOOLS.has(name)) return true;
+  if (!CHECKING_TOOLS.has(name)) return false;
+  // diagnose never fails as a call: its summary says what it found.
+  return name !== 'diagnose' || result.summary === 'no problems';
+}
+
+/**
+ * movesOn for one turn, with a check counted once a page: the same page passing again with nothing changed in between
+ * says nothing new. The pet salon (8 Dec) checked /appointments again and again between reads, each "no errors"; with
+ * every pass counted it would have run on to the stretch limit instead of pausing.
+ */
+export function progressCounter(): (call: { name: string; args: Record<string, unknown> }, result: { isError?: boolean; summary?: string }) => boolean {
+  const passed = new Set<string>();
+  return (call, result) => {
+    if (!movesOn(call.name, result)) return false;
+    if (!CHECKING_TOOLS.has(call.name)) {
+      passed.clear();
+      return true;
+    }
+    const target = String(call.args.url ?? call.args.path ?? '').trim().replace(/\/+$/, '');
+    const key = `${call.name} ${target}`;
+    if (passed.has(key)) return false;
+    passed.add(key);
+    return true;
+  };
+}
+/**
+ * Edits that do not go in, model by model. A model that failed WEAK_SWITCH of the last WEAK_WINDOW edits is set aside
+ * for a while when another can answer; on a finished site with none free, the task stops at WEAK_STOP. 20 Dec: a
+ * restyle went on for an hour on a model whose edits kept missing, and it wrote a site's stylesheet again whole nine
+ * times, each time with less in it.
+ */
+const WEAK_WINDOW = 6;
+const WEAK_SWITCH = 3;
+const WEAK_STOP = 4;
+/** Times a turn a model is set aside for its edits, and for how long. */
+const WEAK_SWITCHES = 2;
+const WEAK_REST_MS = 10 * 60_000;
+const EDIT_TOOLS = new Set(['edit_file', 'write_file']);
+
+/** How many of the last WEAK_WINDOW edits this model made failed. */
+export function failedEdits(log: readonly { ref: string; failed: boolean }[], ref: string): number {
+  return log.slice(-WEAK_WINDOW).filter((e) => e.ref === ref && e.failed).length;
+}
+
 /** Steps in a row where every call failed: guidance at the first, a stop at the second. */
 const FAILED_STEPS_GUIDE = 3;
 const FAILED_STEPS_STOP = 6;
@@ -321,6 +445,13 @@ export class Agent {
   /** The plan step in progress and how many steps it has taken, over every Continue (see STEP_CHECK). */
   private stepOnTodo?: { content: string; steps: number };
   private readonly stepChecked = new Set<string>();
+  /**
+   * A finished app with nothing changed in it since, over every Continue. On 16 Dec a pet salon came finished, paused
+   * for tokens while being checked, and on Continue the count started again from nothing: it hunted for 2.3M tokens.
+   */
+  private finishedUnchanged = false;
+  /** What create_project said the finished app has, for the reply FreeAgentCoder writes itself (finishedReplyFrom). */
+  private finishedWords = '';
   usage: Usage = { inputTokens: 0, outputTokens: 0 };
   /** Tokens one user turn may use before it pauses. Settable between turns. */
   maxTurnTokens: number;
@@ -345,14 +476,15 @@ export class Agent {
   private planNudgesThisTurn = 0;
   /** This step asked a read-only task to write or run something: the turn ends after it (see READ_ONLY_STOP). */
   private misreadAsReadOnly = false;
-  /** The person was told once, this session, which .env keys to add (keysToAdd). */
-  private keysTold = false;
+  /** Keys written to a .env.example by code (handOverKeys), and how long the conversation was then. */
+  private envAdded: { file: string; keys: string[]; at: number }[] = [];
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
   private turnStrong = false;
   private turnSystem?: string;
   private turnHistory?: number;
+  private turnKeepReads?: ReadKeep;
 
   constructor(private readonly opts: AgentOptions) {
     this.workspace = opts.workspace;
@@ -387,7 +519,7 @@ export class Agent {
 
   /** The estimate before calibration: characters over 3.5, of what is actually sent. */
   private rawTokens(): number {
-    return estimateRequestTokens(this.systemPrompt, requestView(this.messages), this.turnSchemas);
+    return estimateRequestTokens(this.systemPrompt, requestView(this.messages, this.turnKeepReads), this.turnSchemas);
   }
 
   /**
@@ -395,7 +527,7 @@ export class Agent {
    * definitions, the conversation (requests, replies and calls) and the tool results, scaled to contextTokens().
    */
   contextParts(): { instructions: number; tools: number; chat: number; results: number } {
-    const view = requestView(this.messages);
+    const view = requestView(this.messages, this.turnKeepReads);
     const size = (text: string) => estimateTokens(text);
     const instructions = size(this.turnSystem ?? this.systemPrompt);
     const tools = size(JSON.stringify(this.turnSchemas));
@@ -425,6 +557,7 @@ export class Agent {
     this.turnStrong = !!options.strong;
     this.turnSystem = options.system;
     this.turnHistory = options.history;
+    this.turnKeepReads = options.keepReads;
     try {
       if (this.messages.length) {
         const before = this.contextTokens();
@@ -448,7 +581,7 @@ export class Agent {
         }
       }
       if (options.knownFiles?.length) await this.trustFiles(options.knownFiles);
-      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt, options.focusAfterReads);
+      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt, options.focusAfterReads, options.setupLines);
     } finally {
       this.running = false;
       this.turnSchemas = this.schemas;
@@ -456,6 +589,7 @@ export class Agent {
       this.turnStrong = false;
       this.turnSystem = undefined;
       this.turnHistory = undefined;
+      this.turnKeepReads = undefined;
     }
   }
 
@@ -485,26 +619,47 @@ export class Agent {
   }
 
   /**
-   * The keys in a .env.example this session wrote or changed, when no reply since has named .env: what the person still
-   * has to be told to add. Empty when nothing was written there, or a reply already said so.
+   * Keys the person has to set that no final reply has told them about yet: in a .env.example the model wrote, or one
+   * code wrote (handOverKeys). Keys already given a value in the .env beside it are not owed.
    */
-  private async keysToAdd(): Promise<string[]> {
-    let file: string | undefined;
-    let toldSince = false;
-    for (const m of this.messages) {
-      if (m.role !== 'assistant') continue;
-      for (const call of m.toolCalls ?? []) {
+  private async keysToAdd(): Promise<{ file: string; keys: string[] } | undefined> {
+    // A reply a check sent back is followed by the app's own message: it is not the one the person was left with.
+    const told = (from: number) =>
+      this.messages.slice(from).some((m, at, all) => m.role === 'assistant' && !m.toolCalls?.length && !!m.content && /\.env\b/i.test(m.content) && !(all[at + 1]?.role === 'user' && (all[at + 1] as UserMessage).synthetic));
+    const owed = new Map<string, Set<string>>();
+    const owe = (file: string, keys: string[]) => keys.forEach((key) => (owed.get(file) ?? owed.set(file, new Set()).get(file)!).add(key));
+    let written: { file: string; at: number } | undefined;
+    this.messages.forEach((m, at) => {
+      for (const call of m.role === 'assistant' ? (m.toolCalls ?? []) : []) {
         const path = typeof call.args.path === 'string' ? call.args.path : '';
-        if ((call.name === 'write_file' || call.name === 'edit_file') && /(^|[\\/])\.env\.example$/.test(path)) {
-          file = path;
-          toldSince = false;
-        }
+        if ((call.name === 'write_file' || call.name === 'edit_file') && /(^|[\\/])\.env\.example$/.test(path)) written = { file: path, at };
       }
-      if (file && m.content && /\.env\b/i.test(m.content) && !m.toolCalls?.length) toldSince = true;
+    });
+    if (written && !told(written.at)) {
+      const text = await this.workspace.readFile(this.workspace.resolve(written.file)).catch(() => '');
+      owe(written.file, [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!));
     }
-    if (!file || toldSince) return [];
-    const text = await this.workspace.readFile(this.workspace.resolve(file)).catch(() => '');
-    return [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!).slice(0, 8);
+    for (const added of this.envAdded) {
+      if (!told(added.at)) owe(added.file, added.keys);
+    }
+    for (const [file, keys] of owed) {
+      const env = await this.workspace.readFile(this.workspace.resolve(file.replace(/\.example$/, ''))).catch(() => '');
+      for (const match of env.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\S.*)$/gm)) keys.delete(match[1]!);
+      if (!keys.size) owed.delete(file);
+    }
+    const [first] = owed.keys();
+    return first ? { file: first, keys: [...owed.values()].flatMap((keys) => [...keys]).slice(0, 8) } : undefined;
+  }
+
+  /** Keys the written code reads, put in .env.example by code (addMissingEnvKeys), with a short note for the model. */
+  private async handOverKeys(paths: string[]): Promise<string | undefined> {
+    const added = await addMissingEnvKeys(this.workspace, paths);
+    for (const a of added) this.envAdded.push({ file: a.file, keys: a.keys, at: this.messages.length });
+    return added.length
+      ? added
+          .map((a) => `${a.readBy} reads ${a.keys.join(', ')}, so FreeAgentCoder added ${a.keys.length === 1 ? 'it' : 'them'} to ${a.file} with empty values. Keep the real values out of the code; the person is told at the end which keys to fill in.`)
+          .join('\n')
+      : undefined;
   }
 
   /** The latest failed tool result among the last few: a build or type error a read can go straight to. */
@@ -540,16 +695,25 @@ export class Agent {
       .join('\n');
   }
 
-  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
+  private async *loop(
+    input: string,
+    signal: AbortSignal,
+    images?: ImagePart[],
+    timeCheckAt?: number,
+    focusAfterReads?: number,
+    setupLines?: Record<string, string[]>,
+  ): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
     this.planNudgesThisTurn = 0;
     const request: UserMessage = { role: 'user', content: input };
     if (images?.length) request.images = images.map(normalizeImage);
+    if (setupLines && Object.keys(setupLines).length) request.setupLines = setupLines;
     this.messages.push(request);
     const maxSteps = this.opts.maxSteps ?? 80;
     const usedAtStart = this.usage.inputTokens + this.usage.outputTokens;
     let nudges = 0;
     let reviews = 0;
+    let brokenReviews = 0;
     let lastKey = '';
     let repeats = 0;
     let failedSteps = 0;
@@ -562,13 +726,21 @@ export class Agent {
     /** Per error: the calls that hit it and what came back, newest last (for the second opinion's brief). */
     const errorTries = new Map<string, { call: string; result: string }[]>();
     let strongSteps = 0;
+    /** This turn's edits, newest last, with the model that made each: see failedEdits. */
+    let editLog: { ref: string; failed: boolean }[] = [];
+    let weakSwitches = 0;
+    let answeredBy = '';
     /** Limits run past so far: each one granted only while the task is still landing changes. */
     let stretches = 0;
     /** The last step that changed a file or ran a command successfully. */
     let lastProgress = 0;
+    const moved = progressCounter();
     let timeChecked = false;
     /** Reads and searches so far in a task that has changed nothing; undefined once something changed or it was told. */
     let looked: number | undefined = focusAfterReads === undefined ? undefined : 0;
+    // Calls since a finished app was written with nothing changed in it; undefined when there is none, or once changed.
+    let finishedIdle: number | undefined = this.finishedUnchanged ? 0 : undefined;
+    let finishedTold = 0;
 
     for (let step = 1; ; step++) {
       if (step > maxSteps) {
@@ -594,7 +766,8 @@ export class Agent {
                 : `Still making progress at ${Math.round(used / 1000)}K tokens, so it carries on.`,
           };
         } else {
-          yield { type: 'done', reason: 'budget', steps: step - 1 };
+          const cause: StopCause = looping ? 'looping' : stretches >= BUDGET_STRETCH - 1 ? 'ceiling' : 'no-progress';
+          yield { type: 'done', reason: 'budget', steps: step - 1, cause };
           return;
         }
       }
@@ -614,6 +787,24 @@ export class Agent {
           yield { type: 'notice', message: `One step of the plan had taken ${STEP_CHECK_AT} steps, so the agent was told to close it out and report what works.` };
         }
       }
+      // Told twice and still only looking: a model that does not take the hint (16 Dec, NVIDIA's model while Gemini's free
+      // quota was used up: told twice, then 500K tokens of reads and checks, twice) is not let run on; the app is the
+      // tested one, so FreeAgentCoder says what it has and ends the task itself.
+      if (finishedIdle !== undefined && finishedTold >= 2 && finishedIdle >= FINISHED_IDLE_AT * 3) {
+        const message: AssistantMessage = { role: 'assistant', content: finishedReplyFrom(this.finishedWords) };
+        this.messages.push(message);
+        yield { type: 'notice', message: 'The app came finished and nothing in it changed after two reminders, so FreeAgentCoder ended the task itself instead of letting it keep checking.' };
+        yield { type: 'text', delta: message.content };
+        yield { type: 'assistant', message };
+        yield { type: 'done', reason: 'completed', steps: step - 1 };
+        return;
+      }
+      if (finishedIdle !== undefined && finishedTold < 2 && finishedIdle >= FINISHED_IDLE_AT * (finishedTold + 1)) {
+        finishedTold++;
+        looked = undefined;
+        this.messages.push({ role: 'user', content: FINISHED_REPLY, synthetic: true });
+        yield { type: 'notice', message: 'The app came finished and nothing in it has changed, so the agent was told to reply instead of checking it again.' };
+      }
       if (looked !== undefined && looked >= focusAfterReads!) {
         looked = undefined;
         this.messages.push({ role: 'user', content: FOCUS_CHECK, synthetic: true });
@@ -623,7 +814,7 @@ export class Agent {
         // Summarized, and still at the limit: nothing more can be dropped.
         if (++futile >= MAX_FUTILE_SUMMARIES) {
           yield { type: 'error', message: tooSmallMessage(this.contextLimit()) };
-          yield { type: 'done', reason: 'error', steps: step - 1 };
+          yield { type: 'done', reason: 'error', steps: step - 1, cause: 'context-full' };
           return;
         }
       }
@@ -643,7 +834,7 @@ export class Agent {
         const lastTool = [...this.messages].reverse().find((m) => m.role === 'tool' || m.role === 'assistant');
         const justFailed = lastTool?.role === 'tool' && !!(lastTool as { isError?: boolean }).isError;
         const effort: RunOptions['effort'] = escalated || ((strong || this.turnEffort === 'high') && (step === 1 || justFailed)) ? 'high' : strong || this.turnEffort === 'high' ? 'medium' : this.turnEffort;
-        const view = requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory));
+        const view = requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory), this.turnKeepReads);
         // The shared code's API as it is on disk now, so files written later use the same names (see contract.ts).
         const contract = this.turnSchemas.length ? await contractNote(this.workspace, this.messages).catch(() => undefined) : undefined;
         const stream = this.router.stream({
@@ -681,6 +872,7 @@ export class Agent {
               yield { type: 'usage', usage: ev.usage, total: this.usage };
               break;
             case 'model':
+              answeredBy = ev.ref;
               yield { type: 'model', ref: ev.ref, step };
               break;
             case 'notice':
@@ -707,7 +899,7 @@ export class Agent {
           continue;
         }
         yield { type: 'error', message: errorText(err) };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: errorCause(err) };
         return;
       }
 
@@ -734,6 +926,14 @@ export class Agent {
         this.usage = { inputTokens: this.usage.inputTokens + usage.inputTokens, outputTokens: this.usage.outputTokens + usage.outputTokens };
         yield { type: 'usage', usage, total: this.usage };
       }
+      // Keys the person has to set, said at the end of a finishing reply that does not mention them, by code: sending the
+      // reply back for it cost a whole request (29 Nov: the desk upgrade ended without a word about its email keys).
+      if (!message.toolCalls?.length && message.content && message.stop !== 'max_tokens') {
+        const owed = await this.keysToAdd().catch(() => undefined);
+        // Naming .env alone does not say what to fill in ("the EmailJS config (.env from .env.example)", 15 Dec).
+        const named = /\.env\b/i.test(message.content) && (/\bkeys?\b/i.test(message.content) || !!owed?.keys.some((key) => message.content.includes(key)));
+        if (owed && !named) message.content = `${message.content.trimEnd()}\n\n${keysLine(owed.keys, owed.file)}`;
+      }
       this.messages.push(message);
       yield { type: 'assistant', message };
 
@@ -749,20 +949,6 @@ export class Agent {
           this.messages.push({ role: 'user', content: NUDGE_FAKE_OUTPUT(fake[0]!), synthetic: true });
           yield { type: 'notice', message: 'The reply described results no tool returned. Sending it back to run the checks for real.' };
           continue;
-        }
-        // Keys the person has to add, written to .env.example, and a finish that never says so (29 Nov: the desk upgrade
-        // wrote its email keys there and ended without a word about them). Once a session.
-        if (!this.keysTold && message.content && !/\.env\b/i.test(message.content)) {
-          const keys = await this.keysToAdd();
-          if (keys.length) {
-            this.keysTold = true;
-            this.messages.push({
-              role: 'user',
-              synthetic: true,
-              content: `Before you finish: this work added ${keys.join(', ')} to .env.example, and your reply does not say so. Give the reply again with a short "What you need to do" part: copy .env.example to .env, then each key in plain words, where the person gets it, and what works once it is there.`,
-            });
-            continue;
-          }
         }
         if (nudges < MAX_NUDGES) {
           const planOnly = !planNudged && lastProgress === 0 && this.turnSchemas.length > 0 && announcesPlan(message.content);
@@ -803,11 +989,18 @@ export class Agent {
           yield* this.takeSteering();
           continue;
         }
-        if (reviews < 2 && this.opts.reviewCompletion && message.stop !== 'max_tokens') {
-          const review = await this.opts.reviewCompletion(message);
+        // A page that still throws after the two send-backs (9 Dec: "lazy is not defined" was fixed, then "Suspense is
+        // not defined" shipped, because a summary check had used the first send-back) gets up to two more.
+        const onlyBroken = reviews >= REVIEWS;
+        if ((!onlyBroken || brokenReviews < BROKEN_REVIEWS) && this.opts.reviewCompletion && message.stop !== 'max_tokens') {
+          const review = await this.opts.reviewCompletion(message, onlyBroken ? { onlyBroken } : undefined);
           const feedback = typeof review === 'string' ? review : review?.feedback;
-          if (feedback) {
-            reviews++;
+          if (feedback && (!onlyBroken || (typeof review === 'object' && review.broken))) {
+            if (onlyBroken) {
+              brokenReviews++;
+            } else {
+              reviews++;
+            }
             this.messages.push({ role: 'user', content: feedback, synthetic: true });
             const notice = typeof review === 'object' ? review.notice : undefined;
             yield { type: 'notice', message: notice ?? 'The task is not finished yet: required checks are still missing. Continuing.' };
@@ -836,11 +1029,23 @@ export class Agent {
         }
         const call = calls[i]!;
         const result = yield* this.execute(call, signal, message.stop === 'max_tokens');
-        if (!result.isError && PROGRESS_TOOLS.has(call.name)) lastProgress = step;
+        const finishedNow = !result.isError && !!result.finished;
+        if (finishedNow) {
+          finishedIdle = 0;
+          this.finishedWords = result.content;
+        }
+        else if (finishedIdle !== undefined) {
+          if (!result.isError && CHANGING_TOOLS.has(call.name)) finishedIdle = undefined;
+          else finishedIdle++;
+        }
+        this.finishedUnchanged = finishedIdle !== undefined;
+        // Around a finished app, only a change moves the task on: a passing build or check of it says nothing new.
+        if (moved(call, result) && (finishedIdle === undefined || finishedNow)) lastProgress = step;
         if (looked !== undefined) {
           if (!result.isError && CHANGING_TOOLS.has(call.name)) looked = undefined;
           else if (LOOKING_TOOLS.has(call.name)) looked++;
         }
+        if (EDIT_TOOLS.has(call.name) && answeredBy) editLog = [...editLog, { ref: answeredBy, failed: !!result.isError }].slice(-WEAK_WINDOW);
         if (result.isError) {
           failed++;
           lastError = `${call.name}: ${result.content.split('\n')[0]!.slice(0, 200)}`;
@@ -877,12 +1082,25 @@ export class Agent {
         yield { type: 'done', reason: 'completed', steps: step };
         return;
       }
+      // A model whose edits keep missing hands the next steps to another (see failedEdits).
+      const missed = answeredBy ? failedEdits(editLog, answeredBy) : 0;
+      const switched = missed >= WEAK_SWITCH && weakSwitches < WEAK_SWITCHES && this.router.otherReady() ? this.router.setAsideAnswering(WEAK_REST_MS) : undefined;
+      if (switched) {
+        weakSwitches++;
+        editLog = [];
+        yield { type: 'notice', message: `${missed} of the last ${WEAK_WINDOW} edits by ${switched} did not go in, so another model takes the next steps.` };
+      } else if (missed >= WEAK_STOP && this.opts.carefulEdits?.()) {
+        const why = weakSwitches ? 'a change of model did not help' : 'no other model is free to take over';
+        yield { type: 'error', message: `Stopped: ${missed} of the last ${WEAK_WINDOW} edits did not go in, and ${why}. Going on would risk the site, so it stops here.` };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'weak-edits' };
+        return;
+      }
       if (repeated && repeated.count >= SAME_ERROR_STOP) {
         yield {
           type: 'error',
           message: `Stopped: the same error came back ${repeated.count} times (${repeated.signature}). More attempts would not help. Nothing is lost; say what to try, or press Continue for one more go.`,
         };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'same-error' };
         return;
       }
       const editTries = repeated?.signature.startsWith('edit_file:') ? (errorTries.get(repeated.signature) ?? []) : [];
@@ -894,7 +1112,9 @@ export class Agent {
         // whole block at a time by line numbers.
         const text = await this.workspace.readFile(this.workspace.resolve(editPath)).catch(() => '');
         const lines = text ? text.split('\n').length : 0;
-        const small = lines > 0 && lines <= 300;
+        // Never a stylesheet: retyped whole by a model that cannot place an edit, a finished design loses half its rules
+        // (20 Dec: a site's index.css, nine times). It is changed a block at a time instead, and styleKeep guards each one.
+        const small = lines > 0 && lines <= 300 && !isStyleFile(editPath);
         this.messages.push({
           role: 'user',
           synthetic: true,
@@ -929,7 +1149,7 @@ export class Agent {
       lastKey = key;
       if (repeats + 1 >= REPEAT_STOP) {
         yield { type: 'error', message: `Stopped: the same ${calls[0]!.name} call was made ${REPEAT_STOP} times in a row with the same result. Nothing is lost; send a message to carry on differently.` };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'repeat-call' };
         return;
       }
       if (repeats + 1 === REPEAT_WARN) this.messages.push({ role: 'user', content: NUDGE_REPEAT, synthetic: true });
@@ -937,7 +1157,7 @@ export class Agent {
       failedSteps = failed === calls.length ? failedSteps + 1 : 0;
       if (failedSteps >= FAILED_STEPS_STOP) {
         yield { type: 'error', message: `Stopped after ${FAILED_STEPS_STOP} steps in a row where every tool call failed (last: ${lastError}). Nothing is lost; send a message to continue.` };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'all-failing' };
         return;
       }
       if (failedSteps === FAILED_STEPS_GUIDE) {
@@ -976,7 +1196,10 @@ export class Agent {
       files: this.files,
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
+      guardCommand: this.opts.guardCommand,
+      guardRead: this.opts.guardRead,
       request: this.opts.request?.(),
+      said: this.opts.said?.(),
       offered: new Set(this.turnSchemas.map((t) => t.name)),
       lastFailure: this.recentFailure(),
       todos: {
@@ -1105,7 +1328,7 @@ export class Agent {
     if (call.name === 'read_file') {
       const a = args as { path?: string; offset?: number; limit?: number };
       // A part of it too: the whole of it is above.
-      const ago = a.path ? wholeReadInView(this.messages, a.path) : undefined;
+      const ago = a.path ? wholeReadInView(this.messages, a.path, this.turnKeepReads) : undefined;
       if (ago !== undefined) {
         const abs = this.workspace.resolve(a.path!);
         const st = await this.workspace.stat(abs).catch(() => null);
@@ -1232,6 +1455,12 @@ export class Agent {
       : failure !== undefined
         ? toolError(`${call.name} failed: ${errorText(failure)}`)
         : result!;
+    // Keys a building tool wrote to a .env.example are owed to the person like the ones code adds (see keysToAdd).
+    for (const file of final.isError ? [] : (final.written ?? [])) {
+      if (!/(^|[\\/])\.env\.example$/.test(file.path)) continue;
+      const keys = [...file.after.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!);
+      if (keys.length) this.envAdded.push({ file: file.path, keys, at: this.messages.length });
+    }
     if (kind === 'write' && !final.isError && paths.length && this.opts.afterEdit) {
       const note = await this.opts.afterEdit(paths, signal).catch(() => undefined);
       if (note) final = { ...final, content: `${final.content}\n\n${note}` };
@@ -1244,7 +1473,7 @@ export class Agent {
         kitNote(this.workspace, paths).catch(() => undefined),
         importsNote(this.workspace, paths).catch(() => undefined),
         fieldsNote(this.workspace, paths).catch(() => undefined),
-        envNote(this.workspace, paths).catch(() => undefined),
+        this.handOverKeys(paths).catch(() => undefined),
         sendsLinkNote(this.workspace, paths, this.opts.request?.()).catch(() => undefined),
       ]);
       const found = notes.filter(Boolean).join('\n\n');
@@ -1401,8 +1630,28 @@ export class Agent {
     this.todos = [];
     this.stepOnTodo = undefined;
     this.stepChecked.clear();
+    this.finishedUnchanged = false;
+    this.finishedWords = '';
     this.files.clear();
   }
+}
+
+/**
+ * The reply for a finished app the model would not stop checking: what create_project said it has (its first line,
+ * written for the model, turned to the person) and how to open it, and an honest note that nothing was changed.
+ */
+export function finishedReplyFrom(words: string): string {
+  const lines = words.split('\n').map((line) => line.trim());
+  const has = (lines[0] ?? '')
+    .replace(/^Ready in [^:]+:\s*a finished /i, 'A finished ')
+    .replace(/\s*written from tested files;\s*npm test and npm run build already pass\./i, ', built from tested screens; its tests and build pass.')
+    .trim();
+  const open = lines.find((line) => /\bnpm run dev\b/.test(line) && line.length < 400);
+  return [
+    has ? `The app is ready. ${has}` : 'The app is ready: it came finished from tested files, and its tests and build pass.',
+    open ?? 'Open it with `npm run dev`; FreeAgentCoder opens the preview for you.',
+    'Nothing was changed in this task. If something you asked for is not in the list above, tell me which part and I will add just that.',
+  ].join('\n\n');
 }
 
 /** Arguments with their keys in a fixed order, so the same call written twice compares equal. */
