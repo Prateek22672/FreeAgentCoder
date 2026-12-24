@@ -1,4 +1,5 @@
 import { briefText, type Brief } from './brief';
+import { staticPage } from './staticPage';
 import { designBrief, hasKit, KIT_FILES, KIT_PREFIX, usesKit } from './design';
 
 /**
@@ -78,10 +79,20 @@ Design, whenever you build or change pages or screens:
 
 Ask before building: when the request is a new website or app from scratch and neither the request nor the brief below says anything about its purpose, look or sections, do not build yet. Reply with a <message> that asks at most three short questions (what it is for, the look they want, the sections or screens they need) and return no files. When a brief or any direction is given, build without asking.`;
 
+/** What changes in the rules when the project is only files: there is no package.json, and nothing is installed or started. */
+const PLAIN_PAGE = `This project is a plain page, shown straight from its source. For it, these rules replace the ones above that speak of npm, Vite, package.json, ports and Google Fonts pairings:
+- Keep it one HTML file with its style and script inside. Do not add package.json, a framework, a build step or a package.
+- Change what was asked and keep the rest of the page exactly as it is: its design, its fonts, its words, its data-n attributes.
+- Its colours are the custom properties --c1 to --c5 in :root. Use them for every colour, and keep all five as six-digit hex.
+- Nothing is loaded from outside except fonts from fonts.googleapis.com.
+- The page runs in a frame without storage: put every use of localStorage in try and catch, so it works there and everywhere else.
+- If the request truly needs a server, accounts or a package, say so in the message and change nothing.`;
+
 /** The agent's instructions for this request. */
 export function buildSystem(brief: Brief | undefined, _ask: string, files: Record<string, string> = {}): string {
-    if (!brief) return SYSTEM;
-    const parts = [SYSTEM, `The person's brief, which you build to:\n${briefText(brief)}`];
+    const system = staticPage(files) ? `${SYSTEM}\n\n${PLAIN_PAGE}` : SYSTEM;
+    if (!brief) return system;
+    const parts = [system, `The person's brief, which you build to:\n${briefText(brief)}`];
     if (brief.goal !== 'improve' && brief.goal !== 'try') parts.push(designBrief(brief, hasKit(files)));
     return parts.join('\n\n');
 }

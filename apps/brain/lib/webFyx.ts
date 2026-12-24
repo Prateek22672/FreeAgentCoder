@@ -43,6 +43,19 @@ export function planWebFyx(request: string, files: Record<string, string>): WebF
     return undefined;
 }
 
+/**
+ * A greeting, a thank-you or a stray key: answered here, because it would cost one of the few free requests of the day and
+ * give nothing back. Undefined when there is something to do in it.
+ */
+export function smallTalk(request: string): string | undefined {
+    const text = request.trim().toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+    const next = 'Tell me what you want to make, like “a page for my bakery with a menu and opening times”. This one was free.';
+    if (!text || (text.length < 3 && !/^(hi|yo)$/.test(text))) return next;
+    if (/^((hi|hii+|hello|hey|heya|yo|hola|namaste|salaam?|good (morning|afternoon|evening))( (there|bro|sir|team|buddy|man|friend|all))?|test(ing)?( \d+)?|who are you|what can you do|help|how are you( doing)?|(hi|hello|hey) how are you)$/.test(text)) return `Hello. ${next}`;
+    if (/^(ok(ay|ey|h)?|thanks?|thank you|thx|cool|nice|great|good|wow|perfect|super|bye|done|yes|no|yep|nope|hmm+|lol)( (so much|a lot|bro|sir|man|work|job))?$/.test(text)) return 'Good. Tell me the next change whenever you like.';
+    return undefined;
+}
+
 /** package.json with the packages added at "latest", or undefined if it cannot be read. */
 export function withPackages(packageJson: string, packages: string[], dev: boolean): string | undefined {
     try {

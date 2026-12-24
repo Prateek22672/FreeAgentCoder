@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { StructuredData, faqPage, graph, organization, website } from '@/components/StructuredData';
 import { Playground } from '@/components/playground/Playground';
+import { LOOK_SCRIPT } from '@/lib/look';
 import { SITE_URL, canonical } from '@/lib/site';
+import './fyxable.css';
 
 const DESCRIPTION =
     'Describe an app and an AI agent builds it and runs it live in your browser. Free, on your own free API keys: no credits, no install. Export your code any time.';
@@ -24,11 +26,11 @@ const FAQ = [
     },
     {
         q: 'Can I continue a project from Lovable or Bolt?',
-        a: 'Yes, if its code is in a public GitHub repository. Paste the link under "Import from GitHub", and the project is read first so the agent knows how it is built.',
+        a: 'Yes, if its code is in a public GitHub repository. Choose “From GitHub” and paste its address, and the project is read first so the agent knows how it is built.',
     },
     {
         q: 'Where is my project kept?',
-        a: 'In this browser, on your computer. If you clear the browser’s data the project goes too, so export what you want to keep.',
+        a: 'In this browser, on your computer: every project you make waits under “My work”. If you clear the browser’s data they go too, so export what you want to keep.',
     },
 ];
 
@@ -38,31 +40,26 @@ const FAQ = [
  */
 function About() {
     return (
-        <section aria-labelledby="about-fyxable" className="border-t border-line bg-bg">
-            <div className="mx-auto max-w-3xl px-4 py-16">
-                <h2 id="about-fyxable" className="font-display text-2xl font-semibold tracking-tight text-fg">
-                    A free AI app builder that runs in your browser
-                </h2>
-                <p className="mt-4 text-[15px] leading-relaxed text-muted">
-                    Say what you want to make: a website, a small app, or an app that uses AI. Fyxable suggests a path, asks how it should look, then writes the code and runs it next to the chat. Ask for a change in plain
-                    words and see it straight away. There is nothing to install and no account to create.
-                </p>
-                <p className="mt-4 text-[15px] leading-relaxed text-muted">
-                    It is good for a first version, a portfolio, a landing page or trying out an idea. For a larger project with a database and tests, export the code and carry on in VS Code with{' '}
-                    <Link href="/free-ai-coding-agent-vscode" className="font-medium text-accent underline underline-offset-2">
-                        FreeAgentCoder
-                    </Link>
-                    , our free agent. Coming from another builder? See{' '}
-                    <Link href="/move-off-lovable-keep-building-free" className="font-medium text-accent underline underline-offset-2">
-                        how to move off Lovable and keep building free
-                    </Link>
-                    .
-                </p>
-                <dl className="mt-10 divide-y divide-line rounded-lg border border-line bg-panel px-4">
+        <section aria-labelledby="about-fyxable" className="fz-about">
+            <div>
+                <div>
+                    <h2 id="about-fyxable">A free AI app builder that runs in your browser</h2>
+                    <p>
+                        Say what you want to make: a website, a small app, or an app that uses AI. Fyxable writes the code and shows the result next to the chat. Ask for a change in plain words and see it straight away. There
+                        is nothing to install and no account to create.
+                    </p>
+                    <p>Or open one of the twelve finished designs. Type over the words and pick other colours; that uses no AI at all.</p>
+                    <p>
+                        It is good for a first version, a portfolio, a landing page or trying out an idea. For a larger project with a database and tests, put the code on GitHub and carry on in VS Code with{' '}
+                        <Link href="/free-ai-coding-agent-vscode">FreeAgentCoder</Link>, our free agent. Coming from another builder? See{' '}
+                        <Link href="/move-off-lovable-keep-building-free">how to move off Lovable and keep building free</Link>.
+                    </p>
+                </div>
+                <dl>
                     {FAQ.map((item) => (
-                        <div key={item.q} className="py-4">
-                            <dt className="text-[15px] font-medium text-fg">{item.q}</dt>
-                            <dd className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{item.a}</dd>
+                        <div key={item.q}>
+                            <dt>{item.q}</dt>
+                            <dd>{item.a}</dd>
                         </div>
                     ))}
                 </dl>
@@ -93,6 +90,7 @@ export default function FyxablePage() {
                     faqPage(FAQ, '/fyxable'),
                 ])}
             />
+            <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
             <Playground>
                 <About />
             </Playground>
