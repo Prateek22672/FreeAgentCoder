@@ -33,7 +33,7 @@ const STEPS: { title: string; body: string; picture: ReactNode }[] = [
 /** One task, in four posters, each the size of the screen and in its own two colours. Each draws itself as it comes up, then the next slides over it. */
 export function Story() {
     return (
-        <section className="story" aria-labelledby="story-title">
+        <section id="task" className="story" aria-labelledby="story-title">
             <h2 id="story-title" className="wrap home-h2 rise">
                 One task, from your words to working code
             </h2>
@@ -47,7 +47,7 @@ export function Story() {
 }
 
 /** Where the posters are held at the top of the screen in turn. The same words as in home.css (.story-hold). */
-const HELD = '(min-width: 900px) and (min-height: 620px) and (prefers-reduced-motion: no-preference)';
+const HELD = '(min-width: 900px) and (min-height: 480px) and (prefers-reduced-motion: no-preference)';
 
 function Card({ index, title, body, picture }: { index: number; title: string; body: string; picture: ReactNode }) {
     const mark = useRef<HTMLDivElement>(null);

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Osteria, a one-page menu</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+:root { --c1: #f5f0dc; --c2: #1d2b4f; --c3: #c8321f; --c4: #f0c14b; --c5: #8fa85a; }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; display: grid; place-items: center; background: var(--c2); color: var(--c2); font-family: 'Instrument Sans', sans-serif; }
+.sheet { container-type: inline-size; width: min(100vw, 900px); min-height: 100vh; background: var(--c1); }
+.art { position: relative; height: 47cqw; background: var(--c3); overflow: hidden; }
+.art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+h1 { position: absolute; left: 4cqw; bottom: -.12em; font: 400 23.5cqw/.8 Gloock, serif; letter-spacing: -.05em; color: var(--c1); }
+.body { display: grid; grid-template-columns: 1fr 1fr; gap: 5cqw 6cqw; padding: 6cqw 5cqw; }
+h2 { margin-bottom: 1.6cqw; font: 400 clamp(26px, 5cqw, 44px)/1 Gloock, serif; color: var(--c3); letter-spacing: -.02em; }
+dl { display: grid; grid-template-columns: 1fr auto; }
+dt, dd { padding: 11px 0 0; font-size: clamp(16px, 2.2cqw, 20px); font-weight: 680; }
+dt small { display: block; padding: 2px 14px 11px 0; font-size: clamp(14px, 1.75cqw, 16px); font-weight: 450; line-height: 1.35; }
+dt, dd { border-top: 1.5px solid var(--c2); }
+.foot { display: flex; justify-content: space-between; gap: 20px; padding: 3.4cqw 5cqw; background: var(--c4); font-weight: 620; }
+@container (max-width: 560px) { .body { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <div class="art" data-n="1">
+    <svg viewBox="0 0 900 423" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="650" cy="150" r="150" fill="var(--c4)"/><circle cx="650" cy="150" r="104" fill="var(--c1)"/><path d="M596 168c30-70 110-60 118 0-36 40-90 40-118 0z" fill="var(--c5)"/><path d="M596 168c40-14 80-16 118 0" stroke="var(--c2)" stroke-width="7" fill="none"/><path d="M838 10v270M820 10v70c0 24 36 24 36 0V10" stroke="var(--c1)" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M462 10c-34 40-34 100 0 130v140" stroke="var(--c1)" stroke-width="14" fill="none" stroke-linecap="round"/><circle cx="90" cy="70" r="46" fill="var(--c2)"/><circle cx="190" cy="118" r="34" fill="var(--c5)"/><circle cx="150" cy="30" r="22" fill="var(--c4)"/></svg>
+    <h1><span>Osteria</span></h1>
+  </div>
+  <div class="body" data-n="2">
+    <section><h2>To share</h2><dl data-n="3"><dt><span>Warm olives</span><small>orange peel, rosemary</small></dt><dd>6</dd><dt><span>Bread and oil</span><small>baked this morning</small></dt><dd>5</dd><dt><span>Burrata</span><small>tomato, basil, salt</small></dt><dd>13</dd></dl></section>
+    <section><h2>Pasta</h2><dl><dt><span>Tagliatelle</span><small>slow beef and red wine</small></dt><dd>18</dd><dt><span>Orecchiette</span><small>greens, chilli, garlic</small></dt><dd>16</dd><dt><span>Ravioli</span><small>ricotta, lemon, butter</small></dt><dd>17</dd></dl></section>
+    <section><h2>From the fire</h2><dl><dt><span>Half chicken</span><small>lemon and thyme</small></dt><dd>21</dd><dt><span>Sea bass</span><small>fennel, capers</small></dt><dd>24</dd></dl></section>
+    <section><h2>Sweet</h2><dl><dt><span>Tiramisu</span><small>made in the big dish</small></dt><dd>9</dd><dt><span>Lemon ice</span><small>with or without vodka</small></dt><dd>7</dd></dl></section>
+  </div>
+  <div class="foot"><span>Tuesday to Sunday, from six</span><span>Tell us what you cannot eat</span></div>
+</main>
+</body>
+</html>

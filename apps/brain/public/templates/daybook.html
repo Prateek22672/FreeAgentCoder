@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook, a studio dashboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap">
+<style>
+:root { --c1: #e9e6f4; --c2: #17152b; --c3: #6a4bf0; --c4: #ffffff; --c5: #ffc64a; }
+* { box-sizing: border-box; margin: 0; }
+body { display: flex; flex-direction: column; min-height: 100vh; padding: clamp(14px, 2vw, 28px); background: var(--c1); color: var(--c2); font: 500 15px/1.4 Figtree, sans-serif; }
+header { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 8px 6px 24px; }
+h1 { font-size: clamp(32px, 4.6vw, 58px); font-weight: 680; line-height: 1; letter-spacing: -.04em; }
+button { font: inherit; font-weight: 650; border: 0; cursor: pointer; }
+header button { padding: 14px 22px; border-radius: 99px; background: var(--c2); color: var(--c4); }
+.grid { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 1fr; gap: 14px; }
+.grid > * { grid-column: span 2; border-radius: 26px; padding: 24px; background: var(--c4); }
+.grid .wide { grid-column: span 4; display: flex; flex-direction: column; }
+h2 { font-size: 16px; font-weight: 650; }
+.big { font-size: clamp(48px, 6.4vw, 84px); font-weight: 680; letter-spacing: -.055em; line-height: .95; font-variant-numeric: tabular-nums; }
+.now { display: flex; flex-direction: column; justify-content: space-between; min-height: 250px; background: var(--c3); color: #fff; }
+.sun { background: var(--c5); display: flex; flex-direction: column; justify-content: space-between; min-height: 250px; }
+.bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; flex: 1; min-height: 170px; margin-top: 26px; align-items: end; }
+.bars button { display: flex; align-items: end; justify-content: center; height: calc(var(--h) * 1%); padding: 0 0 10px; border-radius: 14px; background: var(--c1); color: var(--c2); font-size: 13px; transition: background .2s, color .2s; }
+.bars button:hover, .bars button[aria-pressed=true] { background: var(--c3); color: #fff; }
+.head { display: flex; justify-content: space-between; }
+ul { list-style: none; padding: 0; margin-top: 14px; flex: 1; display: grid; grid-auto-rows: 1fr; }
+li { display: grid; border-top: 1px solid var(--c1); }
+li label { display: flex; align-items: center; gap: 14px; padding: 13px 0; font-size: 17px; cursor: pointer; }
+li input { appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 8px; border: 2px solid var(--c2); cursor: pointer; }
+li input:checked { border-color: var(--c3); background: var(--c3); box-shadow: inset 0 0 0 5px var(--c4); }
+li input:checked ~ span { text-decoration: line-through; opacity: .5; }
+li em { margin-left: auto; font-style: normal; opacity: .6; font-size: 14px; }
+@media (max-width: 760px) { .grid { grid-auto-rows: auto; } .grid > *, .grid .wide { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header><h1 data-n="1">Three things today</h1><button type="button">New booking</button></header>
+<div class="grid" data-n="2">
+  <section class="now"><h2>Next up</h2><div><p class="big">10:30</p><p>Colour check with the print shop</p></div></section>
+  <section class="wide"><div class="head"><h2>Hours booked this week</h2><b id="hours">6 h on Thursday</b></div>
+    <div class="bars" data-n="3"></div></section>
+  <section class="wide"><div class="head"><h2>To finish</h2><b id="left">3 left</b></div>
+    <ul><li><label><input type="checkbox"><span>Send the final poster files</span><em>Print shop</em></label></li><li><label><input type="checkbox"><span>Choose photos for the menu</span><em>Bistro</em></label></li><li><label><input type="checkbox"><span>Write back about the logo</span><em>New enquiry</em></label></li></ul></section>
+  <section class="sun"><h2>Free this week</h2><div><p class="big">11 h</p><p>Enough for one small job</p></div></section>
+</div>
+<script>
+const days = [['M', 5], ['T', 8], ['W', 4], ['T', 6], ['F', 7], ['S', 2], ['S', 1]];
+const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const bars = document.querySelector('.bars');
+days.forEach(([d, h], i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = d; b.style.setProperty('--h', 22 + h * 9.5);
+  b.setAttribute('aria-pressed', i === 3); b.setAttribute('aria-label', names[i] + ', ' + h + ' hours');
+  b.onclick = () => { bars.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); document.getElementById('hours').textContent = h + ' h on ' + names[i]; };
+  bars.append(b);
+});
+document.querySelector('ul').onchange = () => { const n = document.querySelectorAll('li input:not(:checked)').length; document.getElementById('left').textContent = n ? n + ' left' : 'All done'; };
+</script>
+</body>
+</html>

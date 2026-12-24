@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { InstallLink } from '@/components/InstallLink';
 import { Logo } from '@/components/Logo';
 import { Icon } from '@/components/icons';
@@ -16,15 +16,25 @@ const LINKS = [
 /**
  * The menu of every page. At the top of a page it lines up with the page's own edges; once the page moves it draws in to
  * a small glass bar that floats, so it stays in reach without covering much. Plain links on purpose: real page loads.
+ * `children` stand next to the name (the home page's list of its own parts).
  */
-export function SiteNav() {
+export function SiteNav({ children }: { children?: ReactNode }) {
     const [away, setAway] = useState(false);
     const [open, setOpen] = useState(false);
+    /** The footer has every link itself: the menu makes room for it. */
+    const [ended, setEnded] = useState(false);
     const top = useRef<HTMLSpanElement>(null);
 
     useEffect(() => {
         const seen = new IntersectionObserver(([entry]) => setAway(!entry!.isIntersecting));
         if (top.current) seen.observe(top.current);
+        return () => seen.disconnect();
+    }, []);
+    useEffect(() => {
+        const footer = document.querySelector('.site-footer');
+        if (!footer) return;
+        const seen = new IntersectionObserver(([entry]) => setEnded(entry!.isIntersecting), { rootMargin: '0px 0px -70% 0px' });
+        seen.observe(footer);
         return () => seen.disconnect();
     }, []);
     useEffect(() => {
@@ -37,11 +47,12 @@ export function SiteNav() {
     return (
         <>
             <span ref={top} className="site-nav-top" aria-hidden />
-            <header className="site-nav" data-away={away || open ? '' : undefined}>
+            <header className="site-nav" data-away={away || open ? '' : undefined} data-ended={ended && !open ? '' : undefined}>
                 <div className="site-nav-bar">
                     <a href="/" aria-label="FreeAgentCoder home" className="flex items-center gap-2.5 whitespace-nowrap text-[16.5px] font-semibold tracking-[-0.02em] text-fg">
                         <Logo size={20} className="site-nav-logo" /> FreeAgentCoder
                     </a>
+                    {children}
                     <nav aria-label="Main" className="mx-auto hidden items-center md:flex">
                         {LINKS.map((link) => (
                             <a key={link.href} href={link.href} className="site-nav-link">

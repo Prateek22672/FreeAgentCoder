@@ -1,9 +1,11 @@
 import { AnnounceBar } from '@/components/home/AnnounceBar';
 import { Arrow, Heading } from '@/components/home/bits';
 import { Cost } from '@/components/home/Cost';
+import { Designs } from '@/components/home/Designs';
 import { FinalCall } from '@/components/home/FinalCall';
 import { Hero } from '@/components/home/Hero';
 import { Installs } from '@/components/home/Installs';
+import { JobTracker } from '@/components/home/JobTracker';
 import { ReadRepo } from '@/components/home/ReadRepo';
 import { SmallJobs } from '@/components/home/SmallJobs';
 import { SmoothScroll } from '@/components/home/SmoothScroll';
@@ -61,7 +63,9 @@ export default async function Home() {
             <StructuredData data={graph([organization, website, extensionApp, brainApp, faqPage(FAQ)])} />
             <SmoothScroll />
             {CLI_LIVE && <AnnounceBar />}
-            <SiteNav />
+            <SiteNav>
+                <JobTracker />
+            </SiteNav>
             <main>
                 <Hero installs={market?.installs} />
                 <Words text="An answer is not finished work. FreeAgentCoder reads your code first, makes a plan, runs your tests and fixes what fails. Then it shows you every change." />
@@ -69,6 +73,7 @@ export default async function Home() {
                 <Cost />
                 <SmallJobs />
                 <Ways />
+                <Designs />
                 <Installs count={market?.installs} />
                 <ReadRepo />
 

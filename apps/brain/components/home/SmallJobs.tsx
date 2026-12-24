@@ -10,7 +10,7 @@ const JOBS = [
 /** Fyx: the built-in helper for everyday jobs, which uses no AI at all. Blue and round, as Fyx is everywhere. */
 export function SmallJobs() {
     return (
-        <section className="fyx" aria-labelledby="jobs-title">
+        <section id="small-jobs" className="fyx" aria-labelledby="jobs-title">
             <div className="fyx-ball" aria-hidden />
             <div className="wrap">
                 <Heading id="jobs-title" title="Small jobs use no AI at all" className="fyx-head">

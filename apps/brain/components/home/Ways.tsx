@@ -42,7 +42,7 @@ const WAYS: { id: WayId; tab: string; icon: IconName; address: string; note: str
 ];
 
 /** Where the windows pass like a deck of cards while the section is pinned. The same words as in home.css (.ways). */
-const DECK = '(min-width: 1024px) and (min-height: 620px) and (prefers-reduced-motion: no-preference)';
+const DECK = '(min-width: 1024px) and (min-height: 480px) and (prefers-reduced-motion: no-preference)';
 /** The part of the scroll the deck turns in; the rest is a moment on the last window before the page moves on. */
 const TURN = 0.92;
 

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightbus, the last ride home</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400..700&display=swap">
+<style>
+:root { --c1: #0c0f1f; --c2: #f4f3ff; --c3: #7cf5c4; --c4: #ff6f91; --c5: #2a3170; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--c1); color: var(--c2); font: 500 18px/1.45 'Space Grotesk', sans-serif; letter-spacing: -.01em; }
+a { color: inherit; text-decoration: none; }
+header { position: absolute; z-index: 2; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 22px clamp(20px, 4vw, 56px); font-weight: 700; }
+.go { display: inline-block; padding: 14px 24px; border-radius: 12px; background: var(--c3); color: var(--c1); font-weight: 700; }
+.hero { position: relative; min-height: min(100vh, 900px); display: grid; align-content: start; padding: 120px clamp(20px, 4vw, 56px) 0; overflow: hidden; }
+h1 { font-size: clamp(56px, 12.2vw, 196px); font-weight: 700; line-height: .84; letter-spacing: -.065em; }
+h1 span { display: block; }
+.hero p { max-width: 21em; margin: 30px 0 26px; font-size: 21px; }
+.road { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: auto; }
+.bus { animation: drive 7s cubic-bezier(.3, 0, .2, 1) both; }
+@keyframes drive { from { transform: translateX(-620px); } }
+.lamps { animation: lamps 1.4s linear infinite; }
+@keyframes lamps { to { transform: translateX(-240px); } }
+@media (prefers-reduced-motion: reduce) { .bus, .lamps { animation: none; } }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); }
+.steps section { min-height: 380px; display: flex; flex-direction: column; justify-content: space-between; padding: 34px clamp(20px, 2.6vw, 40px); }
+.steps section:nth-child(1) { background: var(--c3); color: var(--c1); } .steps section:nth-child(2) { background: var(--c5); } .steps section:nth-child(3) { background: var(--c4); color: var(--c1); }
+.steps b { font-size: clamp(80px, 11vw, 180px); line-height: .76; letter-spacing: -.08em; }
+.steps h2 { font-size: clamp(26px, 2.7vw, 42px); line-height: 1; letter-spacing: -.045em; }
+.steps p { margin-top: 12px; }
+@media (max-width: 760px) { .steps { grid-template-columns: 1fr; } .steps section { min-height: 280px; } }
+</style>
+</head>
+<body>
+<header><a href="#">Nightbus</a><a class="go" href="#how">Get the app</a></header>
+<section class="hero">
+  <h1 data-n="1"><span>The last</span><span>ride home</span></h1>
+  <p>Shared rides between midnight and five. You see who drives, who sits next to you, and when you arrive.</p>
+  <div><a class="go" href="#how">See tonight's stops</a></div>
+  <svg class="road" data-n="2" viewBox="0 0 1400 380" aria-hidden="true">
+    <circle cx="1180" cy="70" r="58" fill="var(--c2)"/><circle cx="1206" cy="56" r="52" fill="var(--c1)"/>
+    <path d="M0 300V190h90v-50h120v70h80V110h130v110h70v-60h140v70h90v-90h110v100h120v-50h90v70h110V150h130v90h120v60z" fill="var(--c5)"/>
+    <path d="M0 300h1400v80H0z" fill="#000"/><g class="lamps" stroke="var(--c4)" stroke-width="7"><path d="M20 340h110M260 340h110M500 340h110M740 340h110M980 340h110M1220 340h110M1460 340h110M1700 340h110"/></g>
+    <g class="bus"><rect x="560" y="150" width="440" height="160" rx="30" fill="var(--c3)"/><path d="M590 180h86v60h-86zM694 180h86v60h-86zM798 180h86v60h-86z" fill="var(--c1)"/><path d="M902 180h70a28 28 0 0 1 28 28v52h-98z" fill="var(--c2)"/><path d="M560 262h440v14H560z" fill="var(--c4)"/><circle cx="660" cy="312" r="34" fill="var(--c1)"/><circle cx="660" cy="312" r="14" fill="var(--c2)"/><circle cx="900" cy="312" r="34" fill="var(--c1)"/><circle cx="900" cy="312" r="14" fill="var(--c2)"/><path d="M1000 276l330 60h-330z" fill="var(--c2)" opacity=".2"/></g>
+  </svg>
+</section>
+<section class="steps" id="how" data-n="3">
+  <section><b>1</b><div><h2>Say where you are</h2><p>The nearest stop is never more than a street away.</p></div></section>
+  <section><b>2</b><div><h2>Watch it come</h2><p>The bus moves on your map. No guessing in the cold.</p></div></section>
+  <section><b>3</b><div><h2>Get home</h2><p>A friend can follow the ride until your door closes.</p></div></section>
+</section>
+</body>
+</html>

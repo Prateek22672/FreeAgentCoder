@@ -41,7 +41,7 @@ export function Cost() {
     );
 
     return (
-        <section className="cost" aria-labelledby="cost-title">
+        <section id="bill" className="cost" aria-labelledby="cost-title">
             <div ref={box} className="wrap cost-row">
                 <div className="cost-words">
                     <h2 id="cost-title" className="home-h2">

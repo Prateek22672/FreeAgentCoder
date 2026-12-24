@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late Set, a jazz night poster</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+:root { --c1: #f3e7d3; --c2: #14211b; --c3: #ff5a36; --c4: #f4b3c8; --c5: #1d6a4e; }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; display: grid; place-items: center; background: var(--c2); color: var(--c2); font-family: Archivo, sans-serif; }
+.poster { container-type: size; width: min(100vw, 75vh); aspect-ratio: 3 / 4; background: var(--c1); display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+.top { display: flex; justify-content: space-between; padding: 4cqw 4.5cqw 3cqw; font-size: 2.5cqw; font-weight: 650; line-height: 1.25; }
+.top p:last-child { text-align: right; }
+.shapes { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); }
+.shapes i { background: var(--b, transparent); position: relative; overflow: hidden; }
+.shapes i::before { content: ''; position: absolute; inset: 0; background: var(--f, transparent); border-radius: var(--r, 0); }
+.shapes i::after { content: ''; position: absolute; inset: 27%; border-radius: 50%; background: var(--d, transparent); }
+.name { padding: 3.2cqw 4.5cqw 4.4cqw; }
+.name h1 { font-size: 24.6cqw; font-weight: 880; font-stretch: 74%; line-height: .78; letter-spacing: -.035em; text-transform: uppercase; }
+.name h1 span { display: block; }
+.name div { display: flex; justify-content: space-between; align-items: end; margin-top: 3.4cqw; font-size: 2.5cqw; font-weight: 650; line-height: 1.25; }
+.name b { font-size: 5.6cqw; font-weight: 800; letter-spacing: -.03em; line-height: .95; color: var(--c3); }
+</style>
+</head>
+<body>
+<main class="poster">
+  <div class="top"><p>The Cellar Room<br>12 Harbour Lane</p><p>Four players<br>One long night</p></div>
+  <div class="shapes" data-n="1" aria-hidden="true">
+    <i style="--b:var(--c5);--f:var(--c4);--r:100% 0 0 0"></i><i style="--b:var(--c3);--f:var(--c1);--r:0 0 100% 0"></i><i style="--b:var(--c2);--f:var(--c3);--r:50%;--d:var(--c2)"></i><i style="--b:var(--c4);--f:var(--c5);--r:0 100% 0 0"></i>
+    <i style="--b:var(--c4);--f:var(--c2);--r:0 0 0 100%"></i><i style="--b:var(--c5);--f:var(--c3);--r:100% 0 0 0"></i><i style="--b:var(--c1);--f:var(--c5);--r:0 100% 100% 0"></i><i style="--b:var(--c3);--f:var(--c2);--r:0 0 100% 0"></i>
+    <i style="--b:var(--c3);--f:var(--c4);--r:50%;--d:var(--c5)"></i><i style="--b:var(--c2);--f:var(--c1);--r:0 0 100% 0"></i><i style="--b:var(--c4);--f:var(--c3);--r:100% 100% 0 0"></i><i style="--b:var(--c5);--f:var(--c1);--r:0 0 0 100%"></i>
+  </div>
+  <div class="name">
+    <h1 data-n="2"><span>Late</span><span>Set</span></h1>
+    <div data-n="3"><p><span>Doors at 9, music at 10</span><br><span>Free entry until ten</span></p><b>Fri 14 Aug</b></div>
+  </div>
+</main>
+</body>
+</html>

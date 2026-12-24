@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Big Idea, a post for social media</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+:root { --c1: #ffd21f; --c2: #111111; --c3: #ff4fa0; --c4: #ffffff; --c5: #2452ff; }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; display: grid; place-items: center; background: var(--c2); color: var(--c2); font-family: Archivo, sans-serif; }
+.post { position: relative; container-type: size; width: min(100vw, 80vh); aspect-ratio: 4 / 5; background: var(--c1); overflow: hidden; }
+h1 { position: absolute; inset: 5cqw 5cqw auto; font-size: 25.5cqw; font-weight: 900; font-stretch: 68%; line-height: .79; letter-spacing: -.04em; text-transform: uppercase; }
+h1 span { display: block; }
+.sticker { position: absolute; display: grid; place-items: center; text-align: center; font-weight: 800; font-stretch: 88%; line-height: .98; letter-spacing: -.02em; }
+.burst { right: 3cqw; top: 41cqh; width: 36cqw; aspect-ratio: 1; background: var(--c3); color: var(--c4); font-size: 5.6cqw; rotate: 12deg; clip-path: polygon(50% 0, 60% 13%, 75% 7%, 78% 22%, 93% 25%, 87% 40%, 100% 50%, 87% 60%, 93% 75%, 78% 78%, 75% 93%, 60% 87%, 50% 100%, 40% 87%, 25% 93%, 22% 78%, 7% 75%, 13% 60%, 0 50%, 13% 40%, 7% 25%, 22% 22%, 25% 7%, 40% 13%); }
+.tape { left: -4cqw; right: -4cqw; bottom: 15cqh; padding: 2.4cqw 0; background: var(--c5); color: var(--c4); font-size: 6.4cqw; font-stretch: 100%; rotate: -4deg; }
+.foot { position: absolute; inset: auto 5cqw 4.4cqw; display: flex; justify-content: space-between; font-size: 3.4cqw; font-weight: 700; }
+</style>
+</head>
+<body>
+<main class="post">
+  <h1 data-n="1"><span>Done</span><span>beats</span><span>perfect</span></h1>
+  <p class="sticker burst" data-n="2">Ship it today</p>
+  <p class="sticker tape" data-n="3">Then make it better tomorrow</p>
+  <p class="foot"><span>@yourname</span><span>Save this one</span></p>
+</main>
+</body>
+</html>

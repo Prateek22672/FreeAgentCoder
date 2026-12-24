@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow Pour, small-batch coffee</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap">
+<style>
+:root { --c1: #f6d9b8; --c2: #2b130a; --c3: #d8432a; --c4: #fff6ea; --c5: #7a2d17; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--c1); color: var(--c2); font: 500 18px/1.45 'Bricolage Grotesque', sans-serif; }
+a { color: inherit; text-decoration: none; }
+header { display: flex; align-items: center; gap: 28px; padding: 22px clamp(20px, 4vw, 56px); font-weight: 650; }
+header a:first-child { margin-right: auto; font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+.pill { padding: 12px 22px; border-radius: 99px; background: var(--c2); color: var(--c4); }
+.hero { position: relative; padding: 12px clamp(20px, 4vw, 56px) 0; overflow: hidden; }
+h1 { font-size: clamp(64px, 17.5vw, 290px); font-weight: 800; font-stretch: 78%; line-height: .8; letter-spacing: -.05em; }
+h1 span { display: block; } h1 span + span { text-align: right; }
+.cup { position: relative; display: block; width: min(74vw, 720px); margin: -9vw 0 0 auto; }
+.hero p { position: absolute; left: clamp(20px, 4vw, 56px); bottom: 48px; max-width: 210px; font-size: 19px; font-weight: 600; line-height: 1.3; }
+.steam path { stroke-dasharray: 60 240; animation: steam 4.5s linear infinite; }
+.steam path:nth-child(2) { animation-delay: -1.6s; } .steam path:nth-child(3) { animation-delay: -3s; }
+@keyframes steam { from { stroke-dashoffset: 300; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .steam path { animation: none; stroke-dasharray: none; } }
+.beans { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--c2); color: var(--c4); }
+.beans article { display: flex; flex-direction: column; justify-content: space-between; min-height: 420px; padding: 32px clamp(20px, 2.6vw, 40px); }
+.beans article:nth-child(1) { background: var(--c3); } .beans article:nth-child(2) { background: var(--c5); }
+.beans h2 { font-size: clamp(34px, 4.4vw, 68px); font-weight: 780; font-stretch: 82%; line-height: .92; letter-spacing: -.04em; }
+.beans dl { display: grid; grid-template-columns: 1fr auto; row-gap: 10px; font-weight: 600; }
+.beans dt { opacity: .72; } .beans dd { text-align: right; }
+.close { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 32px; padding: clamp(64px, 10vw, 140px) clamp(20px, 4vw, 56px); background: var(--c4); }
+.close h2 { max-width: 9em; font-size: clamp(42px, 7vw, 112px); font-weight: 800; font-stretch: 80%; line-height: .88; letter-spacing: -.045em; }
+@media (max-width: 760px) { header a:nth-child(2), header a:nth-child(3) { display: none; } .beans { grid-template-columns: 1fr; } .beans article { min-height: 300px; } .hero p { position: static; max-width: none; padding: 26px 0; } .cup { width: 100%; margin-top: 0; } }
+</style>
+</head>
+<body>
+<header><a href="#">Slow Pour</a><a href="#beans">Beans</a><a href="#visit">Visit</a><a class="pill" href="#beans">Order a bag</a></header>
+<section class="hero">
+  <h1 data-n="1"><span>Coffee</span><span>takes time</span></h1>
+  <svg class="cup" data-n="2" viewBox="0 0 720 470" role="img" aria-label="A cup of coffee">
+    <g class="steam" fill="none" stroke="var(--c4)" stroke-width="16" stroke-linecap="round"><path d="M250 150c-40-40 40-70 0-140"/><path d="M330 150c-40-40 40-70 0-140"/><path d="M410 150c-40-40 40-70 0-140"/></g>
+    <path d="M520 210h50a85 85 0 0 1 0 170h-70" fill="none" stroke="var(--c3)" stroke-width="42"/>
+    <path d="M120 170h420v110a190 190 0 0 1-190 190h-40a190 190 0 0 1-190-190z" fill="var(--c3)"/>
+    <path d="M120 170h420v32H120z" fill="var(--c5)"/>
+    <path d="M205 262a125 125 0 0 0 90 150" fill="none" stroke="var(--c1)" stroke-width="16" stroke-linecap="round"/>
+  </svg>
+  <p>Roasted on Mondays, in batches small enough to taste one by one.</p>
+</section>
+<section class="beans" id="beans" data-n="3">
+  <article><h2>Morning Bell</h2><dl><dt>Tastes of</dt><dd>orange, honey</dd><dt>Best as</dt><dd>filter</dd><dt>250 g</dt><dd>$14</dd></dl></article>
+  <article><h2>Long Table</h2><dl><dt>Tastes of</dt><dd>cocoa, fig</dd><dt>Best as</dt><dd>espresso</dd><dt>250 g</dt><dd>$13</dd></dl></article>
+  <article><h2>Quiet Hours</h2><dl><dt>Tastes of</dt><dd>caramel, malt</dd><dt>Best as</dt><dd>decaf, any way</dd><dt>250 g</dt><dd>$15</dd></dl></article>
+</section>
+<section class="close" id="visit"><h2>Come in while it is still warm</h2><p><span>Open every day, 7 to 4</span><br><span>18 Mill Street</span><br><br><a class="pill" href="#beans">Order a bag</a></p></section>
+</body>
+</html>

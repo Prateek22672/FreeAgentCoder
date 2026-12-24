@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Hour, a focus timer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300..800&family=Figtree:wght@500..700&display=swap">
+<style>
+:root { --c1: #ffd1c2; --c2: #2a0f2e; --c3: #ff4b2b; --c4: #fff3ec; --c5: #a63bd1; }
+* { box-sizing: border-box; margin: 0; }
+body { position: relative; min-height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; padding: clamp(20px, 4vmin, 44px); background: var(--c1); color: var(--c2); font: 600 17px/1.35 Figtree, sans-serif; }
+.sun { position: absolute; z-index: -1; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax; border-radius: 50%; background: radial-gradient(circle, var(--c3) 0 22%, color-mix(in srgb, var(--c3) 62%, var(--c1)) 22.1% 33%, color-mix(in srgb, var(--c3) 28%, var(--c1)) 33.1% 45%, transparent 45.1%); transform: scale(calc(.34 + var(--done, 0) * .86)); transition: transform 1s linear; }
+header { display: flex; justify-content: space-between; align-items: center; }
+header b { font: 700 18px/1 Unbounded, sans-serif; letter-spacing: -.03em; }
+main { display: grid; place-content: center; justify-items: center; text-align: center; gap: 18px; }
+time { font: 600 clamp(72px, 21vmin, 220px)/.9 Unbounded, sans-serif; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
+main input { width: min(84vw, 520px); border: 0; background: none; color: inherit; font: inherit; font-size: 21px; text-align: center; outline: none; }
+main input::placeholder { color: inherit; opacity: .75; }
+footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+button { min-height: 54px; padding: 0 26px; border: 0; border-radius: 99px; background: var(--c4); color: var(--c2); font: inherit; font-weight: 700; cursor: pointer; transition: transform .2s; }
+button:hover { transform: translateY(-2px); }
+#go { min-width: 170px; background: var(--c2); color: var(--c4); }
+button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--c2); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--c2); outline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="sun" data-n="1"></div>
+<header><b>Deep Hour</b><span id="count">No rounds yet</span></header>
+<main><time data-n="2" id="clock">25:00</time><input aria-label="What you are working on" placeholder="What are you working on?"></main>
+<footer data-n="3"><button type="button" data-min="15">15 min</button><button type="button" data-min="25" aria-pressed="true">25 min</button><button type="button" id="go">Start</button><button type="button" data-min="50">50 min</button></footer>
+<script>
+let total = 25 * 60, left = total, timer, rounds = 0;
+const $ = (id) => document.getElementById(id);
+const draw = () => { $('clock').textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); document.querySelector('.sun').style.setProperty('--done', 1 - left / total); };
+const stop = () => { clearInterval(timer); timer = 0; $('go').textContent = left && left < total ? 'Carry on' : 'Start'; };
+$('go').onclick = () => {
+  if (timer) return stop();
+  if (!left) left = total;
+  $('go').textContent = 'Pause';
+  timer = setInterval(() => { left--; if (!left) { rounds++; $('count').textContent = rounds + (rounds === 1 ? ' round done' : ' rounds done'); stop(); } draw(); }, 1000);
+};
+document.querySelectorAll('[data-min]').forEach((b) => { b.onclick = () => { total = left = b.dataset.min * 60; document.querySelectorAll('[data-min]').forEach((x) => x.setAttribute('aria-pressed', x === b)); stop(); draw(); }; });
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your Name, pictures and film</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400..600&display=swap">
+<style>
+:root { --c1: #ecebe4; --c2: #1a1b18; --c3: #b9c25a; --c4: #d9a48f; --c5: #39503f; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--c1); color: var(--c2); font: 450 16px/1.5 'Instrument Sans', sans-serif; padding: 0 clamp(18px, 3vw, 44px); }
+a { color: inherit; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+header { display: flex; justify-content: space-between; padding: 24px 0; }
+header nav { display: flex; gap: 24px; }
+h1 { padding: 5vw 0 4vw; font: 400 clamp(60px, 13.5vw, 230px)/.84 'Instrument Serif', serif; letter-spacing: -.035em; }
+h1 span { display: block; } h1 span + span { font-style: italic; padding-left: 1.1em; }
+.work { display: grid; grid-template-columns: repeat(12, 1fr); gap: clamp(14px, 2vw, 28px); }
+figure { grid-column: span 5; } figure:nth-child(1) { grid-column: span 7; } figure:nth-child(4) { grid-column: span 7; }
+figure:nth-child(2) { margin-top: 12vw; } figure:nth-child(3) { margin-top: -6vw; }
+figure svg { display: block; width: 100%; height: auto; }
+figcaption { display: flex; justify-content: space-between; padding: 12px 0 28px; }
+figcaption b { font: italic 400 26px/1 'Instrument Serif', serif; }
+footer { display: grid; grid-template-columns: 7fr 5fr; gap: 28px; align-items: end; padding: 10vw 0 40px; }
+footer h2 { font: 400 clamp(44px, 7.4vw, 124px)/.92 'Instrument Serif', serif; letter-spacing: -.03em; }
+footer p { max-width: 32ch; }
+@media (max-width: 700px) { figure, figure:nth-child(n) { grid-column: 1 / -1; margin-top: 0; } footer { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><b>Your Name</b><nav><a href="#work">Work</a><a href="#hello">Contact</a></nav></header>
+<h1 data-n="1"><span>Quiet places,</span><span>loud light</span></h1>
+<section class="work" id="work" data-n="2">
+  <figure><svg viewBox="0 0 700 470"><path fill="var(--c4)" d="M0 0h700v470H0z"/><circle cx="470" cy="180" r="96" fill="var(--c1)"/><path fill="var(--c5)" d="M0 330 190 190l130 110 120-70 260 170v70H0z"/><path fill="var(--c2)" d="M0 400l240-60 200 60 260-40v110H0z"/></svg><figcaption><b>First light</b><span>Hills, 2026</span></figcaption></figure>
+  <figure><svg viewBox="0 0 500 620"><path fill="var(--c5)" d="M0 0h500v620H0z"/><path fill="var(--c3)" d="M250 90c120 90 120 260 0 440-120-180-120-350 0-440z"/><path stroke="var(--c5)" stroke-width="7" fill="none" d="M250 130v390M250 240l72-52M250 310l84-60M250 380l68-50M250 240l-72-52M250 310l-84-60M250 380l-68-50"/></svg><figcaption><b>One leaf</b><span>Garden, 2026</span></figcaption></figure>
+  <figure><svg viewBox="0 0 500 500"><path fill="var(--c2)" d="M0 0h500v500H0z"/><path fill="var(--c4)" d="M90 500V210a160 160 0 0 1 320 0v290z"/><path fill="var(--c1)" d="M170 500V240a80 80 0 0 1 160 0v260z"/><path fill="var(--c3)" d="M170 420h160v80H170z"/></svg><figcaption><b>The doorway</b><span>Old town, 2025</span></figcaption></figure>
+  <figure><svg viewBox="0 0 700 500"><path fill="var(--c3)" d="M0 0h700v500H0z"/><path fill="var(--c1)" d="M0 290c120-50 230 50 350 0s230 50 350 0v210H0z"/><path fill="var(--c5)" d="M0 360c120-50 230 50 350 0s230 50 350 0v140H0z"/><path fill="var(--c2)" d="M300 270h120l-26 40h-70zM356 120v140h-84z"/></svg><figcaption><b>Out past the wall</b><span>Harbour, 2025</span></figcaption></figure>
+</section>
+<footer id="hello" data-n="3"><h2>Have a place in mind?</h2><p><span>I take on a few projects each season: homes, hotels and small films.</span><br><br><a href="mailto:you@example.com">you@example.com</a></p></footer>
+</body>
+</html>

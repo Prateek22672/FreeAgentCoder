@@ -41,7 +41,7 @@ export function Hero({ installs }: { installs?: number }) {
     );
 
     return (
-        <section ref={host} className="hero" aria-labelledby="hero-title">
+        <section ref={host} id="top" className="hero" aria-labelledby="hero-title">
             <div ref={pin} className="hero-pin">
                 <h1 id="hero-title">
                     <span>The free AI </span>
@@ -91,6 +91,13 @@ export function Hero({ installs }: { installs?: number }) {
                         <path d="M21 21H8v-4h9V8h4z" />
                     </svg>
                 </DemoPlayer>
+                {/* In the logo's own empty corner. */}
+                <p className="hero-hint" aria-hidden>
+                    Scroll to open it
+                    <svg viewBox="0 0 16 16" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M8 2.5v11M3.5 9 8 13.5 12.5 9" />
+                    </svg>
+                </p>
             </div>
         </section>
     );
