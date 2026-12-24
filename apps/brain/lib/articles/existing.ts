@@ -9,7 +9,9 @@ export type Block =
   | { type: 'ul'; items: string[] }
   | { type: 'ol'; items: string[] }
   | { type: 'table'; headers: string[]; rows: string[][] }
-  | { type: 'callout'; text: string };
+  | { type: 'callout'; text: string }
+  /** OpenRouter's free models, read from OpenRouter when the page is made (lib/openrouterFree.ts). */
+  | { type: 'free-models' };
 
 export interface Article {
   slug: string;
@@ -19,6 +21,8 @@ export interface Article {
   description: string;
   h1: string;
   dek: string;
+  /** The day it first went up, when known. */
+  published?: string;
   updated: string;
   blocks: Block[];
   faq: { q: string; a: string }[];
@@ -35,7 +39,7 @@ export const COPILOT_ALTERNATIVE: Article = {
   slug: 'free-copilot-alternative',
   title: 'A Free GitHub Copilot Alternative for VS Code',
   description:
-    'Want a free alternative to GitHub Copilot? FreeAgentCoder is a free, open-source AI coding agent for VS Code that runs on your own free Gemini, Groq, NVIDIA or OpenRouter API key. No subscription.',
+    'A free GitHub Copilot alternative for VS Code: an open-source agent that edits, runs and tests your code on free Gemini, Groq, NVIDIA or OpenRouter keys.',
   h1: 'A free alternative to GitHub Copilot',
   dek: "GitHub Copilot's free tier has monthly limits, and more means a subscription. FreeAgentCoder is free, open source, and runs on API keys you can get for free in about a minute.",
   updated: '2026-09-22',
@@ -75,52 +79,14 @@ export const COPILOT_ALTERNATIVE: Article = {
   ],
 };
 
-export const GEMINI_API_VSCODE: Article = {
-  slug: 'gemini-api-key-vscode',
-  title: 'Free Gemini API Key in VS Code: Setup Guide',
-  description:
-    'How to get a free Google Gemini API key and use it for AI coding in VS Code with FreeAgentCoder — a free agent with a 1M-token context window, no subscription.',
-  h1: 'Use a free Gemini API key for AI coding in VS Code',
-  dek: "Google's Gemini API has a genuinely useful free tier with a 1M-token context window — enough to hand an agent your whole project. Here's how to get a key and put it to work.",
-  updated: '2026-09-16',
-  blocks: [
-    h2('Get a free Gemini API key'),
-    ol([
-      'Go to aistudio.google.com/apikey and sign in with a Google account.',
-      'Click "Create API key" and choose or create a Google Cloud project (no billing needed for the free tier).',
-      'Copy the key it generates. It looks like AIza… — keep it private, the same as a password.',
-    ]),
-    h2('Add it to FreeAgentCoder'),
-    ol([
-      'Install FreeAgentCoder from the VS Code Marketplace.',
-      'Open Settings → API Keys → Add API key, choose Gemini, and paste the key.',
-      "It's checked with Google immediately and, once valid, encrypted in VS Code's Secret Storage on your device — never uploaded anywhere else.",
-    ]),
-    h2('Why Gemini is worth having in the mix'),
-    ul([
-      "A 1M-token context window — large enough to include most of a real project's relevant files in one request, which is why FreeAgentCoder routes complex, multi-file tasks to it by default.",
-      "A daily request quota rather than a tight per-minute one, so it holds up over a longer task.",
-      "Doesn't publish rate-limit headers the way Groq does, so FreeAgentCoder tracks your Gemini usage locally instead.",
-    ]),
-    callout('Free-tier limits change over time — check ai.google.dev/pricing for the current numbers before relying on an exact figure.'),
-    h2('Pair it with a fast key'),
-    p('Gemini is strong for large, complex work but not the fastest for quick questions. Add a Groq key too — FreeAgentCoder sends short questions and small edits there, and saves Gemini for builds, debugging and multi-file changes. That combination, entirely free, covers most day-to-day coding.'),
-  ],
-  faq: [
-    { q: 'Does the free Gemini API key expire?', a: "Keys don't expire on their own, but Google can rotate or revoke a key you regenerate. If FreeAgentCoder reports a key as invalid, create a new one and swap it in Settings → API Keys." },
-    { q: 'Is the free tier enough for real projects?', a: "For most individual work, yes. Its daily request quota and 1M-token context handle large multi-file tasks well. If you hit the ceiling, add a second Gemini key or a key from another provider — FreeAgentCoder switches over automatically." },
-    { q: 'Does Google see my code?', a: "Your code goes directly from your editor to Google's API when you use a Gemini key, the same as any app using that API. Check Google's Gemini API terms for its current data-use policy before working on sensitive code." },
-  ],
-};
-
 export const BEST_FREE_AI_CODING: Article = {
   slug: 'best-free-ai-for-coding',
   title: 'Groq vs Cerebras vs Gemini: Best Free AI for Coding',
   description:
-    'A comparison of the free AI APIs worth using for coding in 2026: Gemini, Groq, Cerebras, Mistral and OpenRouter — speed, context size, limits, and which to pick.',
+    'The free AI APIs worth using for coding in 2026, compared: Gemini, Groq, NVIDIA and OpenRouter, with speed, context, limits, and which to pick for each task.',
   h1: 'Groq vs Cerebras vs Gemini: the best free AI APIs for coding',
   dek: "There isn't one best free model for coding — there's a best one for each kind of task. Here's how the free tiers actually differ, and why using more than one at once beats picking just one.",
-  updated: '2026-09-16',
+  updated: '2026-12-24',
   blocks: [
     table(
       ['Provider', 'Best at', 'Watch out for'],
@@ -128,7 +94,8 @@ export const BEST_FREE_AI_CODING: Article = {
         ['Gemini', 'Large, complex, multi-file work — 1M-token context', "Daily quota; doesn't report rate-limit headers"],
         ['Groq', 'Very fast answers to quick questions and small edits', 'Small per-minute token limit'],
         ['Cerebras', 'Fast, but no longer free: $5 trial, card required, 30 days', 'Per-minute request limit'],
-        ['Mistral', 'Optional, and not free for most', 'Its free plan works only after a phone check, allows about 1 request a second and may train on your requests'],
+        ['Mistral', 'Strong models, but a paid API', 'Its free plan works only in its own web console, so a key needs billing'],
+        ['NVIDIA', 'Large open models for longer tasks', 'For testing and prototypes only; models are added and removed often'],
         ['OpenRouter', 'Free models from several model makers behind one key', 'Daily request limit; quality varies by which free model is available'],
       ],
     ),
@@ -152,4 +119,4 @@ export const BEST_FREE_AI_CODING: Article = {
   ],
 };
 
-export const EXISTING_ARTICLES = [COPILOT_ALTERNATIVE, GEMINI_API_VSCODE, BEST_FREE_AI_CODING];
+export const EXISTING_ARTICLES = [COPILOT_ALTERNATIVE, BEST_FREE_AI_CODING];

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { ARTICLES } from '@/lib/articles';
+import { ARTICLES, lastChanged } from '@/lib/articles';
 import { SITE_URL } from '@/lib/site';
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -10,10 +10,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
         priority: 0.8,
     }));
     return [
-        { url: SITE_URL, lastModified: new Date(), changeFrequency: 'weekly', priority: 1 },
-        { url: `${SITE_URL}/fyxable`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.9 },
-        { url: `${SITE_URL}/install`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.8 },
-        { url: `${SITE_URL}/privacy`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.3 },
+        // A date only where it is true. "Changed today" on every deploy teaches Google to ignore the dates here.
+        { url: SITE_URL, lastModified: new Date(lastChanged()), changeFrequency: 'weekly', priority: 1 },
+        { url: `${SITE_URL}/guides`, lastModified: new Date(lastChanged()), changeFrequency: 'weekly', priority: 0.9 },
+        { url: `${SITE_URL}/fyxable`, changeFrequency: 'weekly', priority: 0.9 },
+        { url: `${SITE_URL}/install`, changeFrequency: 'monthly', priority: 0.8 },
+        { url: `${SITE_URL}/privacy`, changeFrequency: 'yearly', priority: 0.3 },
         ...guides,
     ];
 }

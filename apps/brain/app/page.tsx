@@ -78,7 +78,7 @@ const FOOTER: { title: string; links: { label: string; href: string; external?: 
             { label: 'Free API limits', href: '/free-ai-api-limits' },
             { label: 'Leave Lovable', href: '/move-off-lovable-keep-building-free' },
             { label: 'VS Code agent', href: '/free-ai-coding-agent-vscode' },
-            { label: 'All guides', href: '#guides' },
+            { label: 'All guides', href: '/guides' },
         ],
     },
     {
@@ -156,7 +156,12 @@ export default async function Home() {
 
                     <section id="guides" data-frame className="mx-auto max-w-4xl scroll-mt-24 px-5 pb-28 pt-6 sm:px-8">
                         <h2 className="font-mono text-[11px] uppercase tracking-[0.22em] text-white/50">Guides</h2>
-                        <p className="mt-3 text-[15px] text-white/60">Honest answers before you switch, one page each.</p>
+                        <p className="mt-3 text-[15px] text-white/60">
+                            Honest answers before you switch, one page each.{' '}
+                            <a href="/guides" className="text-white/85 underline underline-offset-4 hover:text-white">
+                                See them by topic
+                            </a>
+                        </p>
                         {/* Plain links on purpose: real page loads, so each guide stays its own indexable page. */}
                         <ul className="mt-6 grid gap-x-8 sm:grid-cols-2">
                             {ARTICLES.map((article) => (

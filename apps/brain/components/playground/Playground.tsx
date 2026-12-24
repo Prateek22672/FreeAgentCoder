@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import { Icon } from '@/components/icons';
 import { KeyPanel } from '@/components/KeyPanel';
@@ -186,7 +186,8 @@ function IdlePreview({ canRun, onRun }: { canRun: boolean; onRun: () => void }) 
     );
 }
 
-export function Playground() {
+/** `children` is the page's own text about Fyxable: below the first screen while someone is choosing what to make, and gone once they are building. */
+export function Playground({ children }: { children?: ReactNode }) {
     const [project, setProject] = useState<Project>();
     const [turns, setTurns] = useState<Turn[]>([]);
     const [ready, setReady] = useState(false);
@@ -309,31 +310,44 @@ export function Playground() {
         }
     }, [project, busy, send]);
 
-    if (!ready) return <div className="h-dvh bg-bg" />;
+    if (!ready) {
+        return (
+            <div className="bg-bg">
+                <div className="h-dvh">
+                    {/* The first screen brings its own heading once it is ready; until then, and for a reader without JavaScript, this is the page's. */}
+                    <h1 className="sr-only">Fyxable: build an app in your browser</h1>
+                </div>
+                {children}
+            </div>
+        );
+    }
 
     if (!project) {
         return (
-            <Onboard
-                idea={idea}
-                onStart={(brief) => {
-                    const starter = starterById(starterFor(brief)) ?? STARTERS[0]!;
-                    pendingRequest.current = firstRequest(brief);
-                    setTurns([]);
-                    setView('chat');
-                    setProject({ name: brief.idea.slice(0, 40) || starter.name, files: { ...starter.files }, brief });
-                }}
-                onImport={(imported) => {
-                    const names = Object.keys(imported.files);
-                    setTurns([{ role: 'assistant', content: describeImport(imported), model: 'Project Brain' }]);
-                    setView('chat');
-                    setProject({
-                        name: imported.name,
-                        files: imported.files,
-                        brief: { goal: 'improve', idea: `${imported.name}, imported from GitHub` },
-                        active: imported.map.important.find((p) => p in imported.files) ?? names.find((p) => /README/i.test(p)) ?? names[0],
-                    });
-                }}
-            />
+            <>
+                <Onboard
+                    idea={idea}
+                    onStart={(brief) => {
+                        const starter = starterById(starterFor(brief)) ?? STARTERS[0]!;
+                        pendingRequest.current = firstRequest(brief);
+                        setTurns([]);
+                        setView('chat');
+                        setProject({ name: brief.idea.slice(0, 40) || starter.name, files: { ...starter.files }, brief });
+                    }}
+                    onImport={(imported) => {
+                        const names = Object.keys(imported.files);
+                        setTurns([{ role: 'assistant', content: describeImport(imported), model: 'Project Brain' }]);
+                        setView('chat');
+                        setProject({
+                            name: imported.name,
+                            files: imported.files,
+                            brief: { goal: 'improve', idea: `${imported.name}, imported from GitHub` },
+                            active: imported.map.important.find((p) => p in imported.files) ?? names.find((p) => /README/i.test(p)) ?? names[0],
+                        });
+                    }}
+                />
+                {children}
+            </>
         );
     }
 

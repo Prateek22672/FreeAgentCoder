@@ -5,7 +5,7 @@ import { Logo } from '@/components/Logo';
 import { canonical } from '@/lib/site';
 
 export const metadata: Metadata = {
-    title: 'Privacy policy · FreeAgentCoder and Fyx',
+    title: { absolute: 'Privacy policy · FreeAgentCoder and Fyx' },
     description: 'What FreeAgentCoder and its desktop sidekick Fyx keep on your computer, what they send, what is never collected, and how long anything is kept.',
     alternates: { canonical: canonical('/privacy') },
 };

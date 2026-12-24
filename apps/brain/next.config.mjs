@@ -12,6 +12,8 @@ const nextConfig = {
     return [
       { source: '/playground', destination: '/fyxable', permanent: true },
       { source: '/admin/lab', destination: '/admin/testing', permanent: false },
+      // Two guides answered the same Gemini search and competed with each other; now there is one.
+      { source: '/gemini-api-key-vscode', destination: '/free-gemini-api-key-vs-code', permanent: true },
     ];
   },
   async headers() {

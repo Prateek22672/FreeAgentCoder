@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { StructuredData, faqPage, graph, organization, website } from '@/components/StructuredData';
 import { Icon } from '@/components/icons';
-import { ARTICLES, articleBySlug, type Block } from '@/lib/articles';
+import { ARTICLES, articleBySlug, headingId, relatedTo, type Block } from '@/lib/articles';
+import { contextWords, readFreeModels } from '@/lib/openrouterFree';
 import { InstallLink } from '@/components/InstallLink';
-import { SITE_URL, canonical } from '@/lib/site';
+import { PRODUCT, SITE_URL, canonical } from '@/lib/site';
 import { Logo } from '@/components/Logo';
 
 type Params = Promise<{ slug: string }>;
@@ -22,11 +23,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     const article = articleBySlug(slug);
     if (!article) return {};
     const url = canonical(`/${article.slug}`);
+    // The site adds " · FreeAgentCoder" to every title. On a long one that only pushes the end out of the search result.
+    const long = `${article.title} · ${PRODUCT}`.length > 60;
     return {
-        title: article.title,
+        title: long ? { absolute: article.title } : article.title,
         description: article.description,
         alternates: { canonical: `/${article.slug}` },
-        openGraph: { type: 'article', title: article.title, description: article.description, url, modifiedTime: article.updated },
+        openGraph: { type: 'article', title: article.title, description: article.description, url, publishedTime: article.published, modifiedTime: article.updated },
         twitter: { card: 'summary_large_image', title: article.title, description: article.description },
     };
 }
@@ -75,12 +78,39 @@ function Rich({ text }: { text: string }) {
     return <>{parts}</>;
 }
 
+const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** OpenRouter's free models that can code, as OpenRouter lists them on the day the page is made. */
+async function FreeModels() {
+    const { models, readOn } = await readFreeModels();
+    return (
+        <>
+            <Content
+                block={{
+                    type: 'table',
+                    headers: ['Model', 'ID to copy', 'Context', 'Reads images', 'Added'],
+                    rows: models.map((m) => [m.name, `\`${m.id}\``, contextWords(m.context), m.images ? 'Yes' : 'No', longDate(m.added)]),
+                }}
+            />
+            <p className="mt-2 text-[13px] text-faint">
+                {models.length} models, read from OpenRouter on {longDate(readOn)}. Only free models that support tools are shown.
+            </p>
+        </>
+    );
+}
+
 function Content({ block }: { block: Block }) {
     switch (block.type) {
         case 'p':
             return <p className="mt-4 text-[15px] leading-relaxed text-muted"><Rich text={block.text} /></p>;
         case 'h2':
-            return <h2 className="mt-10 font-display text-xl font-semibold tracking-tight text-fg">{block.text}</h2>;
+            return (
+                <h2 id={headingId(block.text)} className="mt-10 scroll-mt-6 font-display text-xl font-semibold tracking-tight text-fg">
+                    {block.text}
+                </h2>
+            );
+        case 'free-models':
+            return <FreeModels />;
         case 'ul':
             return (
                 <ul className="mt-4 space-y-2">
@@ -143,7 +173,8 @@ export default async function ArticlePage({ params }: { params: Params }) {
     const { slug } = await params;
     const article = articleBySlug(slug);
     if (!article) notFound();
-    const others = ARTICLES.filter((a) => a.slug !== article.slug).slice(0, 4);
+    const others = relatedTo(article.slug);
+    const sections = article.blocks.flatMap((block) => (block.type === 'h2' ? [block.text] : []));
     const url = canonical(`/${article.slug}`);
 
     return (
@@ -157,7 +188,10 @@ export default async function ArticlePage({ params }: { params: Params }) {
                         '@id': `${url}#article`,
                         headline: article.h1,
                         description: article.description,
+                        ...(article.published ? { datePublished: article.published } : {}),
                         dateModified: article.updated,
+                        image: `${url}/opengraph-image`,
+                        author: { '@id': `${SITE_URL}/#organization` },
                         mainEntityOfPage: url,
                         publisher: { '@id': `${SITE_URL}/#organization` },
                         inLanguage: 'en',
@@ -167,7 +201,8 @@ export default async function ArticlePage({ params }: { params: Params }) {
                         '@type': 'BreadcrumbList',
                         itemListElement: [
                             { '@type': 'ListItem', position: 1, name: 'FreeAgentCoder', item: SITE_URL },
-                            { '@type': 'ListItem', position: 2, name: article.h1, item: url },
+                            { '@type': 'ListItem', position: 2, name: 'Guides', item: canonical('/guides') },
+                            { '@type': 'ListItem', position: 3, name: article.h1, item: url },
                         ],
                     },
                 ])}
@@ -181,10 +216,27 @@ export default async function ArticlePage({ params }: { params: Params }) {
             </header>
 
             <article className="pt-10">
-                <p className="text-[12px] font-semibold uppercase tracking-wider text-accent">Guide</p>
+                <Link href="/guides" className="text-[12px] font-semibold uppercase tracking-wider text-accent hover:underline">
+                    Guides
+                </Link>
                 <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl" style={{ viewTransitionName: `guide-${article.slug}` }}>{article.h1}</h1>
                 <p className="mt-4 text-lg leading-relaxed text-muted">{article.dek}</p>
-                <p className="mt-3 text-[12.5px] text-faint">Updated {new Date(article.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                <p className="mt-3 text-[12.5px] text-faint">Updated {longDate(article.updated)}</p>
+
+                {sections.length > 3 && (
+                    <nav aria-label="On this page" className="mt-6 rounded-lg border border-line bg-panel px-4 py-3.5">
+                        <p className="text-[13px] font-medium text-fg">On this page</p>
+                        <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-[14px] sm:grid-cols-2">
+                            {sections.map((text) => (
+                                <li key={text}>
+                                    <a href={`#${headingId(text)}`} className="text-muted hover:text-accent">
+                                        {text}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </nav>
+                )}
 
                 {article.blocks.map((block, i) => (
                     <Content key={i} block={block} />
@@ -216,7 +268,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
                 </section>
 
                 <nav className="mt-12" aria-label="More guides">
-                    <h2 className="text-[12px] font-semibold uppercase tracking-wider text-faint">More guides</h2>
+                    <h2 className="text-[12px] font-semibold uppercase tracking-wider text-faint">Read next</h2>
                     <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                         {others.map((other) => (
                             <li key={other.slug}>
@@ -227,6 +279,9 @@ export default async function ArticlePage({ params }: { params: Params }) {
                             </li>
                         ))}
                     </ul>
+                    <Link href="/guides" className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-accent hover:underline">
+                        All guides <Icon name="arrowRight" size={14} />
+                    </Link>
                 </nav>
             </article>
         </main>

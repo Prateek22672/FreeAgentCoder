@@ -23,15 +23,17 @@ const callout = (text: string): Block => ({ type: 'callout', text });
 
 /** Everything below was read from the provider's own pages on this date. */
 export const CHECKED = '2026-09-30';
+/** NVIDIA and OpenRouter were read again on this date; the rest of the page still stands on CHECKED. */
+export const RECHECKED = '2026-12-24';
 
 export const FREE_API_LIMITS: Article = {
     slug: 'free-ai-api-limits',
     title: 'Free AI API Limits in 2026: What Each Provider Really Gives',
     description:
-        'Free tier limits for Gemini, Groq, Cerebras, Mistral, OpenRouter and more — taken from each provider’s own documentation, dated, with “not published” where nothing is published.',
+        'Free tier limits for Gemini, Groq, OpenRouter, NVIDIA, Mistral and more, read from each provider’s own pages and dated, with “not published” where nothing is.',
     h1: 'Free AI API limits: what each provider actually gives you',
-    dek: `Checked against the providers' own documentation on ${CHECKED}. Where a provider publishes no number, this page says so instead of inventing one — which is most of the difference between it and everything else you will find.`,
-    updated: CHECKED,
+    dek: `Checked against the providers' own documentation on ${CHECKED}; NVIDIA and OpenRouter again on ${RECHECKED}. Where a provider publishes no number, this page says so instead of inventing one — which is most of the difference between it and everything else you will find.`,
+    updated: RECHECKED,
     blocks: [
         p(
             'Every comparison of free AI API tiers has the same problem: the numbers move, and almost nobody rechecks them. Worse, several providers have stopped publishing limits altogether in the last year, so articles quoting confident figures are quoting figures that no longer exist anywhere official.',
@@ -49,7 +51,7 @@ export const FREE_API_LIMITS: Article = {
                 ['Cohere', 'Trial key', 'No', 'Command A+', '128,000', '1,000 a month', 'Yes'],
                 ['SambaNova', 'Yes', 'No', 'DeepSeek-V3.2', 'Not published', '20', 'Not published'],
                 ['Cerebras', '**Trial only**', '**Yes**', 'openai/gpt-oss-120b', '65,536 on trial', 'Not published', 'Yes, 2 images'],
-                ['NVIDIA NIM', 'Trial', 'Not published', 'Not published', 'Not published', 'Not published', 'Not published'],
+                ['NVIDIA NIM', 'For testing only', 'No', 'Nemotron 3.5 Super', 'Varies', 'Counted per minute', 'Some models'],
                 ['Z.ai / GLM', 'Some models', 'Not published', 'GLM-4.7-Flash', 'Not published', 'Not published', 'Yes'],
                 ['Together AI', 'No', '—', 'One model at $0', '262,144', 'Not published', 'No'],
                 ['DeepSeek', 'No', 'Yes', '—', '—', '—', '—'],
@@ -109,7 +111,7 @@ export const FREE_API_LIMITS: Article = {
         ul([
             'Models with an ID ending `:free` cost nothing. 20 requests a minute.',
             '**50 requests a day** — unless you have ever bought $10 of credits, which permanently raises it to **1,000 a day**. It is a lifetime threshold, not a balance, so a single $10 top-up years ago still counts.',
-            'Which models are free changes; there is no fixed catalogue.',
+            'Which models are free changes; there is no fixed catalogue. We keep a [live list of the ones that can code](/openrouter-free-models-for-coding).',
             'Check the live page: [OpenRouter limits](https://openrouter.ai/docs/api_reference/limits). [Get a free OpenRouter key](/go/openrouter).',
         ]),
 
@@ -136,7 +138,7 @@ export const FREE_API_LIMITS: Article = {
             '**GitHub Models** — fully retired on 30 July 2026. The playground, the catalogue, the inference API and bring-your-own-key are all gone.',
             '**DeepSeek** — no free tier, no trial. Pay per token only, though it is inexpensive and halves its prices off-peak.',
             '**Together AI** — no free tier, and it deliberately publishes no fixed limits. One model currently sits at $0.',
-            '**NVIDIA NIM** — free for prototyping, genuinely, but no numeric limit is published anywhere in NVIDIA’s documentation. The figures you will see quoted come from forum posts.',
+            '**NVIDIA NIM** — free for testing and prototypes, but its trial terms do not allow production use, so it is not a free tier for a product. The limit is counted per minute and shown in your account; "up to 40 a minute" is the figure widely quoted from its help text. Setup and errors: [NVIDIA NIM in VS Code](/nvidia-nim-vs-code).',
             '**Z.ai / GLM** — three models are priced at zero, but watch the naming: GLM-5.3-**Flash** is *not* free despite the name, while GLM-4.7-Flash is.',
         ]),
 
@@ -168,7 +170,7 @@ export const FREE_API_LIMITS: Article = {
         },
         {
             q: 'Do any of these need a credit card?',
-            a: 'Gemini, Groq, OpenRouter, Cohere and SambaNova do not. The Mistral API needs billing: its free plan works only in its own console. Cerebras, DeepSeek and Together AI do. For Z.ai and NVIDIA it is not published.',
+            a: 'Gemini, Groq, OpenRouter, Cohere and SambaNova do not. The Mistral API needs billing: its free plan works only in its own console. Cerebras, DeepSeek and Together AI do. NVIDIA does not ask for one to create a key. For Z.ai it is not published.',
         },
         {
             q: 'Will my code be used to train their models?',
