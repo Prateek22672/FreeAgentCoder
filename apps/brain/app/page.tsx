@@ -1,5 +1,6 @@
 import { Logo } from '@/components/Logo';
 import type { IconName } from '@/components/icons';
+import { AnnounceBar } from '@/components/landing/cinema/AnnounceBar';
 import { Beyond } from '@/components/landing/cinema/Beyond';
 import { Carousel } from '@/components/landing/cinema/Carousel';
 import { ChromeStar } from '@/components/landing/cinema/ChromeStar';
@@ -10,12 +11,13 @@ import { PillNav } from '@/components/landing/cinema/PillNav';
 import { PanelFlight } from '@/components/landing/cinema/PanelFlight';
 import { FloatingStart, ScrollFrames, Splash } from '@/components/landing/cinema/Frames';
 import { TiltStage } from '@/components/landing/cinema/TiltStage';
+import { Ways } from '@/components/landing/cinema/Ways';
 import { RepoForm } from '@/components/RepoForm';
 import { RepoPreview } from '@/components/landing/cinema/RepoPreview';
 import { StructuredData, brainApp, extensionApp, faqPage, graph, organization, website } from '@/components/StructuredData';
 import { ARTICLES } from '@/lib/articles';
 import { InstallLink } from '@/components/InstallLink';
-import { GITHUB, MARKETPLACE, VSCODE_INSTALL } from '@/lib/site';
+import { CLI_LIVE, GITHUB, MARKETPLACE, VSCODE_INSTALL } from '@/lib/site';
 
 /** Answers to what people actually ask before installing. Shown on the page and given to search engines. */
 const FAQ = [
@@ -69,6 +71,7 @@ const FOOTER: { title: string; links: { label: string; href: string; external?: 
             { label: 'Fyxable', href: '/fyxable' },
             { label: 'Read a repo', href: '#brain' },
             { label: 'Install in VS Code', href: VSCODE_INSTALL },
+            { label: 'Every way to use it', href: '#ways' },
             { label: 'Questions', href: '#faq' },
         ],
     },
@@ -97,6 +100,7 @@ export default async function Home() {
     return (
         <div className="relative overflow-x-clip bg-[#efeff2]">
             <StructuredData data={graph([organization, website, extensionApp, brainApp, faqPage(FAQ)])} />
+            {CLI_LIVE && <AnnounceBar />}
             <PillNav />
             <PanelFlight />
             <Splash />
@@ -105,6 +109,7 @@ export default async function Home() {
             <main>
                 <Hero trust={market ? { installs: market.installs, rating: market.rating, ratings: market.ratings } : undefined} />
                 <Carousel />
+                <Ways />
                 <Chores />
                 <Beyond />
 

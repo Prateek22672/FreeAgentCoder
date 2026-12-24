@@ -237,6 +237,32 @@
 .fyx-panel-in { animation: fyx-panel 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .fyx-word-in, .fyx-panel-in { animation: none; } }
 
+/* The three ways to use it: early light over low hills (see Ways). One window at a time; on a wide screen the section
+   pins and the three pass like a deck of cards. The media query is the same as DECK in Ways.tsx. */
+.ways { scroll-margin-top: 0; }
+.ways-scene { background: linear-gradient(180deg, #f6efe9 0%, #f8dfcd 70%, #f3cdb4 100%); }
+.ways-stage { margin: 32px 0 44px; perspective: 1500px; perspective-origin: 50% 30%; }
+.ways-deck { display: grid; transform-style: preserve-3d; transform-origin: 50% 100%; will-change: transform; }
+.ways-window { position: relative; grid-area: 1 / 1; min-width: 0; transform-style: preserve-3d; transform-origin: 50% 100%; }
+.ways-window:not([data-on]) { display: none; }
+.ways-body { height: 430px; }
+.ways-note { position: absolute; right: 8px; bottom: -18px; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: #fff; color: #18181b; font-size: 13px; font-weight: 600; box-shadow: 0 18px 40px -14px rgb(60 30 15 / .55); transform: translateZ(46px); }
+@media (min-width: 640px) { .ways-stage { max-width: 760px; margin-inline: auto; width: 100%; } .ways-body { height: 420px; } }
+@media (min-width: 1024px) {
+  .ways-grid { grid-template-columns: minmax(330px, 5fr) minmax(0, 9fr); grid-template-rows: auto auto; align-content: center; }
+  .ways-head, .ways-words { text-align: left; }
+  .ways-head { align-self: end; }
+  .ways-words { margin-top: 32px; align-self: start; }
+  .ways-stage { grid-column: 2; grid-row: 1 / 3; max-width: none; margin: 0; align-self: center; }
+}
+@media (min-width: 1024px) and (min-height: 620px) and (prefers-reduced-motion: no-preference) {
+  .ways { height: 300vh; }
+  .ways-pin { position: sticky; top: 0; height: 100dvh; padding-bottom: 12px; }
+  .ways-body { height: min(58dvh, 470px); }
+  .ways-window, .ways-window:not([data-on]) { display: block; will-change: transform, opacity; }
+}
+html[data-announce="closed"] .announce { display: none; }
+
 /* A brushed-silver card: soft metal light from the top left. */
 .silver-card {
   background:

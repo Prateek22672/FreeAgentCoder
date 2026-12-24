@@ -30,6 +30,12 @@ export const MARKETPLACE = `https://marketplace.visualstudio.com/items?itemName=
 /** Opens VS Code on the extension, as the Marketplace's own Install button does. */
 export const VSCODE_INSTALL = `vscode:extension/${EXTENSION_ID}`;
 export const GITHUB = 'https://github.com/Prateek22672/FreeAgentCoder-Codeloft';
+export const CLI_COMMAND = 'npm install -g freeagentcoder';
+/**
+ * Whether the terminal version is on npm. Turn on only after `npm view freeagentcoder` shows OUR package: the bar at the
+ * top of the home page and the copy button appear with it, and before that the command fails for whoever copies it.
+ */
+export const CLI_LIVE: boolean = false;
 export const PRODUCT = 'FreeAgentCoder';
 export const TAGLINE = 'Your codebase has a brain.';
 

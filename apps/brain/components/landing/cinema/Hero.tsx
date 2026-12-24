@@ -2,6 +2,8 @@
 
 import { useRef } from 'react';
 import { InstallLink } from '@/components/InstallLink';
+import { Icon } from '@/components/icons';
+import { CLI_LIVE } from '@/lib/site';
 import { AgentDemo } from './AgentDemo';
 import { TypedHeadline } from './TypedHeadline';
 
@@ -32,10 +34,6 @@ export function Arrow({ size = 13 }: { size?: number }) {
     );
 }
 
-/**
- * The opening card. Scrolling pushes its contents back into the card, as if
- * the camera pulls away, and then the whole card rises off the page.
- */
 /** The live Marketplace figures, shown as they are. */
 export interface Trust {
     installs: number;
@@ -47,17 +45,30 @@ function installs(n: number): string {
     return n >= 1_000 ? `${(Math.floor(n / 100) / 10).toLocaleString('en-US')}K+` : n.toLocaleString('en-US');
 }
 
+/** A second way in, beside the install button: the same shape, quieter. */
+const OTHER = 'items-center gap-3 rounded-[14px] border border-white/15 bg-white/10 py-2.5 pl-4 pr-5 text-white backdrop-blur transition-colors hover:bg-white/20 sm:pl-3.5';
+
+/**
+ * The opening card, in layers. Scrolling leans the headline back into the card
+ * while the words under it follow more slowly, and the panel, which stands at an
+ * angle, turns to face you, ready to fly on to the carousel (see PanelFlight).
+ */
 export function Hero({ trust }: { trust?: Trust }) {
     const host = useRef<HTMLElement>(null);
-    const content = useRef<HTMLDivElement>(null);
+    const headline = useRef<HTMLDivElement>(null);
+    const words = useRef<HTMLDivElement>(null);
     const live = useRef<HTMLDivElement>(null);
 
     useScrollProgress(
         host,
         (p) => {
             const t = ease(span(p, 0, 1));
-            if (content.current) content.current.style.transform = `translate3d(0, ${t * 5}vh, 0) scale(${1 - t * 0.2})`;
-            if (live.current) live.current.style.transform = `translate3d(${-t * 4}vw, ${t * 16}vh, 0)`;
+            // With reduced motion this draws once: everything stays flat and in place.
+            const turn = host.current?.dataset.still === 'on' ? 0 : 1 - t;
+            if (headline.current) headline.current.style.transform = `translate3d(0, ${t * 9}vh, ${t * -320}px) rotateX(${t * 24}deg)`;
+            if (words.current) words.current.style.transform = `translate3d(0, ${t * -2}vh, ${t * -110}px)`;
+            // Flat by the time the copy of it takes off, so the hand-over is not seen.
+            if (live.current) live.current.style.transform = `translate3d(${-t * 4}vw, ${t * 16}vh, 0) perspective(1500px) rotateX(${turn * 4}deg) rotateY(${turn * -13}deg)`;
         },
         0,
     );
@@ -66,22 +77,24 @@ export function Hero({ trust }: { trust?: Trust }) {
         <section ref={host} className="cine-hero relative h-[150vh] bg-[#ececf0]">
             <div className="sticky top-0 h-dvh p-2 sm:p-3">
                 <div className="cine-graphite relative h-full overflow-hidden rounded-[22px] sm:rounded-[28px]">
-                    <div ref={content} className="relative flex h-full origin-center flex-col px-6 pb-8 pt-24 will-change-transform sm:px-12 sm:pb-10 sm:pt-[4.5rem]">
-                        <TypedHeadline
-                            className="cine-display text-[clamp(2.9rem,9.2vw,7.4rem)] font-semibold leading-[0.95] tracking-[-0.035em]"
-                            lines={HEADLINE}
-                            lineClassNames={['text-white', 'text-white/45']}
-                        />
-
-                        {/* On a phone the card sits in the space between the headline and the copy. */}
-                        <div className="flex flex-1 items-center justify-center py-4 md:hidden">
-                            <AgentDemo width="w-[min(220px,27vh)]" />
+                    <div className="relative flex h-full flex-col px-6 pt-24 [perspective-origin:14%_60%] [perspective:1300px] sm:px-12 sm:pt-[4.5rem] md:pb-10">
+                        <div ref={headline} className="origin-[0%_100%] will-change-transform">
+                            <TypedHeadline
+                                className="cine-display text-[clamp(2.9rem,9.2vw,7.4rem)] font-semibold leading-[0.95] tracking-[-0.035em]"
+                                lines={HEADLINE}
+                                lineClassNames={['text-white', 'text-white/45']}
+                            />
                         </div>
-                        <div className="flex flex-col gap-8 md:mt-auto md:flex-row md:items-end md:justify-between">
-                            <div className="max-w-[26rem]">
-                                <p className="text-[15px] leading-relaxed text-white/80 sm:text-[16px]">
-                                    A free AI coding agent that reads your code before it changes it. Understand any repository, then let it build, in your browser or in VS
-                                    Code, on your own free keys.
+
+                        {/* On a phone the panel comes last and rises from the bottom edge: the words and the buttons are never pushed off the screen. */}
+                        <div className="order-last flex justify-center pt-8 md:hidden">
+                            <AgentDemo width="w-[min(270px,72vw)]" />
+                        </div>
+                        <div ref={words} className="mt-6 flex origin-[0%_100%] flex-col gap-8 will-change-transform md:mt-auto md:flex-row md:items-end md:justify-between">
+                            <div className="md:max-w-[58vw]">
+                                <p className="max-w-[27rem] text-[15px] leading-relaxed text-white/80 sm:text-[16px]">
+                                    One free AI coding agent that reads your code before it changes it.{' '}
+                                    {CLI_LIVE ? 'Use it in VS Code, in your browser or in your terminal' : 'Use it in VS Code or in your browser today, and in your terminal soon'}, on your own free keys.
                                 </p>
                                 <div className="mt-7 flex flex-wrap items-stretch gap-3">
                                     {/* The main action: install, in two lines, like a download button. */}
@@ -94,14 +107,23 @@ export function Hero({ trust }: { trust?: Trust }) {
                                             <span className="text-[11.5px] font-medium text-zinc-500">for VS Code · free</span>
                                         </span>
                                     </InstallLink>
-                                    <a
-                                        href="/fyxable"
-                                        className="group inline-flex items-center gap-2 rounded-[14px] border border-white/15 bg-white/10 px-5 text-[14.5px] font-medium text-white backdrop-blur transition-colors hover:bg-white/20"
-                                    >
-                                        <span>
-                                            Try <span className="hidden sm:inline">it </span>in <span className="hidden sm:inline">the </span>browser
-                                        </span>{' '}
-                                        <span className="transition-transform group-hover:translate-x-0.5"><Arrow size={14} /></span>
+                                    <a href="/fyxable" className={`inline-flex ${OTHER}`}>
+                                        <span className="hidden size-9 shrink-0 items-center justify-center rounded-[10px] bg-white/10 sm:flex">
+                                            <Icon name="spark" size={17} />
+                                        </span>
+                                        <span className="flex flex-col text-left leading-tight">
+                                            <span className="text-[15px] font-semibold">Fyxable</span>
+                                            <span className="text-[11.5px] font-medium text-white/55">in your browser</span>
+                                        </span>
+                                    </a>
+                                    <a href="#ways" className={`hidden sm:inline-flex ${OTHER}`}>
+                                        <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-white/10">
+                                            <Icon name="chevronRight" size={17} />
+                                        </span>
+                                        <span className="flex flex-col text-left leading-tight">
+                                            <span className="text-[15px] font-semibold">Terminal</span>
+                                            <span className="text-[11.5px] font-medium text-white/55">{CLI_LIVE ? 'one command' : 'coming to npm soon'}</span>
+                                        </span>
                                     </a>
                                 </div>
                                 <a
@@ -124,7 +146,7 @@ export function Hero({ trust }: { trust?: Trust }) {
                                     Free keys that work: Gemini, Groq, NVIDIA and OpenRouter, no card needed. Mistral, Cerebras and keys copied from the internet will fail.
                                 </p>
                             </div>
-                            <p data-fly-avoid className="hidden max-w-[19rem] text-right text-[13px] leading-relaxed text-white/60 transition-opacity duration-300 data-[covered]:opacity-0 xl:block">
+                            <p data-fly-avoid className="hidden max-w-[19rem] text-right text-[13px] leading-relaxed text-white/60 transition-opacity duration-300 data-[covered]:opacity-0 motion-reduce:!hidden xl:block">
                                 From a GitHub link to a verified change: it maps the code, plans the edit and runs your tests before it says done.
                             </p>
                         </div>

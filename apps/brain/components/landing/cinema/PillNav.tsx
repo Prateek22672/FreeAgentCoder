@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/Logo';
 import { GITHUB } from '@/lib/site';
 
 const LINKS = [
     { href: '/fyxable', label: 'Fyxable' },
     { href: '#brain', label: 'Read a repo' },
-    { href: '#work', label: 'What it does' },
+    { href: '#ways', label: 'Ways to use it' },
     { href: '#guides', label: 'Guides' },
     { href: GITHUB, label: 'GitHub', external: true },
 ];
@@ -19,12 +19,16 @@ const LINKS = [
  */
 export function PillNav() {
     const [light, setLight] = useState(false);
+    const header = useRef<HTMLElement>(null);
 
     useEffect(() => {
         let frame = 0;
         const check = () => {
             frame = 0;
-            const y = 36;
+            // Under the news bar while that is on screen, and back at the top once it has scrolled away or been closed.
+            const bar = Math.max(0, document.querySelector('aside[data-announce]')?.getBoundingClientRect().bottom ?? 0);
+            if (header.current) header.current.style.transform = bar ? `translateY(${bar}px)` : '';
+            const y = 36 + bar;
             let over = false;
             document.querySelectorAll<HTMLElement>('[data-nav="light"]').forEach((el) => {
                 const r = el.getBoundingClientRect();
@@ -46,7 +50,7 @@ export function PillNav() {
     }, []);
 
     return (
-        <header className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-3 sm:top-4">
+        <header ref={header} className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-3 sm:top-4">
             <nav
                 aria-label="Main"
                 className={`pointer-events-auto flex items-center gap-0.5 rounded-full p-1 pl-2 text-[13.5px] shadow-[0_10px_40px_-12px_rgb(0_0_0/0.45)] backdrop-blur-xl transition-colors duration-500 ${
