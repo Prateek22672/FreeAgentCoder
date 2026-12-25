@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from '@/components/icons';
 import { KeyPanel } from '@/components/KeyPanel';
 import { Logo } from '@/components/Logo';
+import { Cloud, initials } from './Account';
 import { LookButton } from './LookButton';
 import { type Goal, suggestGoal } from '@/lib/brief';
-import type { Project } from '@/lib/shelf';
+import type { OnShelf } from '@/lib/account/online';
+import type { Account } from '@/lib/account/useAccount';
+import { SITE_URL } from '@/lib/site';
 import { TEMPLATES } from '@/lib/templates';
 import { smallTalk } from '@/lib/webFyx';
 
@@ -51,11 +54,15 @@ const ago = (at: number) => {
     return days === 1 ? 'yesterday' : `${days} days ago`;
 };
 
-export function Start({ idea, left, work, onBuild, onImport, onDesign, onOpen, onRemove }: {
+export function Start({ idea, left, shelf, account, onAccount, onSaveAll, onBuild, onImport, onDesign, onOpen, onRemove }: {
     idea?: string;
     /** What is left of the day's free requests, in words. */
     left: string;
-    work: Project[];
+    shelf: OnShelf[];
+    account: Account;
+    onAccount: () => void;
+    /** Puts what is only in this browser online; `step` hears how many are done. */
+    onSaveAll: (step: (done: number) => void) => Promise<void>;
     onBuild: (idea: string, goal: Goal) => void;
     onImport: (imported: Imported) => void;
     onDesign: (id: string) => void;
@@ -67,6 +74,14 @@ export function Start({ idea, left, work, onBuild, onImport, onDesign, onOpen, o
     const [answer, setAnswer] = useState<{ text: string; bad?: boolean }>();
     const [importing, setImporting] = useState(false);
     const [keyOpen, setKeyOpen] = useState(false);
+    const [saving, setSaving] = useState<{ done?: number; trouble?: string }>({});
+    const { me, ways } = account;
+    const onlyHere = me ? shelf.filter((p) => p.where === 'here').length : 0;
+    /** On work.freeagentcoder.com "/" is this very page. */
+    const [site, setSite] = useState('/');
+    useEffect(() => {
+        if (window.location.pathname === '/') setSite(SITE_URL);
+    }, []);
     const box = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
@@ -116,7 +131,7 @@ export function Start({ idea, left, work, onBuild, onImport, onDesign, onOpen, o
     return (
         <div className="fz-start">
             <nav className="fz-rail" aria-label="Fyxable">
-                <a href="/" aria-label="FreeAgentCoder home" className="fz-rail-logo">
+                <a href={site} aria-label="FreeAgentCoder home" className="fz-rail-logo">
                     <Logo size={24} />
                 </a>
                 <button type="button" onClick={() => focusBox()}>
@@ -138,6 +153,19 @@ export function Start({ idea, left, work, onBuild, onImport, onDesign, onOpen, o
                     <Icon name="shield" size={20} /> My key
                 </button>
                 <LookButton words className="fz-rail-look" />
+                {ways.length > 0 && me !== undefined && (
+                    <button type="button" onClick={onAccount} className="fz-rail-me" title={me ? `Logged in as ${me.email}` : undefined}>
+                        {me ? (
+                            <i aria-hidden>{initials(me.name)}</i>
+                        ) : (
+                            <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+                                <circle cx="12" cy="8" r="4" />
+                                <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+                            </svg>
+                        )}
+                        {me ? 'Account' : 'Log in'}
+                    </button>
+                )}
             </nav>
 
             <main className="fz-start-main">
@@ -196,20 +224,42 @@ export function Start({ idea, left, work, onBuild, onImport, onDesign, onOpen, o
 
                 <section id="work" className="fz-part" aria-labelledby="fz-work">
                     <h2 id="fz-work">My work</h2>
-                    {work.length ? (
+                    {onlyHere > 0 && (
+                        <p className="fz-under" role="status">
+                            {saving.trouble ?? (saving.done !== undefined ? `Saving ${saving.done + 1} of ${onlyHere + saving.done}…` : `${onlyHere} ${onlyHere === 1 ? 'project is' : 'projects are'} only in this browser.`)}{' '}
+                            {saving.done === undefined && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSaving({ done: 0 });
+                                        onSaveAll((done) => setSaving({ done })).then(
+                                            () => setSaving({}),
+                                            (error: Error) => setSaving({ trouble: error.message }),
+                                        );
+                                    }}
+                                >
+                                    {onlyHere === 1 ? 'Save it online' : 'Save them online'}
+                                </button>
+                            )}
+                        </p>
+                    )}
+                    {shelf.length ? (
                         <ul className="fz-work">
-                            {work.map((project) => (
+                            {shelf.map((project) => (
                                 <li key={project.id}>
                                     <button type="button" onClick={() => onOpen(project.id)}>
                                         <b>{project.name}</b>
-                                        <span>{ago(project.at)}</span>
+                                        <span>
+                                            {me && project.where !== 'here' && <Cloud done size={16} />} {ago(project.at)}
+                                            {project.where === 'online' && ', online'}
+                                        </span>
                                     </button>
                                     <button
                                         type="button"
                                         aria-label={`Delete ${project.name}`}
                                         title="Delete"
                                         onClick={() => {
-                                            if (window.confirm(`Delete “${project.name}” from this browser? This cannot be undone.`)) onRemove(project.id);
+                                            if (window.confirm(`Delete “${project.name}” ${project.where === 'here' ? 'from this browser' : project.where === 'online' ? 'from your account' : 'from this browser and from your account'}? This cannot be undone.`)) onRemove(project.id);
                                         }}
                                     >
                                         <Icon name="close" size={16} />
@@ -218,7 +268,7 @@ export function Start({ idea, left, work, onBuild, onImport, onDesign, onOpen, o
                             ))}
                         </ul>
                     ) : (
-                        <p className="fz-empty">Nothing here yet. What you make is kept in this browser, on your computer, and waits here for you.</p>
+                        <p className="fz-empty">Nothing here yet. What you make is kept in this browser, on your computer, and waits here for you.{ways.length > 0 && !me && ' Log in to have it on your other computers too.'}</p>
                     )}
                 </section>
 

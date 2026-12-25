@@ -39,6 +39,8 @@ html[data-fz='light']:has(.fyxable) { background: #f7f7f6; color-scheme: light; 
 .fz-rail > :hover, .fz-rail > [aria-expanded='true'] { background: var(--panel); color: var(--text); }
 .fz-rail-logo { margin-bottom: 10px; }
 .fz-rail-look { margin-top: auto; }
+.fz-rail-me i, .fz-me i { display: grid; place-items: center; border-radius: 50%; background: var(--on); color: var(--on-fg); font-style: normal; font-weight: 650; letter-spacing: 0; }
+.fz-rail-me i { width: 26px; height: 26px; margin-block: -2px; font-size: 11.5px; }
 .fz-rail-logo svg { color: #d97757; }
 .fz-start-main { min-width: 0; padding: 0 clamp(20px, 4vw, 64px) 72px clamp(8px, 1.5vw, 24px); }
 .fz-ask { display: grid; justify-items: center; align-content: center; min-height: min(86dvh, 640px); padding: 40px 0 28px; text-align: center; }
@@ -63,12 +65,14 @@ html[data-fz='light']:has(.fyxable) { background: #f7f7f6; color-scheme: light; 
 .fz-part { padding-top: 44px; scroll-margin-top: 0; }
 .fz-part h2 { font-size: clamp(1.5rem, 2.3vw, 2.1rem); font-weight: 640; line-height: 1.05; letter-spacing: -.03em; }
 .fz-under, .fz-empty { max-width: 38rem; margin-top: 10px; font-size: 16.5px; line-height: 1.45; color: var(--muted); }
+.fz-under button { font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .fz-work { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; margin-top: 20px; }
 .fz-work li { position: relative; border-radius: 18px; background: var(--panel); box-shadow: 0 0 0 1px var(--border); transition: box-shadow .2s; }
 .fz-work li:hover { box-shadow: 0 0 0 1.5px var(--text); }
 .fz-work li button:first-child { display: block; width: 100%; padding: 18px 48px 18px 20px; text-align: left; }
 .fz-work b { display: block; overflow: hidden; font-size: 17px; font-weight: 600; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
 .fz-work span { display: block; margin-top: 3px; font-size: 14.5px; color: var(--faint); }
+.fz-work span svg { display: inline; margin: -3px 2px 0 0; color: var(--ok); }
 .fz-work li button:last-child { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--faint); }
 .fz-work li button:last-child:hover { background: var(--panel-2); color: var(--bad); }
 .fz-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(44%, 210px), 1fr)); gap: 28px 18px; margin-top: 24px; }
@@ -80,7 +84,7 @@ html[data-fz='light']:has(.fyxable) { background: #f7f7f6; color-scheme: light; 
   .fz-start { grid-template-columns: minmax(0, 1fr); }
   .fz-rail { position: static; flex-direction: row; justify-content: space-between; height: auto; padding: 8px 10px; }
   .fz-rail { gap: 0; }
-  .fz-rail > * { padding: 8px 6px; font-size: 12.5px; white-space: nowrap; }
+  .fz-rail > * { padding: 8px clamp(2px, 1.1vw, 6px); font-size: 12.5px; white-space: nowrap; }
   .fz-rail-logo, .fz-rail-look { margin: 0; align-content: center; }
   .fz-start-main { padding-inline: 16px; }
   .fz-ask { min-height: 0; padding: 40px 0 16px; }
@@ -109,6 +113,9 @@ html[data-fz='light']:has(.fyxable) { background: #f7f7f6; color-scheme: light; 
 .fz-actions button:disabled { opacity: .38; }
 .fz-actions .fz-look { width: 40px; padding: 0; justify-content: center; color: var(--muted); }
 .fz-actions .fz-look:hover { color: var(--text); }
+.fz-actions .fz-save { color: var(--muted); }
+.fz-actions .fz-save[data-is='saved'] svg { color: var(--ok); }
+.fz-actions .fz-save:is([data-is='waiting'], [data-is='here']) { color: var(--warn); }
 .fz-actions .fz-main { background: var(--button); color: var(--button-fg); }
 .fz-actions .fz-main:hover:enabled { background: var(--button-hover); }
 
@@ -181,6 +188,7 @@ html[data-fz='light']:has(.fyxable) { background: #f7f7f6; color-scheme: light; 
 .fz-pick { display: none; }
 .fz-tabs { display: none; }
 
+@media (max-width: 379px) { .fz-rail { padding-inline: 6px; } .fz-rail > * { padding-inline: 2px; font-size: 12px; letter-spacing: -.02em; } }
 @media (max-width: 1099px) { .fz-actions button:not(.fz-main) span { display: none; } .fz-actions .fz-download { display: none; } }
 @media (max-width: 899px) {
   .fz-bench, .fz-bench[data-wide] { grid-template: 'bar' 54px 'side' minmax(0, 1fr) 'tabs' 54px / minmax(0, 1fr); }
@@ -199,6 +207,34 @@ html[data-fz='light']:has(.fyxable) { background: #f7f7f6; color-scheme: light; 
   .fz-tabs button[aria-current] { color: var(--text); box-shadow: inset 0 3px 0 var(--orange); }
 }
 @media (prefers-reduced-motion: reduce) { .fz-busy i, .fz-idle-mark { animation-duration: 0s; } .fz-designs img, .fz-own label { transition: none; } }
+
+/* ── Logging in, and the account ── */
+.fz-window { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 0; border-radius: 24px; background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong), 0 40px 90px -30px var(--lift); overflow: auto; }
+.fz-window::backdrop { background: rgb(0 0 0 / .6); }
+.fz-window > div { position: relative; padding: 32px 32px 28px; }
+.fz-window h2 { padding-right: 36px; font-size: 26px; font-weight: 640; line-height: 1.1; letter-spacing: -.03em; }
+.fz-window p { margin-top: 10px; font-size: 16px; line-height: 1.45; color: var(--muted); }
+.fz-window p[data-bad] { color: var(--bad); }
+.fz-window-close { position: absolute; right: 14px; top: 14px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--muted); }
+.fz-window-close:hover { background: var(--panel-2); color: var(--text); }
+.fz-ways { display: grid; gap: 10px; margin: 24px 0 20px; }
+.fz-ways button { display: grid; grid-template-columns: 20px 1fr 20px; align-items: center; min-height: 52px; padding: 0 18px; border-radius: 999px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--border-strong); font-size: 16px; font-weight: 600; transition: background .2s; }
+.fz-ways button:hover:enabled { background: var(--hole); box-shadow: inset 0 0 0 1.5px var(--text); }
+.fz-ways button:disabled { opacity: .6; }
+.fz-window small { display: block; font-size: 14px; line-height: 1.5; color: var(--faint); }
+.fz-window small a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.fz-me { display: flex; align-items: center; gap: 16px; }
+.fz-me i { flex: none; width: 54px; height: 54px; font-size: 20px; }
+.fz-me div { min-width: 0; }
+.fz-me h2 { font-size: 22px; }
+.fz-me p { margin-top: 3px; font-size: 15px; overflow-wrap: anywhere; }
+.fz-tick { display: flex; gap: 12px; margin-top: 18px; padding: 16px; border-radius: 16px; background: var(--panel-2); font-size: 16px; font-weight: 570; cursor: pointer; }
+.fz-tick input { flex: none; width: 20px; height: 20px; margin-top: 1px; accent-color: var(--orange); }
+.fz-tick small { margin-top: 3px; font-weight: 400; color: var(--muted); }
+.fz-out { display: grid; margin: 16px -12px -8px; }
+.fz-out button { min-height: 42px; padding: 0 12px; border-radius: 12px; font-size: 15.5px; font-weight: 570; text-align: left; }
+.fz-out button:hover:enabled { background: var(--panel-2); }
+.fz-out button[data-bad] { color: var(--bad); }
 
 /* ── The words about Fyxable, under the first screen ── */
 .fz-about { padding: clamp(4rem, 9vw, 7rem) clamp(20px, 5vw, 80px); background: var(--panel); }

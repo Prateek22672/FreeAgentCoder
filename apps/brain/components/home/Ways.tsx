@@ -28,7 +28,7 @@ const WAYS: { id: WayId; tab: string; icon: IconName; address: string; note: str
         address: 'freeagentcoder.com/fyxable',
         note: 'Runs live, next to the chat',
         title: 'Fyxable, in your browser',
-        body: 'Say what you want and watch the page appear next to the chat. Nothing to install, no account. Take the code with you whenever you like.',
+        body: 'Say what you want and watch the page appear next to the chat. Nothing to install, no account needed. Take the code with you whenever you like.',
     },
     {
         id: 'terminal',

@@ -8,11 +8,15 @@ import { Logo } from '@/components/Logo';
 import { RunPanel, startScript, toTree } from '@/components/workbench/RunPanel';
 import { type Goal, firstRequest, starterFor, suggestGoal } from '@/lib/brief';
 import { ownKeyHeaders, useOwnKey } from '@/lib/keys';
-import { type Project, type Turn, listProjects, newId, readProject, removeProject, saveProject } from '@/lib/shelf';
+import { type Project, type Turn, listProjects, newId, readProject, saveProject } from '@/lib/shelf';
 import { STARTERS, starterById } from '@/lib/starters';
 import { pageColours, staticPage } from '@/lib/staticPage';
 import { templateById } from '@/lib/templates';
 import { planWebFyx, smallTalk, withPackages } from '@/lib/webFyx';
+import { shelfOf } from '@/lib/account/online';
+import type { ProviderId } from '@/lib/account/setup';
+import { useAccount, type Account } from '@/lib/account/useAccount';
+import { AccountWindow, SavedMark } from './Account';
 import { GithubExport } from './GithubExport';
 import { LookButton } from './LookButton';
 import { PagePreview } from './PagePreview';
@@ -21,12 +25,13 @@ import { Start, describeImport } from './Start';
 /**
  * Fyxable: the first screen, and the workbench behind it. The chat is on the left and what is being made on the right, as a
  * preview or as its code. A plain page shows at once; a project with a package.json runs in this tab, by itself once the
- * agent has built something. Work is kept in this browser (lib/shelf.ts) and leaves only when it is downloaded or exported.
+ * agent has built something. Work is kept in this browser (lib/shelf.ts); for who logs in, a copy is saved online as well.
  */
 
 /** What a phone shows of the workbench. */
 type View = 'chat' | 'preview' | 'code';
-const HOME = '/fyxable';
+/** This page's own address: /fyxable on the site, and the front page of work.freeagentcoder.com. */
+const home = () => (window.location.pathname === '/' ? '/' : '/fyxable');
 const MAX_UNDO = 30;
 
 /** A small editor: line numbers, Tab indents, nothing to load. */
@@ -63,8 +68,13 @@ function Editor({ value, onChange }: { value: string; onChange: (next: string) =
     );
 }
 
-/** `children` is the page's own text about Fyxable: under the first screen, and gone once something is open. */
-export function Playground({ children }: { children?: ReactNode }) {
+const NOBODY: ProviderId[] = [];
+
+/**
+ * `children` is the page's own text about Fyxable: under the first screen, and gone once something is open. `signIn` are
+ * the ways to log in that are set up; with none, nothing here mentions accounts.
+ */
+export function Playground({ children, signIn = NOBODY }: { children?: ReactNode; signIn?: ProviderId[] }) {
     const [ready, setReady] = useState(false);
     const [project, setProject] = useState<Project>();
     const [work, setWork] = useState<Project[]>([]);
@@ -76,12 +86,21 @@ export function Playground({ children }: { children?: ReactNode }) {
     /** Only what someone has done something with goes on the shelf: looking at a design leaves nothing behind. */
     const touched = useRef(false);
     const first = useRef<string | undefined>(undefined);
+    const [accountOpen, setAccountOpen] = useState(false);
 
     const refresh = useCallback(() => {
         listProjects()
             .then(setWork)
             .catch(() => setNotice('This browser keeps no storage for us (a private window, perhaps). Download what you want to keep.'));
     }, []);
+
+    const replace = useCallback((id: string, next: (now: Project) => Project) => setProject((now) => (now?.id === id ? next(now) : now)), []);
+    const account = useAccount({ ways: signIn, project, touched, replace, refresh, say: setNotice });
+    const { open: openMine } = account;
+    const shelf = useMemo(() => shelfOf(work, account.online), [work, account.online]);
+    const waiting = useRef<string | undefined>(undefined);
+    const mine = useRef(openMine);
+    mine.current = openMine;
 
     const show = useCallback((next: Project, address?: string) => {
         setProject(next);
@@ -109,7 +128,7 @@ export function Playground({ children }: { children?: ReactNode }) {
                         turns: [{ role: 'assistant', content: `This is ${design.name}. It is yours to change.\n\nPress “Change words” and type over anything on the page. Pick other colours above it. For more than that, tell me here, like “make it about my bookshop”.`, model: 'no AI used' }],
                         at: Date.now(),
                     },
-                    push ? `${HOME}?design=${design.id}` : undefined,
+                    push ? `${home()}?design=${design.id}` : undefined,
                 );
             } catch {
                 setNotice('That design did not load. Check your connection and try again.');
@@ -125,7 +144,7 @@ export function Playground({ children }: { children?: ReactNode }) {
             const id = newId();
             touched.current = true;
             first.current = firstRequest(brief);
-            show({ id, name: text.slice(0, 48), files: { ...starter.files }, brief, turns: [], at: Date.now() }, `${HOME}?p=${id}`);
+            show({ id, name: text.slice(0, 48), files: { ...starter.files }, brief, turns: [], at: Date.now() }, `${home()}?p=${id}`);
         },
         [show],
     );
@@ -140,13 +159,15 @@ export function Playground({ children }: { children?: ReactNode }) {
                 const saved = await readProject(id).catch(() => undefined);
                 touched.current = Boolean(saved);
                 setProject(saved);
-                if (!saved) window.history.replaceState(null, '', HOME);
+                // Not in this browser: it may be online, once we know who this is (below).
+                if (!saved && signIn.length && starting) waiting.current = id;
+                else if (!saved) window.history.replaceState(null, '', home());
             } else if (templateById(at.get('design'))) {
                 await openDesign(at.get('design')!, false);
             } else {
                 setProject(undefined);
                 if (starting && ask) {
-                    window.history.replaceState(null, '', HOME);
+                    window.history.replaceState(null, '', home());
                     setIdea(ask);
                     // Typed on one of our own pages, where Start was pressed: go. From anywhere else it only fills the box in.
                     if (!smallTalk(ask) && document.referrer.startsWith(window.location.origin)) build(ask, suggestGoal(ask).goal);
@@ -159,7 +180,23 @@ export function Playground({ children }: { children?: ReactNode }) {
         const moved = () => void read(false).then(refresh);
         window.addEventListener('popstate', moved);
         return () => window.removeEventListener('popstate', moved);
-    }, [build, openDesign, refresh]);
+    }, [build, openDesign, refresh, signIn]);
+
+    // A project from another computer, opened by its address.
+    useEffect(() => {
+        const id = waiting.current;
+        if (!id || account.me === undefined) return;
+        waiting.current = undefined;
+        void (account.me && account.online.some((k) => k.id === id) ? mine.current(id) : Promise.resolve(undefined)).then((found) => {
+            if (!found) {
+                window.history.replaceState(null, '', home());
+                return;
+            }
+            touched.current = true;
+            show(found);
+            refresh();
+        });
+    }, [account.me, account.online, refresh, show]);
 
     // How many free requests this visitor has today, before they send anything.
     useEffect(() => {
@@ -185,15 +222,16 @@ export function Playground({ children }: { children?: ReactNode }) {
             if (changed === now) return now;
             if (!touched.current) {
                 touched.current = true;
-                window.history.replaceState(null, '', `${HOME}?p=${now.id}`);
+                window.history.replaceState(null, '', `${home()}?p=${now.id}`);
             }
             return { ...changed, at: Date.now() };
         });
     }, []);
 
-    const home = () => {
+    const leave = () => {
         const save = project && touched.current ? saveProject(project).catch(() => undefined) : Promise.resolve();
-        window.history.pushState(null, '', HOME);
+        account.flush();
+        window.history.pushState(null, '', home());
         setIdea(undefined);
         setProject(undefined);
         void save.then(refresh);
@@ -207,7 +245,7 @@ export function Playground({ children }: { children?: ReactNode }) {
           ? `${trial.remaining} of ${trial.limit} free requests left today`
           : noTrial
             ? 'Add your own free key to start'
-            : 'Free to try, no account';
+            : 'Free to try, no account needed';
 
     if (!ready) {
         return (
@@ -232,13 +270,19 @@ export function Playground({ children }: { children?: ReactNode }) {
                 </p>
             )}
             {project ? (
-                <Workbench key={project.id} project={project} change={change} first={first} left={left} low={!own && (noTrial || trial?.remaining === 0)} onTrial={setTrial} onHome={home} />
+                <Workbench key={project.id} project={project} change={change} first={first} left={left} low={!own && (noTrial || trial?.remaining === 0)} onTrial={setTrial} onHome={leave} account={account} onAccount={() => setAccountOpen(true)} />
             ) : (
                 <>
                     <Start
                         idea={idea}
                         left={left}
-                        work={work}
+                        shelf={shelf}
+                        account={account}
+                        onAccount={() => setAccountOpen(true)}
+                        onSaveAll={(step) => {
+                            const only = shelf.filter((p) => p.where === 'here').map((p) => p.id);
+                            return account.saveAll(work.filter((p) => only.includes(p.id)), step).finally(refresh);
+                        }}
                         onBuild={build}
                         onDesign={(id) => void openDesign(id)}
                         onImport={(imported) => {
@@ -255,25 +299,27 @@ export function Playground({ children }: { children?: ReactNode }) {
                                     turns: [{ role: 'assistant', content: describeImport(imported), model: 'no AI used' }],
                                     at: Date.now(),
                                 },
-                                `${HOME}?p=${id}`,
+                                `${home()}?p=${id}`,
                             );
                         }}
                         onOpen={(id) => {
-                            const saved = work.find((p) => p.id === id);
-                            if (!saved) return;
-                            touched.current = true;
-                            show(saved, `${HOME}?p=${id}`);
+                            void account.open(id).then((saved) => {
+                                if (!saved) return;
+                                touched.current = true;
+                                show(saved, `${home()}?p=${id}`);
+                            });
                         }}
-                        onRemove={(id) => void removeProject(id).then(refresh, refresh)}
+                        onRemove={(id) => void account.remove(id).catch((error: Error) => setNotice(error.message)).then(refresh)}
                     />
                     {children}
                 </>
             )}
+            {accountOpen && <AccountWindow account={account} onClose={() => setAccountOpen(false)} />}
         </div>
     );
 }
 
-function Workbench({ project, change, first, left, low, onTrial, onHome }: {
+function Workbench({ project, change, first, left, low, onTrial, onHome, account, onAccount }: {
     project: Project;
     change: (next: (project: Project) => Project) => void;
     /** The request that opened it, sent once. */
@@ -282,6 +328,8 @@ function Workbench({ project, change, first, left, low, onTrial, onHome }: {
     low: boolean;
     onTrial: (trial: { remaining: number; limit: number }) => void;
     onHome: () => void;
+    account: Account;
+    onAccount: () => void;
 }) {
     const { files, turns } = project;
     const [prompt, setPrompt] = useState('');
@@ -495,6 +543,14 @@ function Workbench({ project, change, first, left, low, onTrial, onHome }: {
                     ))}
                 </div>
                 <div className="fz-actions">
+                    <SavedMark
+                        account={account}
+                        onAsk={() => {
+                            // Asking to save a design they only looked at makes it theirs.
+                            if (!project.online) change((p) => ({ ...p }));
+                            onAccount();
+                        }}
+                    />
                     <LookButton size={17} className="fz-look" />
                     <button type="button" onClick={undoLast} disabled={!undo.length} title="Undo the last change">
                         <svg viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

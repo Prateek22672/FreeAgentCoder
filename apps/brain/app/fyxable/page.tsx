@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { StructuredData, faqPage, graph, organization, website } from '@/components/StructuredData';
 import { Playground } from '@/components/playground/Playground';
+import { signInWith } from '@/lib/account/setup';
 import { LOOK_SCRIPT } from '@/lib/look';
 import { SITE_URL, canonical } from '@/lib/site';
 import './fyxable.css';
@@ -14,6 +15,9 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     alternates: { canonical: '/fyxable' },
 };
+
+/** Read when the site is built: new sign-in settings show after the next deployment. */
+const SIGN_IN = signInWith();
 
 const FAQ = [
     {
@@ -30,7 +34,9 @@ const FAQ = [
     },
     {
         q: 'Where is my project kept?',
-        a: 'In this browser, on your computer: every project you make waits under “My work”. If you clear the browser’s data they go too, so export what you want to keep.',
+        a: SIGN_IN.length
+            ? 'In this browser, on your computer: every project you make waits under “My work”. Log in with GitHub or Google and it is saved online too, so you can carry on with it on another computer. An account is never needed.'
+            : 'In this browser, on your computer: every project you make waits under “My work”. If you clear the browser’s data they go too, so export what you want to keep.',
     },
 ];
 
@@ -46,7 +52,7 @@ function About() {
                     <h2 id="about-fyxable">A free AI app builder that runs in your browser</h2>
                     <p>
                         Say what you want to make: a website, a small app, or an app that uses AI. Fyxable writes the code and shows the result next to the chat. Ask for a change in plain words and see it straight away. There
-                        is nothing to install and no account to create.
+                        is nothing to install and no account is needed.
                     </p>
                     <p>Or open one of the twelve finished designs. Type over the words and pick other colours; that uses no AI at all.</p>
                     <p>
@@ -91,7 +97,7 @@ export default function FyxablePage() {
                 ])}
             />
             <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
-            <Playground>
+            <Playground signIn={SIGN_IN}>
                 <About />
             </Playground>
         </>

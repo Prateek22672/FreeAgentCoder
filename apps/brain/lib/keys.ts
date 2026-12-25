@@ -71,6 +71,11 @@ function write(list: StoredKey[]): boolean {
     }
 }
 
+/** Takes every key off this browser. */
+export function forgetKeys(): void {
+    if (write([])) window.dispatchEvent(new Event(CHANGED));
+}
+
 /**
  * The saved keys, kept in sync across every component on the page. `own` is
  * the first one, for places that show a single key.

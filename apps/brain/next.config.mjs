@@ -1,3 +1,10 @@
+/** Fyxable on an address of its own (lib/account/setup.ts names it too): its front page is /fyxable. */
+const WORK = [{ type: 'host', value: 'work.freeagentcoder.com' }];
+const ISOLATED = [
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // A separate build folder for test builds, so they never overwrite a running `next dev`.
@@ -15,6 +22,9 @@ const nextConfig = {
       // Two guides answered the same Gemini search and competed with each other; now there is one.
       { source: '/gemini-api-key-vscode', destination: '/free-gemini-api-key-vs-code', permanent: true },
     ];
+  },
+  async rewrites() {
+    return { beforeFiles: [{ source: '/', has: WORK, destination: '/fyxable' }] };
   },
   async headers() {
     return [
@@ -37,18 +47,15 @@ const nextConfig = {
         // get these headers: they load nothing from other origins, and the
         // rest of the site keeps its embeds and previews.
         source: '/:area(r|playground|fyxable)/:path*',
-        headers: [
-          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
-          { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
-        ],
+        headers: ISOLATED,
       },
       {
         source: '/fyxable',
-        headers: [
-          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
-          { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
-        ],
+        headers: ISOLATED,
       },
+      { source: '/', has: WORK, headers: ISOLATED },
+      // The same pages as on www, which is the one search engines should show.
+      { source: '/:path*', has: WORK, headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
     ];
   },
 };

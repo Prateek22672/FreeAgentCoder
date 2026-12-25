@@ -1,8 +1,8 @@
 import type { Brief } from './brief';
 
 /**
- * The person's work, kept in their own browser: every project with its files and its conversation. Nothing here leaves the
- * computer. IndexedDB, because localStorage holds about 5 MB and one imported repository can be more than that.
+ * The person's work, kept in their own browser: every project with its files and its conversation. Nothing leaves the
+ * computer from here; for who logs in, lib/account/online.ts saves a copy online. IndexedDB, because localStorage holds about 5 MB and one imported repository can be more than that.
  */
 
 export interface Turn {
@@ -24,6 +24,8 @@ export interface Project {
     turns: Turn[];
     /** When it last changed. */
     at: number;
+    /** Which version of it is saved online (its `at`), as far as this browser knows. Only for who is logged in. */
+    online?: number;
 }
 
 const NAME = 'fyxable';

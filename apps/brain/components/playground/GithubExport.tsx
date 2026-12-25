@@ -8,7 +8,7 @@ import { useState } from 'react';
  * or the token. One commit with every file. The token stays in this browser.
  */
 
-const TOKEN = 'fyxable.githubToken';
+export const TOKEN = 'fyxable.githubToken';
 const API = 'https://api.github.com';
 
 async function gh<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {

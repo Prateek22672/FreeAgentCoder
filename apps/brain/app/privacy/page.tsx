@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteNav } from '@/components/SiteNav';
+import { signInWith } from '@/lib/account/setup';
 import { canonical, CONTACT_EMAIL } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -11,11 +12,13 @@ export const metadata: Metadata = {
 };
 
 /** The day this policy last changed: update it with every change below. */
-const UPDATED = '24 December 2026';
+const UPDATED = '25 December 2026';
+/** Accounts on Fyxable are described from the day they can be made (lib/account). */
+const ACCOUNTS = signInWith().length > 0;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
     return (
-        <section className="mt-10">
+        <section id={id} className="mt-10 scroll-mt-24">
             <h2 className="font-display text-xl font-semibold tracking-tight text-fg">{title}</h2>
             {children}
         </section>
@@ -56,6 +59,7 @@ const KEPT: [string, string][] = [
     ['Error log of the free trial (provider errors with keys hidden, never prompts)', '14 days'],
     ['Picture search: the hourly limit, and results cached under a hash of the search', '2 hours and 24 hours'],
     ['Fyx answers you reported (only the newest 500 are kept)', '1 year'],
+    ...(ACCOUNTS ? ([['A Fyxable account: your name, email address and the projects you saved online', 'Until you delete them']] as [string, string][]) : []),
 ];
 
 /**
@@ -73,7 +77,7 @@ export default function PrivacyPage() {
                     <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Privacy policy</h1>
                     <p className="mt-4 text-lg leading-relaxed text-muted">
                         For FreeAgentCoder, the VS Code extension; Fyx, its desktop sidekick; and this website. In short: your code, your mail and your files stay on your
-                        computer unless you ask an AI model to work on them, and we never collect who you are.
+                        computer unless you ask an AI model to work on them, and we never collect who you are{ACCOUNTS && ', unless you choose to log in to Fyxable'}.
                     </p>
                     <p className="mt-3 text-[12.5px] text-faint">Updated {UPDATED}</p>
 
@@ -155,10 +159,42 @@ export default function PrivacyPage() {
                         </P>
                     </Section>
 
+                    {ACCOUNTS && (
+                        <Section title="Accounts on Fyxable" id="accounts">
+                            <P>
+                                Everything works without an account. If you log in to Fyxable, our app builder in the browser, with GitHub or Google, your projects are saved online so that you can carry on
+                                with them on another computer.
+                            </P>
+                            <List
+                                items={[
+                                    <>
+                                        <B>What we get from GitHub or Google:</B> your name and a confirmed email address, once, when you log in. No password, no access to your repositories, mail or
+                                        files. The permission they give us is used for that and not kept.
+                                    </>,
+                                    <>
+                                        <B>What is saved:</B> your name, your email address, and the projects you work on while logged in: their files, their title and the conversation about them. API
+                                        keys are never saved, and files named .env stay on your computer.
+                                    </>,
+                                    <>
+                                        <B>What it is used for:</B> to give your projects back to you. We do not send you mail, and nothing is sold or shared. If you tick &ldquo;Help improve
+                                        Fyxable&rdquo; we may read the titles of your projects, without your name, to see what people make. It is off until you tick it.
+                                    </>,
+                                    <>
+                                        <B>One cookie</B> keeps you logged in for up to 60 days after your last visit. It holds a random number for your account, not your name.
+                                    </>,
+                                    <>
+                                        <B>To delete it all:</B> open Account in Fyxable and choose Delete my account. Your account and every project saved online are deleted at once. The copies in your
+                                        browser stay until you delete them there.
+                                    </>,
+                                ]}
+                            />
+                        </Section>
+                    )}
+
                     <Section title="What is never collected">
                         <List
                             items={[
-                                'Your name, email address or any account: there are no accounts.',
+                                ACCOUNTS ? 'Your name or email address, unless you log in to Fyxable.' : 'Your name, email address or any account: there are no accounts.',
                                 'Your network address in readable form: only a one-way hash, for the per-network limit.',
                                 'Your mail. To-dos and reminders are kept only on your computer; when they go with a question they pass through to the AI provider and are not stored by us.',
                                 'Your code, file names, prompts or API keys in the usage counts or learning records.',
@@ -210,7 +246,7 @@ export default function PrivacyPage() {
                                     <B>Usage counts:</B> turn them off as above; what was sent expires on the schedule above.
                                 </>,
                                 <>
-                                    <B>On our side:</B> we hold no name or email, so we cannot look you up. To have records removed sooner, <Mail>write to us</Mail> with your install id, shown by{' '}
+                                    <B>On our side:</B> {ACCOUNTS ? 'a Fyxable account is deleted in Fyxable itself, under Account. Apart from that ' : ''}we hold no name or email, so we cannot look you up. To have records removed sooner, <Mail>write to us</Mail> with your install id, shown by{' '}
                                     <B>FreeAgentCoder: Anonymous Usage Data</B> then <B>Show me what is sent</B>.
                                 </>,
                             ]}
