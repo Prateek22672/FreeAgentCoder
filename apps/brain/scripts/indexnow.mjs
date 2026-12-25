@@ -40,4 +40,11 @@ const response = await fetch('https://api.indexnow.org/indexnow', {
     body: JSON.stringify({ host: new URL(SITE).host, key, keyLocation: `${SITE}/${keyFile}`, urlList }),
 });
 console.log(`\nIndexNow answered ${response.status}${response.ok ? ': accepted.' : `: ${await response.text()}`}`);
+
+// The feed's hub passes the news on to those who follow the feed. Google reads feeds and hubs, which IndexNow does not reach.
+const feed = `${SITE}/feed.xml`;
+if ((await fetch(feed)).ok) {
+    const hub = await fetch('https://pubsubhubbub.appspot.com/', { method: 'POST', body: new URLSearchParams({ 'hub.mode': 'publish', 'hub.url': feed }) });
+    console.log(`The feed's hub answered ${hub.status}${hub.ok ? ': told.' : `: ${(await hub.text()).slice(0, 200)}`}`);
+}
 process.exit(response.ok ? 0 : 1);

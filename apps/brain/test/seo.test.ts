@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { GET } from '@/app/feed.xml/route';
 import { ARTICLES, TOPICS, headingId, relatedTo, type Article } from '@/lib/articles';
 import { wordsOf } from '@/lib/articles/art';
 import { DESCRIPTION } from '@/lib/site';
@@ -51,6 +52,20 @@ describe('what a search result shows', () => {
 
     it('keeps the home page description short enough to be shown whole', () => {
         expect(DESCRIPTION.length).toBeLessThanOrEqual(160);
+    });
+});
+
+describe('the feed of guides', () => {
+    it('lists every guide once, the newest first, in well-formed XML', async () => {
+        const text = await GET().text();
+        const links = [...text.matchAll(/<guid isPermaLink="true">[^<]*\/([\w-]+)<\/guid>/g)].map((m) => m[1]!);
+        expect([...links].sort()).toEqual([...slugs].sort());
+        const dates = [...text.matchAll(/<atom:updated>([^<]+)</g)].map((m) => m[1]!);
+        expect(dates).toEqual([...dates].sort().reverse());
+        expect(text).not.toMatch(/&(?!(?:amp|lt|gt|quot|apos);)/);
+        expect(text.match(/<item>/g)).toHaveLength(text.match(/<\/item>/g)!.length);
+        expect(text).toContain('rel="hub"');
+        expect(text).not.toContain('Invalid Date');
     });
 });
 

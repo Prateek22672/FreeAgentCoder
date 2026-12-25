@@ -7,6 +7,7 @@ const COLUMNS: { title: string; links: { label: string; href: string; external?:
         title: 'Product',
         links: [
             { label: 'Install in VS Code', href: VSCODE_INSTALL },
+            { label: 'How to install', href: '/install' },
             { label: 'Fyxable', href: '/fyxable' },
             { label: 'Watch the demo', href: '/demo' },
             { label: 'Read a repo', href: '/#brain' },

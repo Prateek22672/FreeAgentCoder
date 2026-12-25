@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter_Tight } from 'next/font/google';
+import { FEED } from '@/lib/feed';
 import { DESCRIPTION, INDEXABLE, PRODUCT, SITE_URL } from '@/lib/site';
 import './globals.css';
 
@@ -50,7 +51,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (
         <html lang="en" suppressHydrationWarning className={cine.variable}>
-            <body className="min-h-screen">{children}</body>
+            <body className="min-h-screen">
+                {/* Here and not in the metadata above: a page's own "alternates" would leave it out. React moves it to the head. */}
+                <link rel="alternate" type="application/rss+xml" title={`${PRODUCT} guides`} href={FEED} />
+                {children}
+            </body>
         </html>
     );
 }

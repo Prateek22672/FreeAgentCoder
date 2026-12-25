@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { FEED } from '@/lib/feed';
 import { INDEXABLE, SITE_URL } from '@/lib/site';
 
 export default function robots(): MetadataRoute.Robots {
@@ -17,7 +18,8 @@ export default function robots(): MetadataRoute.Robots {
                 disallow: ['/api/', '/r/', '/go/', '/admin', '/testers', '/testing/'],
             },
         ],
-        sitemap: `${SITE_URL}/sitemap.xml`,
+        // The feed too: it lists the newest guides, and search engines read it more often than the sitemap.
+        sitemap: [`${SITE_URL}/sitemap.xml`, FEED],
         host: SITE_URL,
     };
 }
