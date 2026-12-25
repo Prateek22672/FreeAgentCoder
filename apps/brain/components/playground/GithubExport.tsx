@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { InstallLink } from '@/components/InstallLink';
+import { openInVSCode } from '@/lib/site';
 
 /**
  * Pushes the project to a new GitHub repository on the user's own account,
@@ -84,7 +86,13 @@ export function GithubExport({ files, name, onClose }: { files: Record<string, s
                         <a href={state.url} target="_blank" rel="noreferrer noopener" className="block break-all text-accent underline">
                             {state.url}
                         </a>
-                        <p className="text-[13px] text-muted">Keep building it in VS Code with the free Free Agent Coder extension, on the same keys.</p>
+                        <a href={openInVSCode(state.url)} className="flex h-10 w-full items-center justify-center rounded-md bg-accent text-[14px] font-semibold text-accent-fg">
+                            Open it in VS Code
+                        </a>
+                        <p className="text-[13px] text-muted">
+                            VS Code asks where to keep the folder{isPrivate ? ', and to log in to GitHub, because the project is private' : ''}. Then carry on with{' '}
+                            <InstallLink className="text-accent underline">FreeAgentCoder</InstallLink>, our free agent for VS Code, on the same keys.
+                        </p>
                     </div>
                 ) : (
                     <div className="mt-4 space-y-3 text-[13px]">

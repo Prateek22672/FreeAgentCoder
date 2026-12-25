@@ -8,7 +8,7 @@ import { SITE_URL, canonical } from '@/lib/site';
 import './fyxable.css';
 
 const DESCRIPTION =
-    'Describe an app and an AI agent builds it and runs it live in your browser. Free, on your own free API keys: no credits, no install. Export your code any time.';
+    'Describe an app, watch it run in your browser, then carry on in VS Code. Free, on your own free API keys: no credits, no install and no account.';
 
 export const metadata: Metadata = {
     title: { absolute: 'Fyxable: Free AI App Builder in Your Browser' },
@@ -27,6 +27,10 @@ const FAQ = [
     {
         q: 'Can I take my code with me?',
         a: 'Yes, at any time. Download the project as a zip, or export it to your own GitHub account. It is a normal project that opens in any editor.',
+    },
+    {
+        q: 'How do I carry on in VS Code?',
+        a: 'Press “Put on GitHub”, then “Open it in VS Code”: VS Code copies the project to your computer and opens it. Or download the zip and open its folder. The FreeAgentCoder extension works there on the same free keys.',
     },
     {
         q: 'Can I continue a project from Lovable or Bolt?',

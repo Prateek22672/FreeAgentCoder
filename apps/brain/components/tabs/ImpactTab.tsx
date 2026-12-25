@@ -4,6 +4,7 @@ import { InstallLink } from '@/components/InstallLink';
 import { buildPlan, createTask, taskUrl } from '@agentic/project-brain';
 import { useEffect, useMemo, useState } from 'react';
 import { callBrain, type TabProps } from '@/lib/client';
+import { openInVSCode } from '@/lib/site';
 import type { ImpactResult } from '@/lib/types';
 import { Icon } from '../icons';
 import { Button, ConfidenceBadge, Empty, FileLink, Panel, Spinner, TextInput, cx } from '../ui';
@@ -42,7 +43,7 @@ function FileList({ files, open, limit = 12 }: { files: string[]; open: TabProps
  */
 function GetTheCode({ owner, repo }: { owner: string; repo: string }) {
     const url = `https://github.com/${owner}/${repo}`;
-    const clone = `vscode://vscode.git/clone?url=${encodeURIComponent(`${url}.git`)}`;
+    const clone = openInVSCode(url);
     return (
         <div className="mb-5 rounded-md border border-line bg-bg p-3.5">
             <p className="flex items-center gap-2 text-[13.5px] font-medium text-fg">

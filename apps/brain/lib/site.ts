@@ -29,6 +29,8 @@ export const EXTENSION_ID = 'PrateekKoratala.freeagentcoder';
 export const MARKETPLACE = `https://marketplace.visualstudio.com/items?itemName=${EXTENSION_ID}`;
 /** Opens VS Code on the extension, as the Marketplace's own Install button does. */
 export const VSCODE_INSTALL = `vscode:extension/${EXTENSION_ID}`;
+/** The link that makes VS Code copy a repository to the computer and open it. */
+export const openInVSCode = (url: string) => `vscode://vscode.git/clone?url=${encodeURIComponent(`${url.replace(/\/$/, '')}.git`)}`;
 export const GITHUB = 'https://github.com/Prateek22672/FreeAgentCoder-Codeloft';
 export const CLI_COMMAND = 'npm install -g freeagentcoder';
 /**
