@@ -101,7 +101,7 @@ export const PICTURES = {
     },
     fyxable: {
         file: 'fyxable-free-ai-app-builder',
-        alt: 'Fyxable, a free AI app builder in the browser, asking “What do you want to make?” with ideas such as a portfolio and a habit tracker',
+        alt: 'Fyxable, a free AI app builder in the browser, asking “What do you want to make?”, with finished designs to start from below',
         caption: 'Fyxable runs in the browser. Say what you want to make and it starts.',
     },
 } satisfies Record<string, Picture>;
