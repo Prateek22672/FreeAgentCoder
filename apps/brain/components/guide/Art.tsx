@@ -1,4 +1,4 @@
-import type { Art, Screen } from '@/lib/articles/art';
+import { barWidth, type Art, type Screen } from '@/lib/articles/art';
 import './guide.css';
 
 function ScreenView({ screen }: { screen: Screen }) {
@@ -101,7 +101,7 @@ function Body({ art }: { art: Art }) {
                         {art.bars.map((bar) => (
                             <div key={bar.name}>
                                 <dt>{bar.name}</dt>
-                                <dd><i aria-hidden="true" style={{ width: `${Math.max(bar.share, 2)}%` }} /><b>{bar.value}</b></dd>
+                                <dd><i aria-hidden="true" style={{ width: `${barWidth(bar.share)}%` }} /><b>{bar.value}</b></dd>
                             </div>
                         ))}
                     </dl>

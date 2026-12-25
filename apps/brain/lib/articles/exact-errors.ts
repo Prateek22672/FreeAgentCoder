@@ -500,11 +500,11 @@ export const LOCALHOST_REFUSED: Article = {
         art({
             kind: 'steps',
             steps: [
-                { screen: { type: 'terminal', lines: ['npm run dev'] }, title: '1. Is it running?', text: 'You should see "ready" or "Local:". If you see a normal line to type in, it has stopped.' },
-                { screen: { type: 'browser', url: 'localhost:5173', text: 'Not 3000' }, title: '2. Is it the right number?', text: 'Vite uses 5173. Next.js uses 3000. Copy it from the terminal.' },
-                { screen: { type: 'browser', url: 'http://localhost', text: 'Not https' }, title: '3. Is it http?', text: 'Without the s. Most apps at home have no certificate.' },
-                { screen: { type: 'terminal', lines: ['Error: …'] }, title: '4. Did it crash?', text: 'Scroll up. The first red line is the real problem.' },
-                { screen: { type: 'browser', url: '127.0.0.1:3000', text: 'The same place' }, title: '5. Try the number', text: 'If this works and localhost does not, the app listens on one of the two only.' },
+                { screen: { type: 'terminal', lines: ['npm run dev'] }, title: 'Is it running?', text: 'You should see "ready" or "Local:". If you see a normal line to type in, it has stopped.' },
+                { screen: { type: 'browser', url: 'localhost:5173', text: 'Not 3000' }, title: 'Is it the right number?', text: 'Vite uses 5173. Next.js uses 3000. Copy it from the terminal.' },
+                { screen: { type: 'browser', url: 'http://localhost', text: 'Not https' }, title: 'Is it http?', text: 'Without the s. Most apps at home have no certificate.' },
+                { screen: { type: 'terminal', lines: ['Error: …'] }, title: 'Did it crash?', text: 'Scroll up. The first red line is the real problem.' },
+                { screen: { type: 'browser', url: '127.0.0.1:3000', text: 'The same place' }, title: 'Try the number', text: 'If this works and localhost does not, the app listens on one of the two only.' },
             ],
         }),
         h2('Which address does my app use?'),

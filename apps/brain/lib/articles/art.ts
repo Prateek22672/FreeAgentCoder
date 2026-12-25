@@ -31,6 +31,12 @@ export type Art =
     /** Two or three things side by side. */
     | { kind: 'sides'; sides: { title: string; tone: 'good' | 'bad' | 'plain'; items: string[] }[] };
 
+/**
+ * How much of the row a bar takes. The amount stands beside it, so the longest one stops at two thirds, and every other
+ * keeps its proportion to it. (A limit in the stylesheet drew 72, 77 and 97 as one length, 25 Dec 2026.)
+ */
+export const barWidth = (share: number) => Math.round(Math.min(Math.max(share, 2), 100) * 6.8) / 10;
+
 /** The poster at the top of a guide: a scene, one or two big words, and a line. */
 export interface Cover {
     scene: SceneName;

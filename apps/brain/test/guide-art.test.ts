@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ARTICLES } from '@/lib/articles';
-import { wordsOf, type Art } from '@/lib/articles/art';
+import { barWidth, wordsOf, type Art } from '@/lib/articles/art';
 import { sizeOf } from '@/lib/articles/cover-size';
 import { COVERS, coverUrl } from '@/lib/articles/covers';
 import { GUIDE_ART } from '@/lib/articles/guide-art';
@@ -59,6 +59,14 @@ describe('drawings inside the guides', () => {
                 if (art.kind === 'bars') for (const bar of art.bars) expect(bar.share, `${slug}: ${bar.name}`).toBeLessThanOrEqual(100);
             }
         }
+    });
+
+    it('draws every bar in proportion to the others, and never numbers a step twice', () => {
+        // A limit in the stylesheet drew 14 GB and 19 GB as one length.
+        expect(barWidth(97) / barWidth(72)).toBeCloseTo(97 / 72, 1);
+        expect(barWidth(100)).toBe(68);
+        expect(readFileSync(path.join(root, 'components', 'guide', 'guide.css'), 'utf8')).not.toMatch(/\.ga-bars dd i \{[^}]*max-width/);
+        for (const slug of slugs) for (const art of drawings(slug)) if (art.kind === 'steps') for (const step of art.steps) expect(step.title, slug).not.toMatch(/^\d+[.)]/);
     });
 
     it('never shows something that looks like a real key', () => {

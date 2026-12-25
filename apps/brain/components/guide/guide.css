@@ -68,7 +68,7 @@
 .ga-bars dl { margin-top: 18px; display: grid; gap: 14px; }
 .ga-bars dt { font-size: 15px; font-weight: 600; }
 .ga-bars dd { margin-top: 5px; display: flex; align-items: center; gap: 12px; }
-.ga-bars dd i { height: 26px; background: var(--ink); flex: none; max-width: 68%; }
+.ga-bars dd i { height: 26px; background: var(--ink); flex: none; }
 .ga-bars dl > div:first-child i { background: var(--orange); }
 .ga-bars dd b { font-size: 14.5px; font-weight: 500; line-height: 1.3; }
 
