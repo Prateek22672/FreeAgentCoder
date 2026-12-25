@@ -13,6 +13,9 @@ export const COVERS: Record<string, Cover> = {
     'gemini-api-503-overloaded': { scene: 'gauge', big: '503', small: 'Gemini is overloaded', field: 'peach' },
     'groq-vs-code': { scene: 'plug', big: 'Groq', small: 'in VS Code, without error 413', field: 'yellow' },
     'openrouter-no-endpoints-tool-use': { scene: 'plug', big: 'No tools', small: 'Pick a model that can use them', field: 'peach' },
+    'openrouter-no-endpoints-matching-data-policy': { scene: 'shield', big: 'Data policy', small: 'One OpenRouter switch blocks it', field: 'teal' },
+    'openrouter-error-codes': { scene: 'map', big: '401 402 502', small: 'Every OpenRouter code, fixed', field: 'orange' },
+    'gemini-api-403-permission-denied': { scene: 'gate', big: '403', small: 'Gemini says no: which of the four?', field: 'rose' },
     'multiple-gemini-api-keys': { scene: 'keys', big: 'More keys', small: 'Do they give more free requests?', field: 'yellow' },
     'cursor-free-plan-limit-reset': { scene: 'clock', big: 'Cursor resets', small: 'and when it does not', field: 'mint' },
     // Start using AI in VS Code
@@ -26,6 +29,7 @@ export const COVERS: Record<string, Cover> = {
     'free-groq-api-key': { scene: 'key', big: 'Groq key', small: 'Free, in two minutes', field: 'orange' },
     'use-your-own-api-key-in-vs-code': { scene: 'plug', big: 'Your key', small: 'in VS Code’s own chat', field: 'teal' },
     'ollama-vs-code-agent': { scene: 'laptop', big: 'Ollama', small: 'An agent with no internet', field: 'peach' },
+    'best-ollama-model-for-coding': { scene: 'gauge', big: '8, 16, 24 GB', small: 'The Ollama model that fits', field: 'mint' },
     'free-ai-api-keys-for-coding': { scene: 'keys', big: 'Free keys', small: 'Where to get each one', field: 'orange' },
     'free-gemini-api-key-vs-code': { scene: 'key', big: 'Gemini key', small: 'Free, and into VS Code', field: 'yellow' },
     'nvidia-nim-vs-code': { scene: 'plug', big: 'NVIDIA', small: 'NIM models in VS Code', field: 'mint' },
@@ -34,6 +38,9 @@ export const COVERS: Record<string, Cover> = {
     'best-free-ai-for-coding': { scene: 'swap', big: 'Which one?', small: 'The best free AI for coding', field: 'teal' },
     // Open and run a project
     'run-github-project-in-vs-code': { scene: 'terminal', big: 'Run it', small: 'Any GitHub project, in VS Code', field: 'orange' },
+    'localhost-refused-to-connect': { scene: 'plug', big: 'Refused', small: 'Nothing answers at localhost', field: 'rose' },
+    'port-3000-already-in-use': { scene: 'terminal', big: 'Port 3000', small: 'is taken. Free it in a minute', field: 'teal' },
+    'npm-ps1-cannot-be-loaded-running-scripts-disabled': { scene: 'terminal', big: 'npm.ps1', small: 'Scripts disabled? One line fixes it', field: 'peach' },
     'download-replit-project-vs-code': { scene: 'box', big: 'Replit', small: 'to VS Code, as a zip', field: 'yellow' },
     'open-bolt-project-vs-code': { scene: 'box', big: 'Bolt', small: 'to VS Code, and running', field: 'mint' },
     'run-google-ai-studio-app-locally': { scene: 'laptop', big: 'AI Studio', small: 'Run your app at home', field: 'orange' },
@@ -44,6 +51,7 @@ export const COVERS: Record<string, Cover> = {
     'free-ai-html-code-generator': { scene: 'code', big: 'HTML', small: 'Describe it, then download it', field: 'peach' },
     // Moving from another tool
     'is-cline-free': { scene: 'gauge', big: 'Is Cline free?', small: 'Yes, but the account goes', field: 'yellow' },
+    'is-kilo-code-free': { scene: 'gauge', big: 'Is Kilo free?', small: 'Yes, if you choose the model', field: 'teal' },
     'gemini-code-assist-alternative-vs-code': { scene: 'swap', big: 'Switched off', small: 'After Gemini Code Assist', field: 'orange' },
     'cline-alternative-vs-code': { scene: 'swap', big: 'After Cline', small: 'Agents that stay in VS Code', field: 'mint' },
     'roo-code-alternative': { scene: 'swap', big: 'Roo Code', small: 'What to use now', field: 'peach' },

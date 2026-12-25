@@ -10,6 +10,7 @@ import {
     VSC_OWN_KEY,
     CLINE_FREE,
 } from './errors-and-keys';
+import { GEMINI_403, KILO_FREE, LOCALHOST_REFUSED, NPM_SCRIPTS, OLLAMA_PICK, PORT_USED, ROUTER_CODES, ROUTER_POLICY } from './exact-errors';
 import { EXISTING_ARTICLES, type Article, type Block } from './existing';
 import { FREE_API_LIMITS } from './free-api-limits';
 import { GEMINI_KEY } from './gemini-key';
@@ -20,7 +21,7 @@ import { BOLT_TO_VSCODE, GEMINI_AQ, HTML_GENERATOR, REPLIT_TO_VSCODE, REPO_SAFE,
 import { REAL_QUESTION_ARTICLES } from './real-questions';
 
 /** The guides of 25 December 2026 for what people type into Google, by its own suggestions. */
-const SEARCHED = [GEMINI_429, ROUTER_429, GEMINI_AQ, COPILOT_LIMIT, LEAKED_KEY, NO_LOGIN, UNDO_AI, GROQ_KEY, VSC_OWN_KEY, OLLAMA_AGENT, RUN_GITHUB, REPO_SAFE, REPLIT_TO_VSCODE, BOLT_TO_VSCODE, SITE_BUILDER, HTML_GENERATOR, CLINE_FREE];
+const SEARCHED = [GEMINI_429, ROUTER_429, GEMINI_AQ, COPILOT_LIMIT, LEAKED_KEY, NO_LOGIN, UNDO_AI, GROQ_KEY, VSC_OWN_KEY, OLLAMA_AGENT, RUN_GITHUB, REPO_SAFE, REPLIT_TO_VSCODE, BOLT_TO_VSCODE, SITE_BUILDER, HTML_GENERATOR, CLINE_FREE, ROUTER_POLICY, GEMINI_403, ROUTER_CODES, NPM_SCRIPTS, PORT_USED, LOCALHOST_REFUSED, OLLAMA_PICK, KILO_FREE];
 
 export type { Article, Block };
 
@@ -60,6 +61,9 @@ export const TOPICS: Topic[] = [
             'nvidia-nim-429-slow',
             'groq-vs-code',
             'openrouter-no-endpoints-tool-use',
+            'openrouter-no-endpoints-matching-data-policy',
+            'openrouter-error-codes',
+            'gemini-api-403-permission-denied',
             'multiple-gemini-api-keys',
             'cursor-free-plan-limit-reset',
         ],
@@ -80,6 +84,7 @@ export const TOPICS: Topic[] = [
             'free-groq-api-key',
             'use-your-own-api-key-in-vs-code',
             'ollama-vs-code-agent',
+            'best-ollama-model-for-coding',
             'nvidia-nim-vs-code',
             'openrouter-free-models-for-coding',
             'free-ai-api-limits',
@@ -90,7 +95,7 @@ export const TOPICS: Topic[] = [
         id: 'projects',
         title: 'Open and run a project',
         about: 'From GitHub, Replit, Bolt, AI Studio or Firebase Studio to your own computer, and running there.',
-        slugs: ['run-github-project-in-vs-code', 'is-github-project-safe', 'download-replit-project-vs-code', 'open-bolt-project-vs-code', 'run-google-ai-studio-app-locally', 'firebase-studio-shutdown-vs-code'],
+        slugs: ['run-github-project-in-vs-code', 'localhost-refused-to-connect', 'port-3000-already-in-use', 'npm-ps1-cannot-be-loaded-running-scripts-disabled', 'is-github-project-safe', 'download-replit-project-vs-code', 'open-bolt-project-vs-code', 'run-google-ai-studio-app-locally', 'firebase-studio-shutdown-vs-code'],
     },
     {
         id: 'build',
@@ -105,6 +110,7 @@ export const TOPICS: Topic[] = [
         slugs: [
             'gemini-code-assist-alternative-vs-code',
             'is-cline-free',
+            'is-kilo-code-free',
             'cline-alternative-vs-code',
             'roo-code-alternative',
             'continue-dev-alternative-vs-code',
