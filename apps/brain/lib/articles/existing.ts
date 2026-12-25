@@ -2,6 +2,7 @@
  * Long-form SEO pages: one topic per real search query, kept factual and consistent with the rest of the site.
  * Carried over from apps/site with the same slugs, so their URLs keep working after the move.
  */
+import type { Art } from './art';
 
 export type Block =
   | { type: 'p'; text: string }
@@ -10,6 +11,8 @@ export type Block =
   | { type: 'ol'; items: string[] }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'callout'; text: string }
+  /** A drawn picture in real text (components/guide/Art.tsx). */
+  | { type: 'art'; art: Art; caption?: string }
   /** OpenRouter's free models, read from OpenRouter when the page is made (lib/openrouterFree.ts). */
   | { type: 'free-models' };
 

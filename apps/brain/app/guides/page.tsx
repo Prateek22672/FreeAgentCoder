@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { StructuredData, graph, organization, website } from '@/components/StructuredData';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteNav } from '@/components/SiteNav';
+import { CoverImage } from '@/components/guide/CoverImage';
 import { TOPICS, articleBySlug } from '@/lib/articles';
+import { COVERS, coverUrl } from '@/lib/articles/covers';
 import { SITE_URL, canonical } from '@/lib/site';
 
 const TITLE = 'Free AI Coding Guides for VS Code';
@@ -26,7 +28,7 @@ export default function GuidesPage() {
     return (
         <>
         <SiteNav />
-        <main className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
+        <main className="mx-auto max-w-[1180px] px-4 pb-20 sm:px-6">
             <StructuredData
                 data={graph([
                     organization,
@@ -41,7 +43,7 @@ export default function GuidesPage() {
                         inLanguage: 'en',
                         mainEntity: {
                             '@type': 'ItemList',
-                            itemListElement: listed.map((slug, i) => ({ '@type': 'ListItem', position: i + 1, url: canonical(`/${slug}`), name: articleBySlug(slug)?.h1 })),
+                            itemListElement: listed.map((slug, i) => ({ '@type': 'ListItem', position: i + 1, url: canonical(`/${slug}`), name: articleBySlug(slug)?.h1, image: `${SITE_URL}${coverUrl(slug, 800)}` })),
                         },
                     },
                     {
@@ -54,21 +56,28 @@ export default function GuidesPage() {
                 ])}
             />
 
-            <h1 className="pt-8 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Guides to free AI coding in VS Code</h1>
-            <p className="mt-4 text-lg leading-relaxed text-muted">What is really free, what the limits are, and how to set it up. Each guide answers one question and gives the date it was checked.</p>
+            <header className="pt-10">
+                <h1 className="max-w-[17ch] font-display text-[clamp(38px,6.4vw,76px)] font-semibold leading-[0.98] tracking-tight text-fg">Guides to free AI coding in VS Code</h1>
+                <p className="mt-6 max-w-[56ch] text-[18px] leading-relaxed text-muted">{listed.length} questions people really ask, each answered in the first lines and then in pictures. What is free, what the limits are, and what to press.</p>
+                <nav aria-label="Topics" className="guide-topics">
+                    {TOPICS.map((topic) => <a key={topic.id} href={`#${topic.id}`}>{topic.title}</a>)}
+                </nav>
+            </header>
 
-            {TOPICS.map((topic) => (
-                <section key={topic.id} id={topic.id} className="mt-12 scroll-mt-6">
-                    <h2 className="font-display text-xl font-semibold tracking-tight text-fg">{topic.title}</h2>
-                    <p className="mt-1.5 text-[15px] text-muted">{topic.about}</p>
-                    <ul className="mt-4 divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-                        {topic.slugs.map((slug) => {
+            {TOPICS.map((topic, i) => (
+                <section key={topic.id} id={topic.id} className="mt-16 scroll-mt-20">
+                    <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-tight text-fg">{topic.title}</h2>
+                    <p className="mt-2 text-[16px] text-muted">{topic.about}</p>
+                    <ul className="guide-cards mt-6">
+                        {topic.slugs.map((slug, n) => {
                             const article = articleBySlug(slug);
+                            const cover = COVERS[slug];
                             return article ? (
                                 <li key={slug}>
-                                    <Link href={`/${slug}`} className="block px-4 py-3.5 hover:bg-panel-2">
-                                        <span className="text-[15px] font-medium text-fg">{article.h1}</span>
-                                        <span className="mt-1 block text-[13.5px] leading-relaxed text-muted">{article.description}</span>
+                                    <Link href={`/${slug}`}>
+                                        {cover && <CoverImage slug={slug} cover={cover} plain first={i === 0 && n < 3} />}
+                                        <strong>{article.h1}</strong>
+                                        <span>{article.dek}</span>
                                     </Link>
                                 </li>
                             ) : null;

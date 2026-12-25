@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ARTICLES, TOPICS, headingId, relatedTo, type Article } from '@/lib/articles';
+import { wordsOf } from '@/lib/articles/art';
 import { DESCRIPTION } from '@/lib/site';
 import { SAVED, contextWords, freeCodingModels } from '@/lib/openrouterFree';
 
@@ -22,6 +23,8 @@ function textOf(article: Article): string[] {
                     return [...block.headers, ...block.rows.flat()];
                 case 'free-models':
                     return [];
+                case 'art':
+                    return [...wordsOf(block.art), block.caption ?? ''];
                 default:
                     return [block.text];
             }

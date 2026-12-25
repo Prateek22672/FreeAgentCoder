@@ -1,15 +1,31 @@
+import {
+    COPILOT_LIMIT,
+    GEMINI_429,
+    GROQ_KEY,
+    LEAKED_KEY,
+    NO_LOGIN,
+    OLLAMA_AGENT,
+    ROUTER_429,
+    UNDO_AI,
+    VSC_OWN_KEY,
+    CLINE_FREE,
+} from './errors-and-keys';
 import { EXISTING_ARTICLES, type Article, type Block } from './existing';
 import { FREE_API_LIMITS } from './free-api-limits';
 import { GEMINI_KEY } from './gemini-key';
 import { LEAVE_LOVABLE } from './leave-lovable';
 import { NEW_ARTICLES } from './new';
 import { OPEN_SEARCH_ARTICLES } from './open-searches';
+import { BOLT_TO_VSCODE, GEMINI_AQ, HTML_GENERATOR, REPLIT_TO_VSCODE, REPO_SAFE, RUN_GITHUB, SITE_BUILDER } from './projects-and-sites';
 import { REAL_QUESTION_ARTICLES } from './real-questions';
+
+/** The guides of 25 December 2026 for what people type into Google, by its own suggestions. */
+const SEARCHED = [GEMINI_429, ROUTER_429, GEMINI_AQ, COPILOT_LIMIT, LEAKED_KEY, NO_LOGIN, UNDO_AI, GROQ_KEY, VSC_OWN_KEY, OLLAMA_AGENT, RUN_GITHUB, REPO_SAFE, REPLIT_TO_VSCODE, BOLT_TO_VSCODE, SITE_BUILDER, HTML_GENERATOR, CLINE_FREE];
 
 export type { Article, Block };
 
 /** Every guide page, in the order they are linked from the home page. */
-export const ARTICLES: Article[] = [...REAL_QUESTION_ARTICLES, ...OPEN_SEARCH_ARTICLES, FREE_API_LIMITS, LEAVE_LOVABLE, GEMINI_KEY, ...NEW_ARTICLES, ...EXISTING_ARTICLES];
+export const ARTICLES: Article[] = [...SEARCHED, ...REAL_QUESTION_ARTICLES, ...OPEN_SEARCH_ARTICLES, FREE_API_LIMITS, LEAVE_LOVABLE, GEMINI_KEY, ...NEW_ARTICLES, ...EXISTING_ARTICLES];
 
 export function articleBySlug(slug: string): Article | undefined {
     return ARTICLES.find((a) => a.slug === slug);
@@ -33,13 +49,26 @@ export const TOPICS: Topic[] = [
         id: 'fix',
         title: 'Fix an error or a limit',
         about: 'You were working and it stopped. What the message means, and what to do in the next minute.',
-        slugs: ['ai-coding-tools-free-limits-reset', 'nvidia-nim-429-slow', 'gemini-api-503-overloaded', 'groq-vs-code', 'openrouter-no-endpoints-tool-use', 'multiple-gemini-api-keys', 'cursor-free-plan-limit-reset'],
+        slugs: [
+            'gemini-api-429-resource-exhausted',
+            'openrouter-429-provider-returned-error',
+            'gemini-api-key-starts-with-aq',
+            'copilot-limit-reached-vs-code',
+            'api-key-leaked',
+            'ai-coding-tools-free-limits-reset',
+            'gemini-api-503-overloaded',
+            'nvidia-nim-429-slow',
+            'groq-vs-code',
+            'openrouter-no-endpoints-tool-use',
+            'multiple-gemini-api-keys',
+            'cursor-free-plan-limit-reset',
+        ],
     },
     {
         id: 'start',
         title: 'Start using AI in VS Code',
         about: 'New to this? What is free, what the limits really are, and how to begin.',
-        slugs: ['how-to-use-ai-in-vs-code-free', 'free-ai-coding-agent-vscode', 'free-ai-coding-agent-unlimited', 'free-ai-coding-agent-for-students'],
+        slugs: ['how-to-use-ai-in-vs-code-free', 'ai-extension-vs-code-without-login', 'undo-ai-changes-vs-code', 'free-ai-coding-agent-vscode', 'free-ai-coding-agent-unlimited', 'free-ai-coding-agent-for-students'],
     },
     {
         id: 'keys',
@@ -48,6 +77,9 @@ export const TOPICS: Topic[] = [
         slugs: [
             'free-ai-api-keys-for-coding',
             'free-gemini-api-key-vs-code',
+            'free-groq-api-key',
+            'use-your-own-api-key-in-vs-code',
+            'ollama-vs-code-agent',
             'nvidia-nim-vs-code',
             'openrouter-free-models-for-coding',
             'free-ai-api-limits',
@@ -55,13 +87,24 @@ export const TOPICS: Topic[] = [
         ],
     },
     {
+        id: 'projects',
+        title: 'Open and run a project',
+        about: 'From GitHub, Replit, Bolt, AI Studio or Firebase Studio to your own computer, and running there.',
+        slugs: ['run-github-project-in-vs-code', 'is-github-project-safe', 'download-replit-project-vs-code', 'open-bolt-project-vs-code', 'run-google-ai-studio-app-locally', 'firebase-studio-shutdown-vs-code'],
+    },
+    {
+        id: 'build',
+        title: 'Make a website or an app',
+        about: 'From one sentence to a page you can download and put online.',
+        slugs: ['free-ai-website-builder-no-sign-up', 'free-ai-html-code-generator', 'move-off-lovable-keep-building-free'],
+    },
+    {
         id: 'switch',
         title: 'Moving from another tool',
         about: 'Honest comparisons, including when to stay where you are.',
         slugs: [
             'gemini-code-assist-alternative-vs-code',
-            'firebase-studio-shutdown-vs-code',
-            'run-google-ai-studio-app-locally',
+            'is-cline-free',
             'cline-alternative-vs-code',
             'roo-code-alternative',
             'continue-dev-alternative-vs-code',
@@ -69,7 +112,6 @@ export const TOPICS: Topic[] = [
             'free-copilot-alternative',
             'free-cursor-alternative',
             'free-claude-code-alternative',
-            'move-off-lovable-keep-building-free',
         ],
     },
     {

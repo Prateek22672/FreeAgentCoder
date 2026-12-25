@@ -1,0 +1,149 @@
+/* The pictures in the guides: flat fields of colour and square shapes, as on the home page. They keep their own colours in
+   light and dark, like a printed picture. Orange is FreeAgentCoder's; blue is Fyx's and is not used here. */
+.ga { --ink: #121214; --orange: #f26b3e; --peach: #ffc9b0; --rust: #8f2d13; --yellow: #ffcf4a; --mint: #bfe8cf; --green: #14663f; --paper: #f4f4f3; margin: 28px 0 32px; color: var(--ink); color-scheme: light; }
+.ga p, .ga dl, .ga dd, .ga ol, .ga ul { margin: 0; padding: 0; list-style: none; }
+.ga figcaption { margin-top: 12px; font-size: 13.5px; line-height: 1.5; color: var(--faint); }
+.ga-title { font-family: var(--font-display); font-size: 20px; font-weight: 640; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+
+/* An error message and what its parts mean. */
+.ga-message { background: var(--orange); padding: clamp(18px, 3.4vw, 34px); }
+.ga .ga-from { display: inline-block; background: var(--ink); color: #fff; padding: 6px 12px; font: 600 13px/1.3 var(--font-mono); }
+.ga-message dl > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.ga-message dt { background: var(--ink); color: #f4f4f3; padding: 9px 14px; font: 500 14px/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.ga-message [data-note] dt { color: var(--yellow); }
+.ga-message dd { position: relative; background: #fff; padding: 11px 14px; margin: 0 0 0 18px; font-size: 15px; font-weight: 500; line-height: 1.45; }
+@media (min-width: 720px) {
+  .ga-message dl > div { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: stretch; }
+  .ga-message dl > div + div { margin-top: 6px; }
+  .ga-message dd { margin: 0; display: flex; align-items: center; padding-left: 26px; }
+  .ga-message dd::before { content: ''; position: absolute; left: 0; top: 50%; border: 9px solid transparent; border-left-color: var(--ink); translate: 0 -50%; }
+}
+
+/* Steps, each with its own small screen. */
+.ga-steps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr)); }
+.ga-steps[data-count="4"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.ga-steps > li { background: var(--peach); padding: 16px 16px 18px; display: flex; flex-direction: column; }
+.ga-steps > li:nth-child(4n + 2) { background: var(--yellow); }
+.ga-steps > li:nth-child(4n + 3) { background: var(--mint); }
+.ga-steps > li:nth-child(4n + 4) { background: #e4e4e0; }
+.ga-steps li > p { display: flex; align-items: baseline; gap: 10px; margin-top: 14px; font-size: 16.5px; line-height: 1.3; }
+.ga-steps strong { font-family: var(--font-display); font-weight: 640; letter-spacing: -.012em; }
+.ga-steps em { flex: none; min-width: 24px; padding: 2px 0; background: var(--ink); color: #fff; font: 600 13px/20px var(--font-mono); text-align: center; }
+.ga-steps li > .ga-text { margin-top: 6px; font-size: 14.5px; line-height: 1.5; color: #2c2c31; }
+.ga-screen { height: 148px; background: #fff; display: flex; align-items: center; justify-content: center; padding: 14px; overflow: hidden; }
+.ga-screen > div { width: 100%; }
+.ga-screen:has(.ga-term) { background: var(--ink); align-items: flex-start; }
+.ga-term { display: grid; gap: 7px; font: 500 13px/1.45 var(--font-mono); color: #b9b9c0; }
+.ga-term code { overflow-wrap: anywhere; font: inherit; }
+.ga-term .ga-cmd { color: #fff; }
+.ga-term .ga-gone { color: #ff8f7d; }
+.ga-term .ga-new { color: #8fe3ad; }
+.ga-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: 14px; }
+.ga-bar span { padding: 8px 12px; background: #ececea; color: #55555c; }
+.ga-bar b, .ga-menu [data-pick] { position: relative; background: var(--orange); color: var(--ink); font-weight: 640; }
+.ga-bar b { padding: 11px 18px; font-size: 15px; }
+.ga-hand { position: absolute; right: -7px; bottom: -13px; width: 17px; height: 24px; background: var(--ink); clip-path: polygon(0 0, 0 78%, 27% 60%, 46% 100%, 66% 91%, 47% 54%, 80% 52%); }
+.ga-menu { display: grid; gap: 3px; max-width: 220px; margin-inline: auto; font-size: 14px; }
+.ga-menu span { padding: 6px 11px; background: #f0f0ee; }
+.ga-field { font-size: 13.5px; color: #55555c; }
+.ga-field b { display: flex; align-items: center; margin-top: 7px; padding: 11px 12px; border: 2px solid var(--ink); font: 600 13.5px/1.3 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+.ga-field i { width: 2px; height: 17px; margin-left: 3px; background: var(--orange); flex: none; }
+.ga-web { align-self: stretch; display: flex; flex-direction: column; border: 2px solid var(--ink); }
+.ga-web span { padding: 6px 11px; background: var(--ink); color: #fff; font: 500 12px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.ga-web b { flex: 1; display: grid; place-content: center; padding: 8px; font-family: var(--font-display); font-size: 17px; font-weight: 640; text-align: center; text-wrap: balance; }
+.ga-files { display: grid; gap: 2px; font: 500 13px/1.4 var(--font-mono); }
+.ga-files span { padding: 2px 10px; }
+.ga-files [data-in] { margin-left: 18px; }
+.ga-files [data-pick] { background: var(--yellow); font-weight: 700; }
+.ga-chat { display: grid; gap: 9px; font-size: 14px; line-height: 1.4; }
+.ga-chat b { justify-self: end; max-width: 88%; padding: 9px 12px; background: var(--ink); color: #fff; font-weight: 500; }
+.ga-chat span { max-width: 88%; padding: 9px 12px; background: #ececea; }
+.ga-done { display: grid; justify-items: center; gap: 11px; text-align: center; font-size: 14.5px; }
+.ga-done b { font-weight: 600; text-wrap: balance; }
+.ga-done i { width: 52px; height: 52px; background: var(--green); display: grid; place-items: center; }
+.ga-done i::after { content: ''; width: 22px; height: 11px; border: solid #fff; border-width: 0 0 6px 6px; rotate: -45deg; translate: 0 -3px; }
+
+/* Amounts. */
+.ga-bars { background: var(--yellow); padding: clamp(18px, 3.4vw, 34px); }
+.ga-bars dl { margin-top: 18px; display: grid; gap: 14px; }
+.ga-bars dt { font-size: 15px; font-weight: 600; }
+.ga-bars dd { margin-top: 5px; display: flex; align-items: center; gap: 12px; }
+.ga-bars dd i { height: 26px; background: var(--ink); flex: none; max-width: 68%; }
+.ga-bars dl > div:first-child i { background: var(--orange); }
+.ga-bars dd b { font-size: 14.5px; font-weight: 500; line-height: 1.3; }
+
+/* When it starts again. */
+.ga-clock { background: var(--mint); padding: clamp(18px, 3.4vw, 34px); display: grid; gap: 22px clamp(22px, 5vw, 48px); align-items: center; }
+.ga-clock svg { width: min(180px, 46vw); }
+.ga-clock dl { margin-top: 14px; display: grid; }
+.ga-clock dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 2px solid var(--ink); font-size: 15.5px; }
+.ga-clock dd { font-weight: 640; text-align: right; }
+@media (min-width: 640px) { .ga-clock { grid-template-columns: 180px minmax(0, 1fr); } }
+
+/* Which way is yours. */
+.ga-choose { background: var(--ink); color: #fff; padding: clamp(18px, 3.4vw, 34px); }
+.ga-ask { font-family: var(--font-display); font-size: clamp(21px, 3vw, 27px); font-weight: 640; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.ga-choose dl { margin-top: 20px; display: grid; gap: 8px; }
+.ga-choose dl > div { display: grid; }
+.ga-choose dt { padding: 12px 15px; background: #2a2a2f; font-size: 15px; line-height: 1.4; }
+.ga-choose dd { position: relative; padding: 12px 15px; background: var(--orange); color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.4; }
+.ga-choose dl > div:nth-child(3n + 2) dd { background: var(--yellow); }
+.ga-choose dl > div:nth-child(3n) dd { background: var(--mint); }
+@media (min-width: 640px) { .ga-choose dl > div { grid-template-columns: 1fr 1fr; } .ga-choose dt, .ga-choose dd { display: flex; align-items: center; } .ga-choose dd { padding-left: 28px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 14px 50%); } }
+
+/* What takes over from what. */
+.ga-chain { display: grid; gap: 6px; }
+.ga-chain li { background: var(--mint); padding: 18px 20px; display: grid; gap: 4px; align-content: center; }
+.ga-chain li[data-state="busy"] { background: var(--yellow); }
+.ga-chain li[data-state="off"] { background: #dededa; }
+.ga-chain b { font-family: var(--font-display); font-size: 18px; font-weight: 640; letter-spacing: -.012em; }
+.ga-chain span { font-size: 14.5px; line-height: 1.4; }
+@media (min-width: 720px) {
+  .ga-chain { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; }
+  .ga-chain li { padding: 26px 18px 26px 38px; clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 50%, calc(100% - 20px) 100%, 0 100%, 20px 50%); margin-left: -12px; }
+  .ga-chain li:first-child { margin-left: 0; padding-left: 24px; clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 50%, calc(100% - 20px) 100%, 0 100%); }
+}
+
+/* Side by side. */
+.ga-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.ga-sides section { background: #e4e4e0; padding: clamp(18px, 3vw, 28px); }
+.ga-sides [data-tone="good"] { background: var(--mint); }
+.ga-sides [data-tone="bad"] { background: var(--peach); }
+.ga-sides ul { margin-top: 14px; display: grid; gap: 9px; }
+.ga-sides li { position: relative; padding-left: 23px; font-size: 15px; line-height: 1.45; }
+.ga-sides li::before { content: ''; position: absolute; left: 0; top: 6px; width: 11px; height: 11px; background: var(--ink); }
+.ga-sides [data-tone="good"] li::before { background: var(--green); }
+.ga-sides [data-tone="bad"] li::before { background: var(--rust); }
+
+/* A guide's page: the question beside its poster, then the text with the list of headings standing still at its side. */
+.guide-cover { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--panel); }
+.guide-head { display: grid; gap: 28px; padding-top: 28px; align-items: center; }
+.guide-trail { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; font-weight: 600; }
+.guide-trail a { color: var(--accent); }
+.guide-trail a:hover { text-decoration: underline; }
+.guide-trail a + a::before { content: '/'; margin-right: 14px; color: var(--faint); font-weight: 400; }
+.guide-toc { margin-top: 30px; padding: 16px 18px; background: var(--panel); }
+.guide-toc p { font-size: 14px; font-weight: 600; color: var(--fg); }
+.guide-toc ul { margin-top: 10px; display: grid; gap: 8px; font-size: 14px; line-height: 1.4; }
+.guide-toc a { color: var(--muted); }
+.guide-toc a:hover { color: var(--accent); }
+.guide-text { min-width: 0; padding-top: 12px; }
+@media (min-width: 1000px) {
+  .guide-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 52px; padding-top: 40px; }
+  .guide-body { display: grid; grid-template-columns: 218px minmax(0, 780px); gap: 72px; margin-top: 44px; }
+  .guide-body > .guide-text:only-child { grid-column: 2; }
+  .guide-toc { position: sticky; top: 92px; align-self: start; margin-top: 22px; padding: 0; background: none; max-height: calc(100vh - 120px); overflow-y: auto; scrollbar-width: none; }
+}
+
+/* Cards with a poster, on the list of guides and under each one. */
+.guide-cards { display: grid; gap: 34px 26px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.guide-cards a { display: block; }
+.guide-cards .guide-cover { transition: transform .35s cubic-bezier(.2, .7, .2, 1); }
+.guide-cards a:hover .guide-cover { transform: translateY(-5px); }
+.guide-cards strong { display: block; margin-top: 14px; font-family: var(--font-display); font-size: 18px; font-weight: 620; line-height: 1.22; letter-spacing: -.012em; color: var(--fg); text-wrap: balance; }
+.guide-cards a:hover strong { color: var(--accent); }
+.guide-cards span { display: block; margin-top: 7px; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+.guide-topics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+.guide-topics a { padding: 9px 14px; background: var(--panel); color: var(--fg); font-size: 14px; font-weight: 550; }
+.guide-topics a:hover { background: #f26b3e; color: #121214; }
+@media (prefers-reduced-motion: reduce) { .guide-cards .guide-cover { transition: none; } .guide-cards a:hover .guide-cover { transform: none; } }

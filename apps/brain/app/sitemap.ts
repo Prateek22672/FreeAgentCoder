@@ -1,20 +1,23 @@
 import type { MetadataRoute } from 'next';
 import { ARTICLES, lastChanged } from '@/lib/articles';
+import { coverUrl } from '@/lib/articles/covers';
 import { DEMO, GUIDE_PICTURES, POSTERS, pictureUrl, type PictureName } from '@/lib/media';
 import { SITE_URL } from '@/lib/site';
 
 /** The day the pictures and videos went on the site, and the home page was made again around them. */
 const PICTURES_ADDED = '2026-12-24';
+/** The day every guide got its poster and its drawings. */
+const GUIDES_DRAWN = '2026-12-25';
 
 const pictures = (names: PictureName[]) => names.map((name) => `${SITE_URL}${pictureUrl(name)}`);
 const later = (a: string, b: string) => (a > b ? a : b);
 
 export default function sitemap(): MetadataRoute.Sitemap {
     const guides = ARTICLES.map((article) => {
-        const images = pictures((GUIDE_PICTURES[article.slug] ?? []).map((entry) => entry.picture));
+        const images = [`${SITE_URL}${coverUrl(article.slug)}`, ...pictures((GUIDE_PICTURES[article.slug] ?? []).map((entry) => entry.picture))];
         return {
             url: `${SITE_URL}/${article.slug}`,
-            lastModified: new Date(images.length ? later(article.updated, PICTURES_ADDED) : article.updated),
+            lastModified: new Date(later(article.updated, GUIDES_DRAWN)),
             changeFrequency: 'monthly' as const,
             priority: 0.8,
             images,

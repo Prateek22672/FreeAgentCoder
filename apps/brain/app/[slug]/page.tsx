@@ -5,8 +5,12 @@ import { notFound } from 'next/navigation';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteNav } from '@/components/SiteNav';
 import { StructuredData, faqPage, graph, imageObject, organization, website } from '@/components/StructuredData';
+import { ArtView } from '@/components/guide/Art';
+import { CoverImage } from '@/components/guide/CoverImage';
 import { Icon } from '@/components/icons';
-import { ARTICLES, articleBySlug, headingId, relatedTo, type Block } from '@/lib/articles';
+import { ARTICLES, articleBySlug, headingId, relatedTo, topicOf, type Block } from '@/lib/articles';
+import { COVERS, coverUrl, coverWords } from '@/lib/articles/covers';
+import { GUIDE_ART } from '@/lib/articles/guide-art';
 import { contextWords, readFreeModels } from '@/lib/openrouterFree';
 import { InstallLink } from '@/components/InstallLink';
 import { GUIDE_PICTURES, PICTURES, pictureUrl, type PictureName } from '@/lib/media';
@@ -113,6 +117,8 @@ function Content({ block }: { block: Block }) {
             );
         case 'free-models':
             return <FreeModels />;
+        case 'art':
+            return <ArtView art={block.art} caption={block.caption} />;
         case 'ul':
             return (
                 <ul className="mt-4 space-y-2">
@@ -175,7 +181,7 @@ function Content({ block }: { block: Block }) {
 function Picture({ name }: { name: PictureName }) {
     const { alt, caption } = PICTURES[name];
     return (
-        <figure className="my-8 md:-mx-10">
+        <figure className="my-8">
             <a href={pictureUrl(name)} aria-label="Open the picture full size">
                 {/* eslint-disable-next-line @next/next/no-img-element -- already the right sizes and format */}
                 <img
@@ -187,10 +193,10 @@ function Picture({ name }: { name: PictureName }) {
                     alt={alt}
                     loading="lazy"
                     decoding="async"
-                    className="h-auto w-full rounded-[18px]"
+                    className="h-auto w-full"
                 />
             </a>
-            <figcaption className="mt-3 text-[13.5px] text-faint md:px-10">{caption}</figcaption>
+            <figcaption className="mt-3 text-[13.5px] text-faint">{caption}</figcaption>
         </figure>
     );
 }
@@ -210,11 +216,17 @@ export default async function ArticlePage({ params }: { params: Params }) {
         const heading = article.blocks.slice(0, index + 1).findLast((block) => block.type === 'h2');
         return pictures.find((entry) => heading?.type === 'h2' && entry.in === heading.text)?.picture;
     };
+    const cover = COVERS[article.slug];
+    const topic = topicOf(article.slug);
+    const art = GUIDE_ART[article.slug] ?? [];
+    const firstHeading = article.blocks.findIndex((block) => block.type === 'h2');
+    /** The drawing that comes straight after this block: under its heading, or at the end of the opening. */
+    const artAfter = (block: Block, index: number) => art.find((entry) => (block.type === 'h2' ? entry.in === block.text : entry.in === '' && index === firstHeading - 1));
 
     return (
         <>
         <SiteNav />
-        <main className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
+        <main className="mx-auto max-w-[1180px] px-4 pb-20 sm:px-6">
             <StructuredData
                 data={graph([
                     organization,
@@ -226,7 +238,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
                         description: article.description,
                         ...(article.published ? { datePublished: article.published } : {}),
                         dateModified: article.updated,
-                        image: [`${url}/opengraph-image`, ...pictures.map((entry) => imageObject(entry.picture))],
+                        image: [...(cover ? [{ '@type': 'ImageObject', url: `${SITE_URL}${coverUrl(article.slug)}`, width: 1600, height: 900, caption: coverWords(cover) }] : []), `${url}/opengraph-image`, ...pictures.map((entry) => imageObject(entry.picture))],
                         author: { '@id': `${SITE_URL}/#organization` },
                         mainEntityOfPage: url,
                         publisher: { '@id': `${SITE_URL}/#organization` },
@@ -244,34 +256,41 @@ export default async function ArticlePage({ params }: { params: Params }) {
                 ])}
             />
 
-            <article className="pt-8">
-                <Link href="/guides" className="text-[12px] font-semibold uppercase tracking-wider text-accent hover:underline">
-                    Guides
-                </Link>
-                <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl" style={{ viewTransitionName: `guide-${article.slug}` }}>{article.h1}</h1>
-                <p className="mt-4 text-lg leading-relaxed text-muted">{article.dek}</p>
-                <p className="mt-3 text-[12.5px] text-faint">Updated {longDate(article.updated)}</p>
+            <article>
+                <header className="guide-head">
+                    <div>
+                        <p className="guide-trail">
+                            <Link href="/guides">Guides</Link>
+                            {topic && <Link href={`/guides#${topic.id}`}>{topic.title}</Link>}
+                        </p>
+                        <h1 className={`mt-4 font-display ${/\S{17}/.test(article.h1) ? 'text-[clamp(28px,3.4vw,42px)]' : 'text-[clamp(30px,4.1vw,50px)]'} font-semibold leading-[1.04] tracking-tight text-fg`} style={{ textWrap: 'balance' }}>{article.h1}</h1>
+                        <p className="mt-5 text-[18px] leading-relaxed text-muted">{article.dek}</p>
+                        <p className="mt-4 text-[13px] text-faint">Checked on {longDate(article.updated)}</p>
+                    </div>
+                    {cover && <CoverImage slug={article.slug} cover={cover} first />}
+                </header>
 
-                {sections.length > 3 && (
-                    <nav aria-label="On this page" className="mt-6 rounded-lg border border-line bg-panel px-4 py-3.5">
-                        <p className="text-[13px] font-medium text-fg">On this page</p>
-                        <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-[14px] sm:grid-cols-2">
+                <div className="guide-body">
+                {sections.length > 2 && (
+                    <nav aria-label="On this page" className="guide-toc">
+                        <p>On this page</p>
+                        <ul>
                             {sections.map((text) => (
                                 <li key={text}>
-                                    <a href={`#${headingId(text)}`} className="text-muted hover:text-accent">
-                                        {text}
-                                    </a>
+                                    <a href={`#${headingId(text)}`}>{text}</a>
                                 </li>
                             ))}
                         </ul>
                     </nav>
                 )}
-
+                <div className="guide-text">
                 {article.blocks.map((block, i) => {
                     const picture = pictureAfter(i);
+                    const drawing = artAfter(block, i);
                     return (
                         <Fragment key={i}>
                             <Content block={block} />
+                            {drawing && <ArtView art={drawing.art} caption={drawing.caption} />}
                             {picture && <Picture name={picture} />}
                         </Fragment>
                     );
@@ -302,19 +321,22 @@ export default async function ArticlePage({ params }: { params: Params }) {
                     </div>
                 </section>
 
-                <nav className="mt-12" aria-label="More guides">
-                    <h2 className="text-[12px] font-semibold uppercase tracking-wider text-faint">Read next</h2>
-                    <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                </div>
+                </div>
+
+                <nav className="mt-16" aria-label="More guides">
+                    <h2 className="font-display text-[26px] font-semibold tracking-tight text-fg">Read next</h2>
+                    <ul className="guide-cards mt-5">
                         {others.map((other) => (
                             <li key={other.slug}>
-                                <Link href={`/${other.slug}`} className="block rounded-lg border border-line bg-panel px-4 py-3 hover:border-accent">
-                                    <span className="text-[14px] font-medium text-fg">{other.h1}</span>
-                                    <span className="mt-0.5 block text-[13px] text-faint">{other.dek.slice(0, 90)}…</span>
+                                <Link href={`/${other.slug}`}>
+                                    {COVERS[other.slug] && <CoverImage slug={other.slug} cover={COVERS[other.slug]!} plain />}
+                                    <strong>{other.h1}</strong>
                                 </Link>
                             </li>
                         ))}
                     </ul>
-                    <Link href="/guides" className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-accent hover:underline">
+                    <Link href="/guides" className="mt-6 inline-flex items-center gap-1.5 text-[15px] font-medium text-accent hover:underline">
                         All guides <Icon name="arrowRight" size={14} />
                     </Link>
                 </nav>

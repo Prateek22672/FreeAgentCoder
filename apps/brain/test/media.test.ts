@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ARTICLES } from '@/lib/articles';
+import { GUIDE_ART } from '@/lib/articles/guide-art';
 import { BUILD, DEMO, GUIDE_PICTURES, PICTURES, POSTERS, pictureUrl, type PictureName, type Video } from '@/lib/media';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -93,8 +94,11 @@ describe('the videos', () => {
 });
 
 describe('pictures in the guides', () => {
-    it('gives every guide a picture', () => {
-        expect(Object.keys(GUIDE_PICTURES).sort()).toEqual(ARTICLES.map((a) => a.slug).sort());
+    it('gives every guide a picture: photos of the product, or drawings between its paragraphs', () => {
+        const slugs = ARTICLES.map((a) => a.slug);
+        expect(Object.keys(GUIDE_PICTURES).filter((slug) => !slugs.includes(slug))).toEqual([]);
+        const bare = ARTICLES.filter((a) => !GUIDE_PICTURES[a.slug]?.length && !GUIDE_ART[a.slug]?.length && !a.blocks.some((b) => b.type === 'art'));
+        expect(bare.map((a) => a.slug)).toEqual([]);
     });
 
     it.each(ARTICLES.map((a) => [a.slug, a] as const))('%s: each picture belongs to a heading that is there', (slug, article) => {

@@ -52,7 +52,7 @@ export const GEMINI_KEY: Article = {
         ol([
             'Install [FreeAgentCoder from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=PrateekKoratala.freeagentcoder).',
             'Open its Settings → API Keys → Add API key, or run **FreeAgentCoder: Manage API Keys** from the Command Palette.',
-            'Paste the key. It recognises a Gemini key by its shape and selects the provider for you.',
+            'Paste the key, and look that **Google Gemini** is chosen in the list above it.',
             'Ask for something real — "add a dark mode toggle to the settings page", or "why does this test fail?" It plans, edits files, runs your tests, and shows every step.',
         ]),
         p(
