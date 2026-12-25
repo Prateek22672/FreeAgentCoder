@@ -39,7 +39,11 @@ const FIREBASE_END = 'https://firebase.google.com/docs/studio/migrating-project'
 const COPILOT_BILLING = 'https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing';
 const KIRO_BILLING = 'https://kiro.dev/docs/billing/';
 const OPENCODE_FREE = 'https://github.com/anomalyco/opencode/issues/59387';
-const KILO_FREE = 'https://kilo.ai/docs/getting-started/using-kilo-for-free';
+const KILO_LIMITS = 'https://kilo.ai/docs/gateway/usage-and-billing';
+const CONTINUE = 'https://github.com/continuedev/continue';
+const CONTINUE_CONFIG = 'https://docs.continue.dev/customize/deep-dives/configuration';
+const LLAMA_VSCODE = 'https://marketplace.visualstudio.com/items?itemName=ggml-org.llama-vscode';
+const CLINE_LOCAL = 'https://docs.cline.bot/running-models-locally/overview';
 const TRAE_PRICING = 'https://www.trae.ai/pricing';
 const TRAE_DOCS = 'https://docs.trae.ai/ide/plans-and-billing-faqs';
 const CLINE_END = 'https://docs.cline.bot/joining-replit';
@@ -677,7 +681,7 @@ export const FREE_LIMITS_RESET: Article = {
                 ['**Google Antigravity**', 'Unlimited completions. Agent quota: size not published', 'Every week'],
                 ['**Kiro**', '50 credits a month', 'Start of the month'],
                 ['**OpenCode**', 'A daily number of requests, not published', 'Daily. The message shows the time'],
-                ['**Kilo Code**', 'Free models, no fixed number published', 'Depends on the model. Try another one'],
+                ['**Kilo Code**', 'Free models that share one allowance, size not published', 'Not published. Signing in gives you your own'],
                 ['**Trae**', 'Small, size not published', 'Its own pages disagree, see below'],
                 ['**Cline**', 'No limit of its own with your key or a local model', 'Your provider’s limit counts'],
                 ['**FreeAgentCoder** (ours)', 'No limit of its own with your free keys', 'Your providers’ limits count'],
@@ -705,7 +709,7 @@ export const FREE_LIMITS_RESET: Article = {
         p('Type `opencode --version` in a terminal. If the number starts with 0 or 1, install version 2. If you already have version 2, you met the real daily limit. Wait for the time in the message, or connect a provider of your own with `/connect`.'),
         h2('Kilo Code'),
         p(
-            `Kilo has no single free number to run out of. Its [free models](${KILO_FREE}) are limited by whoever runs them, and Kilo’s advice is to switch to another free model when one is full. Type **free** in the model picker to list them. Note its warning: some of these providers keep what you send, so leave private code out.`,
+            `Kilo’s free models [share one allowance](${KILO_LIMITS}), so changing from one free model to another does not always help. Kilo does not say how big it is; many sites still quote 200 requests an hour, a number that is no longer on that page. If you are not signed in, the allowance belongs to your internet address, and you may be sharing it with everyone in your office or college. Sign in and it is counted for your account alone. Kilo also notes that some free models keep what you send, so leave private code out.`,
         ),
         h2('Trae'),
         p(
@@ -736,6 +740,66 @@ export const FREE_LIMITS_RESET: Article = {
     ],
 };
 
+export const CONTINUE_ALTERNATIVE: Article = {
+    slug: 'continue-dev-alternative-vs-code',
+    title: 'Continue.dev Is Discontinued: Free VS Code Alternatives',
+    description:
+        'Cursor bought Continue in June 2026 and the extension gets no more fixes. What still works, and the free replacement for each thing you used it for.',
+    h1: 'Continue.dev alternatives, now that it is discontinued',
+    dek: 'The extension still installs and may still run. Nobody is fixing it. What to use instead depends on what you used it for: suggestions, chat, local models or whole tasks.',
+    published: READ_ON,
+    updated: READ_ON,
+    blocks: [
+        p(
+            `**No single tool replaces all of Continue, but each part has a free replacement.** For local models, use **Cline**. For suggestions as you type, use **llama.vscode** or **GitHub Copilot Free**. For whole tasks on free API keys, use **FreeAgentCoder**, which we make.`,
+        ),
+        h2('What happened to Continue'),
+        p(
+            `[Continue’s own page](https://continue.dev) says it was acquired by Cursor. Its [GitHub page](${CONTINUE}) says the project "is no longer actively maintained and is read-only for all users", and calls version 2.0.0 the final release. One of its makers [confirmed it in June 2026](https://github.com/continuedev/continue/issues/12629), when a user asked if the project was over.`,
+        ),
+        p('Cursor itself was renamed Grok Build in November 2026, so you may see that name too.'),
+        h2('Can you keep using it?'),
+        p('Yes, for now. It is still in the VS Code Marketplace, and the code is open for anyone to copy and carry on. These are the things to expect:'),
+        ul([
+            '**With a local model or your own key,** it can go on working, because it talks to the model directly.',
+            '**When a provider changes something,** there is no update to follow it. A model that is new next month may not work.',
+            '**If a security problem is found,** the original team has said it is no longer maintaining the project.',
+            '**Signing in is gone.** The final version removed it, so use the settings file on your own computer.',
+        ]),
+        h2('Choose by what you used Continue for'),
+        table(
+            ['You used it for', 'Free replacement', 'What to know'],
+            [
+                ['Local models (Ollama, LM Studio)', `[Cline](${CLINE_LOCAL})`, 'It is made for whole tasks. Its guide asks for 16 GB of memory or more'],
+                ['Suggestions as you type, on your own computer', `[llama.vscode](${LLAMA_VSCODE})`, 'From the makers of llama.cpp. Has settings for small graphics cards too'],
+                ['Suggestions as you type, nothing to set up', 'GitHub Copilot Free', '2,000 a month, and your code goes to GitHub’s service'],
+                ['Chat and whole tasks with your own API key', 'FreeAgentCoder or Cline', 'FreeAgentCoder moves to your next key when one runs out. It does not run local models'],
+            ],
+        ),
+        p('Two of these can live side by side: one for suggestions as you type, one for whole tasks. Two agents working on the same project at once is not a good idea.'),
+        h2('Take your settings with you'),
+        ol([
+            `**Find your settings file.** It is called [config.yaml](${CONTINUE_CONFIG}), in the \`.continue\` folder of your home folder. On Windows that is \`%USERPROFILE%\\.continue\`. Older versions have a \`config.json\` there.`,
+            '**Note the models and addresses.** Another tool cannot read the file, but it asks for the same three things: the provider, the model’s name and the key.',
+            '**Copy your rules.** They are plain text files in \`.continue/rules\` inside each project. Paste the ones you still want into the new tool’s own rules file.',
+            '**Keep the keys private.** The file may hold them in plain text. Do not put it in a public project or paste it into a chat.',
+            '**Remove Continue last,** after the new tool has done one small job you know the answer to.',
+        ]),
+        h2('Moving to FreeAgentCoder'),
+        p(
+            `It fits if you liked that Continue was open and used your own keys, and you want it to finish whole tasks: plan, edit several files, run the checks, and show you each change. Install it from the [VS Code Marketplace](${MARKETPLACE}) and try it before you add a key. After that, use [free keys](/free-ai-api-keys-for-coding) from Gemini, Groq, NVIDIA or OpenRouter. It has no suggestions as you type and no local models, so if those were the reason you chose Continue, pick another row of the table.`,
+        ),
+        OURS,
+    ],
+    faq: [
+        { q: 'Is Continue.dev shut down?', a: 'The project has ended. Cursor acquired it, and its GitHub page says it is no longer maintained and read-only. The last version can still be installed.' },
+        { q: 'Is Continue.dev still free?', a: 'The extension is, and its code is open source under Apache 2.0. It gets no updates from its makers.' },
+        { q: 'What is the best Continue alternative for Ollama?', a: 'Cline works with Ollama and LM Studio for whole tasks. For suggestions as you type from a local model, look at llama.vscode.' },
+        { q: 'Why does Continue’s autocomplete no longer work?', a: 'Check that the model’s name and address in config.yaml are still right, and that the key still works. If the provider has changed how its service is called, no update to Continue will follow.' },
+        { q: 'Did my Continue settings go to Cursor?', a: 'The settings file is on your own computer, in the .continue folder. We found nothing on Continue’s pages about moving settings to another tool.' },
+    ],
+};
+
 export const REAL_QUESTION_ARTICLES: Article[] = [
     FREE_LIMITS_RESET,
     CODE_ASSIST_ALTERNATIVE,
@@ -748,4 +812,5 @@ export const REAL_QUESTION_ARTICLES: Article[] = [
     OPENROUTER_TOOL_USE,
     UNDERSTAND_REPO,
     FIREBASE_STUDIO_END,
+    CONTINUE_ALTERNATIVE,
 ];

@@ -128,6 +128,7 @@ export const GUIDE_PICTURES: Record<string, { in: string; picture: PictureName }
     'nvidia-nim-vs-code': [{ in: 'Step 2: connect it to VS Code', picture: 'keyNvidia' }],
     'cline-alternative-vs-code': [{ in: 'The alternatives', picture: 'approve' }],
     'roo-code-alternative': [{ in: 'Moving to any other tool', picture: 'finished' }],
+    'continue-dev-alternative-vs-code': [{ in: 'Moving to FreeAgentCoder', picture: 'approve' }],
     'free-codex-alternative-vs-code': [{ in: 'Free agents that work inside VS Code', picture: 'tests' }],
     'free-ai-coding-agent-unlimited': [{ in: 'Where FreeAgentCoder fits', picture: 'keys' }],
     'free-ai-api-limits': [{ in: 'The ones to cross off your list', picture: 'providers' }],

@@ -64,6 +64,7 @@ export const TOPICS: Topic[] = [
             'run-google-ai-studio-app-locally',
             'cline-alternative-vs-code',
             'roo-code-alternative',
+            'continue-dev-alternative-vs-code',
             'free-codex-alternative-vs-code',
             'free-copilot-alternative',
             'free-cursor-alternative',
