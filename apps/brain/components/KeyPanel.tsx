@@ -137,7 +137,7 @@ export function KeyPanel({ reason, onSaved }: { reason?: string; onSaved?: () =>
                                 type={shown ? 'text' : 'password'}
                                 value={key}
                                 onChange={(e) => onPaste(e.target.value)}
-                                placeholder="AIza…  gsk_…  csk-…  sk-or-…"
+                                placeholder="AQ.…  gsk_…  csk-…  sk-or-…"
                                 autoComplete="off"
                                 spellCheck={false}
                                 className={cx(

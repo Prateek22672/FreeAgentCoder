@@ -23,7 +23,7 @@ const day = (offset = 0) => new Date(Date.now() - offset * 86_400_000).toISOStri
 
 export function maskSecrets(text: string): string {
     return text
-        .replace(/\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|nvapi-[A-Za-z0-9_-]{16,}|fact_[0-9a-f-]{36})\b/g, '[key]')
+        .replace(/\b(?:AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|nvapi-[A-Za-z0-9_-]{16,}|fact_[0-9a-f-]{36})\b/g, '[key]')
         .replace(/\b(Bearer)\s+\S+/gi, '$1 [key]');
 }
 

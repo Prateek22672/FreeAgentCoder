@@ -19,7 +19,7 @@ export interface KeyProvider {
 
 /** Strongest free option for reading code first. */
 export const KEY_PROVIDERS: KeyProvider[] = [
-    { id: 'gemini', label: 'Google Gemini', url: 'https://aistudio.google.com/apikey', urlLabel: 'aistudio.google.com/apikey', goodFor: 'Best for large codebases — reads a lot of code at once', prefix: /^AIza/ },
+    { id: 'gemini', label: 'Google Gemini', url: 'https://aistudio.google.com/apikey', urlLabel: 'aistudio.google.com/apikey', goodFor: 'Best for large codebases — reads a lot of code at once', prefix: /^(?:AQ\.|AIza)/ },
     { id: 'groq', label: 'Groq', url: 'https://console.groq.com/keys', urlLabel: 'console.groq.com/keys', goodFor: 'Very fast answers to short questions', prefix: /^gsk_/ },
     { id: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/keys', urlLabel: 'openrouter.ai/keys', goodFor: 'Free models from several makers behind one key', prefix: /^sk-or-/ },
 ];

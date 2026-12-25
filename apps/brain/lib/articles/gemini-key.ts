@@ -39,7 +39,7 @@ export const GEMINI_KEY: Article = {
             `Open [Google AI Studio's API keys page](${AI_STUDIO}).`,
             'Sign in with your Google account. A personal account is fine.',
             'Click **Create API key**. If it asks which project to use, let it create one, or pick any existing Google Cloud project — you are not enabling billing on it.',
-            'Copy the key. It starts with `AIza`. This is the only time it is shown in full, so paste it where you need it now.',
+            'Copy the key. It starts with `AQ.` (keys made before June 2026 start with `AIza`). This is the only time it is shown in full, so paste it where you need it now.',
         ]),
         callout(
             'One key is enough. Google counts requests per project, so a second key in the same project [adds no capacity](/multiple-gemini-api-keys). If you want a higher ceiling, add a key from a different provider instead.',
