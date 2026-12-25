@@ -13,6 +13,8 @@ const REPLIT_FILES = 'https://docs.replit.com/help/projects-and-files';
 const BOLT_FILES = 'https://support.bolt.new/managing-projects/projects-files';
 const GEMINI_KEYS = 'https://ai.google.dev/gemini-api/docs/api-key';
 const GEMINI_AQ_ANSWER = 'https://discuss.ai.google.dev/t/gemini-api-key-start-from-aq/171575';
+const GEMINI_AQ_401 = 'https://discuss.ai.google.dev/t/aq-authorization-key-returns-401-access-token-type-unsupported-with-gemini-api/178763';
+const GEMINI_AQ_OPEN = 'https://discuss.ai.google.dev/t/gemini-api-returns-401-access-token-type-unsupported-for-newly-created-aq-authorization-keys-two-projects/217142';
 const GEMINI_AQ_TWICE = 'https://github.com/NousResearch/hermes-agent/issues/7893';
 const NODE = 'https://nodejs.org/en/download';
 const GIT = 'https://git-scm.com/downloads';
@@ -38,13 +40,14 @@ export const GEMINI_AQ: Article = {
             ],
         }),
         h2('Why does an app say the key is invalid?'),
-        p('Three things go wrong, and none of them is the key:'),
+        p('The new kind of key is not the reason. One of these is:'),
         table(
             ['What you see', 'Why', 'Fix'],
             [
                 ['"A Gemini key starts with AIza"', 'The app checks the first letters, and its list is old', 'Update the app. If it goes on, tell its makers'],
                 ['400 "Multiple authentication credentials received"', 'The app sends the key twice, in two places', 'Send it once. See below'],
                 ['401 or "Invalid Auth key"', 'The key is cut off, or was deleted', 'Copy it again, with the `AQ.` at the front'],
+                ['401 `ACCESS_TOKEN_TYPE_UNSUPPORTED`', 'Google does not accept this key', 'Four steps, further down'],
             ],
         ),
         h2('Test the key yourself'),
@@ -56,6 +59,17 @@ export const GEMINI_AQ: Article = {
                 { screen: { type: 'terminal', lines: ['"code": 401,', '"status": "UNAUTHENTICATED"'] }, title: 'An error 401?', text: 'Copy the key again, all of it, or make a new one.' },
             ],
         }),
+        h2('401 "ACCESS_TOKEN_TYPE_UNSUPPORTED": what to do'),
+        p(
+            `The words sound as if the \`AQ.\` kind were not allowed. It is. Google’s staff say [the key is usually invalid, cut off, or not linked to a project](${GEMINI_AQ_401}). Do these in order:`,
+        ),
+        ol([
+            '**Test it alone**, with the command above. If that works, the trouble is in your app.',
+            '**Look for a second key on your computer.** If both `GOOGLE_API_KEY` and `GEMINI_API_KEY` are set, Google’s library takes the first. An old one there wins over your new one.',
+            '**Make a fresh key in a new project** in AI Studio, and test that one alone.',
+            `**Still 401?** Then it is on Google’s side. People reported it [as late as 23 December 2026](${GEMINI_AQ_OPEN}), and Google passed it on to its team. Answer there with your error text, never with your key.`,
+        ]),
+        p('Until then, a free key from [Groq](/free-groq-api-key) or [OpenRouter](/openrouter-free-models-for-coding) lets you go on working.'),
         h2('Fix it in your own code'),
         ul([
             '**With Google’s library** (`@google/genai` or `google-genai`): nothing to change. Update it if it is old.',
@@ -84,6 +98,7 @@ export const GEMINI_AQ: Article = {
         { q: 'Can I still get a Gemini API key that starts with AIza?', a: 'Not in Google AI Studio. Since 28 May 2026 every new key made there is an auth key that starts with AQ.' },
         { q: 'Is the new Gemini API key still free?', a: 'Yes. Only the kind of key changed. The free limits belong to your project and stay the same.' },
         { q: 'Does an AQ. key mean my account is restricted?', a: 'No. Everyone gets this kind now, also on new accounts and new projects.' },
+        { q: 'What does ACCESS_TOKEN_TYPE_UNSUPPORTED mean?', a: 'Google did not accept the key you sent. It does not mean that AQ. keys are unsupported. Test the key alone, check that no older key is set on your computer, then make a fresh one in a new project.' },
         { q: 'Does the dot belong to the key?', a: 'Yes. Copy everything, from the A of AQ to the last letter.' },
     ],
 };
@@ -92,7 +107,7 @@ export const RUN_GITHUB: Article = {
     slug: 'run-github-project-in-vs-code',
     title: 'How to Run a GitHub Project in VS Code (Any Language)',
     description:
-        'Open and run a GitHub project in VS Code in five steps: clone it, find out what it needs, install, start it, and fix the errors that everybody meets first.',
+        'Open and run a GitHub project in VS Code in four steps: copy the address, clone it, see what it needs, start it. Then fix the errors that everybody meets first.',
     h1: 'How to run a GitHub project in VS Code',
     dek: 'Somebody else’s project, on your computer, running. Four steps, and the seven errors nearly everyone meets.',
     published: READ_ON,

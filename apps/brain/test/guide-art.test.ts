@@ -2,9 +2,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { sizeOf } from '@/components/guide/Cover';
 import { ARTICLES } from '@/lib/articles';
 import { wordsOf, type Art } from '@/lib/articles/art';
+import { sizeOf } from '@/lib/articles/cover-size';
 import { COVERS, coverUrl } from '@/lib/articles/covers';
 import { GUIDE_ART } from '@/lib/articles/guide-art';
 
