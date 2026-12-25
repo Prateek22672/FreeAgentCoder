@@ -4,11 +4,12 @@ import { GEMINI_KEY } from './gemini-key';
 import { LEAVE_LOVABLE } from './leave-lovable';
 import { NEW_ARTICLES } from './new';
 import { OPEN_SEARCH_ARTICLES } from './open-searches';
+import { REAL_QUESTION_ARTICLES } from './real-questions';
 
 export type { Article, Block };
 
 /** Every guide page, in the order they are linked from the home page. */
-export const ARTICLES: Article[] = [...OPEN_SEARCH_ARTICLES, FREE_API_LIMITS, LEAVE_LOVABLE, GEMINI_KEY, ...NEW_ARTICLES, ...EXISTING_ARTICLES];
+export const ARTICLES: Article[] = [...REAL_QUESTION_ARTICLES, ...OPEN_SEARCH_ARTICLES, FREE_API_LIMITS, LEAVE_LOVABLE, GEMINI_KEY, ...NEW_ARTICLES, ...EXISTING_ARTICLES];
 
 export function articleBySlug(slug: string): Article | undefined {
     return ARTICLES.find((a) => a.slug === slug);
@@ -28,6 +29,12 @@ export interface Topic {
  * exactly one topic; test/seo.test.ts checks it.
  */
 export const TOPICS: Topic[] = [
+    {
+        id: 'fix',
+        title: 'Fix an error or a limit',
+        about: 'You were working and it stopped. What the message means, and what to do in the next minute.',
+        slugs: ['ai-coding-tools-free-limits-reset', 'nvidia-nim-429-slow', 'gemini-api-503-overloaded', 'groq-vs-code', 'openrouter-no-endpoints-tool-use', 'multiple-gemini-api-keys', 'cursor-free-plan-limit-reset'],
+    },
     {
         id: 'start',
         title: 'Start using AI in VS Code',
@@ -52,6 +59,9 @@ export const TOPICS: Topic[] = [
         title: 'Moving from another tool',
         about: 'Honest comparisons, including when to stay where you are.',
         slugs: [
+            'gemini-code-assist-alternative-vs-code',
+            'firebase-studio-shutdown-vs-code',
+            'run-google-ai-studio-app-locally',
             'cline-alternative-vs-code',
             'roo-code-alternative',
             'free-codex-alternative-vs-code',
@@ -65,7 +75,7 @@ export const TOPICS: Topic[] = [
         id: 'understand',
         title: 'Understand a codebase',
         about: 'See how a project is built and what a change would touch.',
-        slugs: ['chat-with-github-repo', 'code-change-impact-analysis'],
+        slugs: ['understand-any-github-repo', 'chat-with-github-repo', 'code-change-impact-analysis'],
     },
 ];
 
@@ -83,7 +93,10 @@ export function relatedTo(slug: string, count = 6): Article[] {
     const own = topicOf(slug)?.slugs ?? [];
     const all = TOPICS.flatMap((topic) => topic.slugs);
     const near = after(own, own.indexOf(slug)).slice(0, count - 2);
-    const far = after(all, all.indexOf(slug)).filter((other) => !own.includes(other));
+    // Each guide of a topic starts one further on, so the last pages of a small topic get their links too.
+    const others = after(all, all.indexOf(slug)).filter((other) => !own.includes(other));
+    const start = Math.max(own.indexOf(slug), 0) % Math.max(others.length, 1);
+    const far = [...others.slice(start), ...others.slice(0, start)];
     return [...near, ...far]
         .slice(0, count)
         .map(articleBySlug)

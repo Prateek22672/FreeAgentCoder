@@ -42,19 +42,22 @@ export const COPILOT_ALTERNATIVE: Article = {
     'A free GitHub Copilot alternative for VS Code: an open-source agent that edits, runs and tests your code on free Gemini, Groq, NVIDIA or OpenRouter keys.',
   h1: 'A free alternative to GitHub Copilot',
   dek: "GitHub Copilot's free tier has monthly limits, and more means a subscription. FreeAgentCoder is free, open source, and runs on API keys you can get for free in about a minute.",
-  updated: '2026-09-22',
+  updated: '2026-12-25',
   blocks: [
     p('If you want an AI coding assistant in VS Code without paying a monthly fee, the usual options are a local model (slow on most laptops, and weaker than the big hosted ones) or a subscription like GitHub Copilot, Cursor or Claude Code. FreeAgentCoder is a third option: it is a free, MIT-licensed VS Code extension that runs on API keys you bring yourself — several providers give those keys away free.'),
     h2('The core difference: subscription vs. bring your own key'),
     table(
       ['', 'GitHub Copilot', 'FreeAgentCoder'],
       [
-        ['Cost', 'A free tier with monthly limits; paid plans for more', 'Free. MIT licensed. No plan to upgrade to.'],
+        ['Cost', 'A free plan with monthly limits; paid plans for more', 'Free. MIT licensed. No plan to upgrade to.'],
+        ['What the free plan gives', '2,000 completions a month and a small allowance of AI credits for chat and agent work', 'A daily free trial, then the free limits of your own keys'],
+        ['Choosing the model', 'On the free plan, Copilot chooses for you', 'You choose, or leave it on Auto'],
         ['What you connect', "Your GitHub account (Copilot's own models)", 'Your own API keys — Gemini, Groq, NVIDIA, OpenRouter (free), or OpenAI/Anthropic (paid, optional)'],
         ['Usage limits', 'Set by your Copilot plan', "Set by whichever provider's free tier you're using — add more keys to raise the ceiling yourself"],
         ['Where keys/tokens live', "GitHub's servers", "Your device only, encrypted in VS Code's Secret Storage"],
       ],
     ),
+    p('The figures for Copilot Free come from [GitHub’s own page](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing), read on 25 December 2026. Its allowance resets at the start of each calendar month.'),
     p("This isn't a spec-for-spec Copilot clone — Copilot has deep GitHub integration and inline completions tuned over years by a large team. FreeAgentCoder is an agent: it plans a task, reads and edits files across your project, runs your build and tests, and keeps going until they pass, rather than only suggesting the next line as you type."),
     h2('What you get for free'),
     ul([
@@ -81,18 +84,19 @@ export const COPILOT_ALTERNATIVE: Article = {
 
 export const BEST_FREE_AI_CODING: Article = {
   slug: 'best-free-ai-for-coding',
-  title: 'Groq vs Cerebras vs Gemini: Best Free AI for Coding',
+  title: 'Best Free AI for Coding: Gemini, Groq or NVIDIA?',
   description:
     'The free AI APIs worth using for coding in 2026, compared: Gemini, Groq, NVIDIA and OpenRouter, with speed, context, limits, and which to pick for each task.',
-  h1: 'Groq vs Cerebras vs Gemini: the best free AI APIs for coding',
+  h1: 'The best free AI for coding: Gemini, Groq, NVIDIA or OpenRouter?',
   dek: "There isn't one best free model for coding — there's a best one for each kind of task. Here's how the free tiers actually differ, and why using more than one at once beats picking just one.",
-  updated: '2026-12-24',
+  updated: '2026-12-25',
   blocks: [
+    p('**Start with Gemini, then add Groq.** Gemini takes on large jobs because it can read a whole project at once. Groq answers small questions in a second or two. Both are free and need no card, and their limits are separate. Add NVIDIA or OpenRouter as a reserve.'),
     table(
       ['Provider', 'Best at', 'Watch out for'],
       [
         ['Gemini', 'Large, complex, multi-file work — 1M-token context', "Daily quota; doesn't report rate-limit headers"],
-        ['Groq', 'Very fast answers to quick questions and small edits', 'Small per-minute token limit'],
+        ['Groq', 'Very fast answers to quick questions and small edits', '8,000 tokens a minute, so [big requests are refused](/groq-vs-code)'],
         ['Cerebras', 'Fast, but no longer free: $5 trial, card required, 30 days', 'Per-minute request limit'],
         ['Mistral', 'Strong models, but a paid API', 'Its free plan works only in its own web console, so a key needs billing'],
         ['NVIDIA', 'Large open models for longer tasks', 'For testing and prototypes only; models are added and removed often'],

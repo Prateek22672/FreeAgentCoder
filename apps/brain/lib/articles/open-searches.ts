@@ -230,7 +230,7 @@ export const NVIDIA_NIM_VSCODE: Article = {
         h2('Fix the common errors'),
         ul([
             '**404, model not found:** the model was removed, or is down. This is not a problem with your key. From 21 December 2026 our own requests to Nemotron 3 Ultra got this error while NVIDIA’s other models kept working. Choose another model.',
-            '**429, too many requests:** you passed the requests-per-minute limit. Wait a minute, or let another key take over.',
+            '**429, too many requests:** you reached the limit for that model, which can be far below 40 a minute when it is busy. Change the model, or let a key from another provider take over. [Why NVIDIA NIM returns 429, and how long it lasts](/nvidia-nim-429-slow).',
             '**401 or 403:** the key was copied with a space, or it is an NGC key. Make a new one from a model page; it must start with `nvapi-`.',
             '**No answer for minutes:** the model is under heavy use. Pick a smaller one, such as Nemotron 3.5 Lightning.',
         ]),

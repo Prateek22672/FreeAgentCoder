@@ -23,8 +23,8 @@ const callout = (text: string): Block => ({ type: 'callout', text });
 
 /** Everything below was read from the provider's own pages on this date. */
 export const CHECKED = '2026-09-30';
-/** NVIDIA and OpenRouter were read again on this date; the rest of the page still stands on CHECKED. */
-export const RECHECKED = '2026-12-24';
+/** Groq, NVIDIA and OpenRouter were read again on this date; the rest of the page still stands on CHECKED. */
+export const RECHECKED = '2026-12-25';
 
 export const FREE_API_LIMITS: Article = {
     slug: 'free-ai-api-limits',
@@ -32,7 +32,7 @@ export const FREE_API_LIMITS: Article = {
     description:
         'Free tier limits for Gemini, Groq, OpenRouter, NVIDIA, Mistral and more, read from each provider’s own pages and dated, with “not published” where nothing is.',
     h1: 'Free AI API limits: what each provider actually gives you',
-    dek: `Checked against the providers' own documentation on ${CHECKED}; NVIDIA and OpenRouter again on ${RECHECKED}. Where a provider publishes no number, this page says so instead of inventing one — which is most of the difference between it and everything else you will find.`,
+    dek: `Checked against the providers' own documentation on ${CHECKED}; Groq, NVIDIA and OpenRouter again by ${RECHECKED}. Where a provider publishes no number, this page says so instead of inventing one — which is most of the difference between it and everything else you will find.`,
     updated: RECHECKED,
     blocks: [
         p(
@@ -45,7 +45,7 @@ export const FREE_API_LIMITS: Article = {
             ['Provider', 'Free?', 'Card?', 'Best free coding model', 'Context', 'Requests/day', 'Vision'],
             [
                 ['Google Gemini', 'Yes', 'No', 'Gemini 3.8 Flash', '1,048,576', 'Not published', 'Yes'],
-                ['Groq', 'Yes', 'No', 'openai/gpt-oss-120b', '131,072', '1,000', 'Yes, one model'],
+                ['Groq', 'Yes', 'No', 'openai/gpt-oss-120b', '131,072', '100 in its public table', 'Yes, one model'],
                 ['Mistral', 'Not for the API (console only)', 'Yes, to use a key', 'Not published', 'Not published', 'Not published', 'Not published'],
                 ['OpenRouter', 'Yes', 'No', 'Varies by model', 'Varies', '50, or 1,000', 'Varies'],
                 ['Cohere', 'Trial key', 'No', 'Command A+', '128,000', '1,000 a month', 'Yes'],
@@ -87,9 +87,10 @@ export const FREE_API_LIMITS: Article = {
             '[Get a free Gemini key](/go/gemini) — no card.',
         ]),
 
-        h2('Groq — the fastest, and it still publishes real numbers'),
+        h2('Groq — the fastest, and its published numbers just fell'),
         ul([
-            '**1,000 requests a day** and 30 a minute on the main coding models, with 200,000 tokens a day.',
+            '**100 requests a day and 10 a minute** on the main coding models, in the public table on 25 December 2026. On 30 September the same table said 1,000 and 30. Your account may differ: open Limits in your Groq settings.',
+            '**8,000 tokens a minute and 200,000 a day.** The first one matters most: a single request above it is refused with [error 413](/groq-vs-code).',
             'Best coding model: **openai/gpt-oss-120b**, 131,072 context.',
             'Vision works on one model, `qwen/qwen3.8-27b`, at up to 3 images per request.',
             'A caution: Groq’s own two documentation pages disagree about whether this table is the free tier or the paid Developer plan. We read it as the free tier, but Groq does not label it.',
@@ -144,7 +145,7 @@ export const FREE_API_LIMITS: Article = {
 
         h2('How to actually get a day’s work done on free tiers'),
         p(
-            'One key runs out. That is the whole problem, and the fix is not a better provider — it is more than one. Limits are counted per provider, so a Gemini key and a Groq key are two separate allowances, while two Gemini keys on one Google account share the same one.',
+            'One key runs out. That is the whole problem, and the fix is not a better provider — it is more than one. Limits are counted per provider, so a Gemini key and a Groq key are two separate allowances, while [two Gemini keys in one project](/multiple-gemini-api-keys) share the same one.',
         ),
         p(
             '[FreeAgentCoder](/) is built around that: add several free keys, and when one hits its daily limit mid-task it moves to the next and carries on, instead of failing. It also reads the rate-limit headers providers send back, so it knows what is left before it starts something that will not finish.',

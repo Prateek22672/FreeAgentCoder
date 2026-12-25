@@ -100,13 +100,14 @@ export const CLAUDE_CODE_ALTERNATIVE: Article = {
 
 export const CURSOR_ALTERNATIVE: Article = {
     slug: 'free-cursor-alternative',
-    title: 'Free Cursor Alternative That Works in VS Code',
+    title: 'Free Cursor (Grok Build) Alternative for VS Code',
     description:
-        'Want a free Cursor alternative without switching editors? FreeAgentCoder adds a free AI coding agent to the VS Code you already use, on free Gemini and Groq keys.',
-    h1: 'A free Cursor alternative — without leaving VS Code',
+        'Want a free alternative to Cursor, now called Grok Build? Keep the VS Code you already use and add a free AI coding agent that runs on your own free API keys.',
+    h1: 'A free Cursor (Grok Build) alternative, without leaving VS Code',
     dek: 'Cursor is a separate editor with a limited free plan. FreeAgentCoder is an extension: keep VS Code, your settings and your extensions, and add a free agent.',
-    updated: '2026-09-30',
+    updated: '2026-12-25',
     blocks: [
+        p('**Cursor was renamed Grok Build on 30 November 2026.** It is the same editor under a new name, and this page covers both. If you are only waiting for your free allowance to come back, see [when the Cursor free limit resets](/cursor-free-plan-limit-reset).'),
         p("Cursor is built from VS Code and adds its own AI features; its free plan is limited and heavier use needs a paid plan. If what you want is an AI agent that works through tasks in your project, you don't have to change editors to get one."),
         h2('What you keep'),
         ul(['Your VS Code, your theme, keybindings and extensions.', 'Your own API keys, stored encrypted on your machine.', 'Full control: every edit is shown as a diff, and can be undone.']),

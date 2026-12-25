@@ -22,16 +22,17 @@ const TERMS = 'https://ai.google.dev/gemini-api/terms';
 
 export const GEMINI_KEY: Article = {
     slug: 'free-gemini-api-key-vs-code',
-    title: 'How to Get a Free Gemini API Key and Use It in VS Code',
+    title: 'How to Use Gemini in VS Code for Free (API Key Setup)',
     description:
-        'Get a free Google Gemini API key in about two minutes, with no credit card, and use it in VS Code to run an AI coding agent on your own key.',
-    h1: 'How to get a free Gemini API key and use it in VS Code',
+        'Use Gemini in VS Code for free: get an API key in about two minutes with no credit card, add it to an AI coding agent, and fix the errors people meet most.',
+    h1: 'How to use Gemini in VS Code for free, with your own API key',
     dek: 'Two minutes, no credit card, no billing account. Then the part most guides skip: what to actually do with the key once you have it.',
-    updated: '2026-12-24',
+    updated: '2026-12-25',
     blocks: [
         p(
             'Google gives away a free tier of the Gemini API. You sign in with an ordinary Google account, create a key, and start making requests — no credit card, no billing account, no trial that expires. This page walks through getting the key, then plugging it into VS Code so it does something useful.',
         ),
+        p('Looking for the old Gemini Code Assist extension? It [stopped working for personal accounts](/gemini-code-assist-alternative-vs-code) in June 2026. A key still works.'),
 
         h2('Get the key'),
         ol([
@@ -41,7 +42,7 @@ export const GEMINI_KEY: Article = {
             'Copy the key. It starts with `AIza`. This is the only time it is shown in full, so paste it where you need it now.',
         ]),
         callout(
-            'One key per Google account. Creating a second key on the same account does not give you more capacity — both keys draw on the same free limits. If you want a higher ceiling, add a key from a different provider instead.',
+            'One key is enough. Google counts requests per project, so a second key in the same project [adds no capacity](/multiple-gemini-api-keys). If you want a higher ceiling, add a key from a different provider instead.',
         ),
 
         h2('Use it in VS Code'),
@@ -97,7 +98,8 @@ export const GEMINI_KEY: Article = {
 
         h2('If the key stops working'),
         ul([
-            '**429, "quota exceeded"** — you hit a per-minute or per-day limit. Wait, or let another key take over.',
+            '**429, "quota exceeded"** — you hit a per-minute or per-day limit. Wait, or let a key from another provider take over. The daily limit resets at midnight Pacific time.',
+            '**503, "model is overloaded"** — Google’s servers are busy, and your key is fine. [What to do about a 503](/gemini-api-503-overloaded).',
             '**400, "API key not valid"** — the key was copied with a space or truncated. Create a new one and paste it again.',
             '**403, "user location is not supported"** — the Gemini free tier is not offered in every country yet. A different provider is the fix.',
             '**It worked yesterday and not today** — check whether the key was restricted in Google Cloud, or the project was deleted.',

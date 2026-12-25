@@ -21,13 +21,14 @@ const callout = (text: string): Block => ({ type: 'callout', text });
 
 export const LEAVE_LOVABLE: Article = {
     slug: 'move-off-lovable-keep-building-free',
-    title: 'Move Off Lovable: Export Your Code and Keep Building Free',
+    title: 'How to Open a Lovable Project in VS Code (Free)',
     description:
-        'Get your project out of Lovable or Bolt, run it on your own machine, and keep building with a free AI agent in VS Code — on your own free API keys, with no credits.',
-    h1: 'Move off Lovable, and keep building free',
+        'Open your Lovable project in VS Code, even on the free plan: get the code out with GitHub, run it on your computer, and keep building with a free AI agent.',
+    h1: 'How to open a Lovable project in VS Code, and keep building free',
     dek: 'Export the code, get it running locally, keep your data, and carry on with an AI agent that has no credit meter. Including the two steps every other guide leaves out.',
-    updated: '2026-09-29',
+    updated: '2026-12-25',
     blocks: [
+        p('**Connect the project to GitHub, clone it, and open the folder in VS Code.** The GitHub connection works on every Lovable plan, including the free one. The other way, **Download codebase** as a ZIP, is [for paid plans](https://docs.lovable.dev/features/code-mode). Then run `npm install` and `npm run dev`, and your app is on your own computer.'),
         p(
             'Almost nobody leaves these platforms because the AI is bad. They leave because of the arithmetic: you pay per prompt, and the prompts you spend most are the ones fixing what the last prompt broke. One bug becomes a loop, the loop eats a month of credits, and the app is no more finished than it was that morning.',
         ),
@@ -40,7 +41,7 @@ export const LEAVE_LOVABLE: Article = {
             'Lovable and Bolt both connect a project to GitHub. Once connected, the code is pushed to a repository on your account, and that repository is the real thing: a normal project, in normal files, that any editor can open.',
         ),
         ol([
-            'In your project settings, connect GitHub and let it create the repository.',
+            'In Lovable, open **More → Developer → Git → GitHub**, connect your account and let it create the repository. In Bolt, connect GitHub in the project settings.',
             'Check the repository actually has your code — the `src` folder, a `package.json`, and a commit history.',
             'Clone it: `git clone https://github.com/you/your-project`',
         ]),

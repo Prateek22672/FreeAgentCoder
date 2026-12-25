@@ -112,6 +112,17 @@ export const pictureUrl = (name: PictureName, width: 800 | 1600 = 1600) => `/med
 
 /** Where a guide's pictures go: at the end of the section with this heading. */
 export const GUIDE_PICTURES: Record<string, { in: string; picture: PictureName }[]> = {
+    'ai-coding-tools-free-limits-reset': [{ in: 'What to do until it comes back', picture: 'keys' }],
+    'gemini-code-assist-alternative-vs-code': [{ in: 'Option 2: keep Gemini, with a free API key', picture: 'keyGemini' }],
+    'nvidia-nim-429-slow': [{ in: 'Letting the editor handle it', picture: 'keys' }],
+    'groq-vs-code': [{ in: 'Set it up', picture: 'providers' }],
+    'multiple-gemini-api-keys': [{ in: 'What to do instead', picture: 'keys' }],
+    'run-google-ai-studio-app-locally': [{ in: 'Keep building it, on your computer', picture: 'plan' }],
+    'gemini-api-503-overloaded': [{ in: 'In the middle of a coding task', picture: 'finished' }],
+    'cursor-free-plan-limit-reset': [{ in: 'What to use until it resets', picture: 'edit' }],
+    'openrouter-no-endpoints-tool-use': [{ in: 'Not having to think about it', picture: 'keyOpenrouter' }],
+    'understand-any-github-repo': [{ in: 'Do steps 2, 3 and 5 in a few seconds', picture: 'repo' }],
+    'firebase-studio-shutdown-vs-code': [{ in: 'Keep the AI help', picture: 'start' }],
     'how-to-use-ai-in-vs-code-free': [{ in: 'Way 2: an AI agent on free API keys, for whole tasks', picture: 'start' }],
     'openrouter-free-models-for-coding': [{ in: 'Use them in VS Code', picture: 'keyOpenrouter' }],
     'nvidia-nim-vs-code': [{ in: 'Step 2: connect it to VS Code', picture: 'keyNvidia' }],
