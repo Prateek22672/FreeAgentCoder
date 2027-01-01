@@ -4,9 +4,9 @@ Five minutes from nothing to a working agent.
 
 ## 1. Install
 
-Search for **Free Agent Coder** in the VS Code Extensions view and click Install. A **Get started** guide opens by itself. Free Agent Coder lives in the **right side bar**, next to your code. Open it any time with **Free Agent Coder: Open Chat** from the Command Palette (`Ctrl+Shift+P`).
+Search for **FreeAgentCoder** in the VS Code Extensions view and click Install. A **Get started** guide opens by itself. Click the FreeAgentCoder icon in the left bar (or the button at the top right of any editor). Open it any time with **FreeAgentCoder: Open Chat** from the Command Palette (`Ctrl+Shift+P`).
 
-You need VS Code 1.137 or newer and a project folder open.
+You need VS Code 1.90 or newer and a project folder open.
 
 ## 2. Try it, then add a free key
 
@@ -16,7 +16,7 @@ With no key yet, your first tasks run on the **free trial**: a daily allowance o
 | --- | --- | --- |
 | Google Gemini | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Big projects and complex builds: a 1M-token context |
 | Groq | [console.groq.com/keys](https://console.groq.com/keys) | Very fast answers and small edits |
-| Mistral | [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys) | A solid all-rounder; needs a phone number |
+| NVIDIA NIM | [build.nvidia.com](https://build.nvidia.com) | Strong models for complex work, about 40 requests a minute |
 | OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) | Free models from several makers behind one key |
 | Cohere | [dashboard.cohere.com/api-keys](https://dashboard.cohere.com/api-keys) | A last backup: 1,000 calls a month, personal use only |
 
@@ -48,15 +48,15 @@ Risky commands such as deleting files, `git push` or deploys always ask first. C
 
 ## Useful commands
 
-- **Free Agent Coder: Open Chat**
-- **Free Agent Coder: New Chat**
-- **Free Agent Coder: Manage API Keys**
-- **Free Agent Coder: Show Usage**
-- **Free Agent Coder: Test My Project**
-- **Free Agent Coder: Stop Current Task**
+- **FreeAgentCoder: Open Chat**
+- **FreeAgentCoder: New Chat**
+- **FreeAgentCoder: Manage API Keys**
+- **FreeAgentCoder: Show Usage**
+- **FreeAgentCoder: Test My Project**
+- **FreeAgentCoder: Stop Current Task**
 
 In the chat box, **Enter** sends, **Shift+Enter** adds a line, **Esc** stops the task, and **↑** brings back your last prompt.
 
 ## Teach it your conventions
 
-It follows `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md` or `.cursorrules` if your project has one. After you correct it, it saves a short lesson and follows it next time. Type *remember that …* to teach it directly. **Settings → Memory** lists and deletes lessons.
+It follows `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md` or `.cursorrules` if your project has one. After you correct it, it saves a short lesson and follows it next time. Type *remember that …* to teach it directly. **Settings → Learning** lists and deletes lessons.

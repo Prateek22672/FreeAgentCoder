@@ -73,7 +73,7 @@ Each step is a model call. If the model asks for tools, they run, their results 
 | Inspect the environment | See which SDKs exist before building |
 | Plan | The live to-do list shown in the panel |
 
-Guard rails: at most 80 model calls per turn, a nudge when the model announces an action without doing it, a stop when it repeats the same call three times, and very long tool output trimmed in the middle.
+Guard rails: a limit on the model calls of one turn, a nudge when the model announces an action without doing it, a stop when it repeats the same call three times, and very long tool output trimmed in the middle.
 
 ## Proving the work
 
@@ -102,4 +102,4 @@ After a correction, a fast model turns what you said into short, general lessons
 
 ## Project Brain and the Playground
 
-The [website](https://brain-rho-roan.vercel.app) uses the same engine. **Project Brain** reads a public GitHub repository in memory, never running its code, and maps its stack, layers and the files a change would touch. **Work on this in VS Code** opens the extension with that plan written into the chat; nothing runs until you press Send. **The Playground** builds an app from a description and runs it inside your browser tab, so no code runs on any server.
+The [website](https://www.freeagentcoder.com) uses the same engine. **Project Brain** reads a public GitHub repository in memory, never running its code, and maps its stack, layers and the files a change would touch. **Work on this in VS Code** opens the extension with that plan written into the chat; nothing runs until you press Send. **The Playground** builds an app from a description and runs it inside your browser tab, so no code runs on any server.

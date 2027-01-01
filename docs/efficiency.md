@@ -1,6 +1,6 @@
 # Why it is efficient
 
-Free tiers are small. Some cap a single request at about 6,500 tokens, and most count requests per day. A coding agent that wastes requests stops halfway through a task, so Free Agent Coder is built to do more with fewer, smaller calls.
+Free tiers are small. Some cap a single request at about 6,500 tokens, and most count requests per day. A coding agent that wastes requests stops halfway through a task, so FreeAgentCoder is built to do more with fewer, smaller calls.
 
 ## No model at all, for chores
 

@@ -1,22 +1,23 @@
 # Models and providers
 
-Checked on 1 October 2026. Free tiers change often, so check each provider's own page before relying on a number.
+Free tiers change often, so check each provider's own page before relying on a number. [Free limits compared](https://www.freeagentcoder.com/free-ai-api-limits) has them side by side.
 
 ## Which providers are free
 
-| Provider | Free key, no card | Free limits | The catch |
-| --- | --- | --- | --- |
-| Google Gemini | Yes | Not published; AI Studio shows your key's | Free-tier prompts may be used to improve Google's models |
-| Groq | Yes | 1,000 requests a day, 30 a minute | A small per-minute token cap, about 8,000 |
-| Mistral | Optional | Not published | Free only after choosing its Experiment plan and verifying a phone number; otherwise refused |
-| OpenRouter | Yes, free models | 50 requests a day, 20 a minute | 1,000 a day after a one-time $10 top-up |
-| Cohere | Optional, trial key | 1,000 calls a month, 20 a minute | Personal, non-commercial use only |
-| OpenAI | Paid | Set by your account | Used only when no free key can answer |
-| Anthropic | Paid | Set by your account | Used only when no free key can answer |
+| Provider | Plan | Good to know |
+| --- | --- | --- |
+| Google Gemini | Free tier | 1M-token context; daily request quota |
+| Groq | Free tier | Very fast; small per-minute token limit |
+| NVIDIA | Free developer key | Nemotron models for complex work; about 40 requests a minute; key starts nvapi- |
+| Mistral | Needs billing | Not free for the API: its free plan only works inside Mistral's own web console, so using a key here is paid per token (pay-as-you-go) |
+| OpenRouter | Free models | 50 requests a day, or 1,000 after a one-time $10 top-up |
+| Cohere | Optional | 1,000 calls a month; personal, non-commercial use only |
+| OpenAI | Paid | Bring your own key |
+| Anthropic | Paid | Bring your own key |
 
 ## The free trial
 
-Until you add a key, tasks run on Free Agent Coder's free trial: a daily allowance on the project's own keys, served through the project's site, which picks Groq for quick steps and Gemini for big ones. The allowance resets at 00:00 UTC. It is there so the first task works straight away; your own free key is faster, private, and has no daily cap of ours.
+Until you add a key, tasks run on FreeAgentCoder's free trial: a daily allowance on the project's own keys, served through the project's site, which picks a free model that fits each step. The allowance resets at 00:00 UTC. It is there so the first task works straight away; your own free key is faster, private, and has no daily cap of ours.
 
 You can also point it at a model on your own machine through Ollama, with no limits and nothing leaving your computer.
 
@@ -26,8 +27,8 @@ Every task is sized first. Each size has its own order of providers, built from 
 
 | Size | Order | Why |
 | --- | --- | --- |
-| Fast | Groq → Gemini → Mistral → OpenRouter → Cohere | Groq answers in a second or two, and small requests fit its tier |
-| Deep | Gemini → Mistral → OpenRouter → Cohere → Groq | Gemini's 1M-token context carries long, multi-file work |
+| Quick | Gemini Flash-Lite, then Groq | They answer in a second or two |
+| Standard and hard | Gemini, then NVIDIA and OpenRouter | The strongest free models, with room for long, multi-file work |
 | Paid | Anthropic → OpenAI | Only when no free key is active |
 
 Within a provider, the key used least today goes first, so the load spreads across your keys. Cohere comes late because its monthly allowance runs out quickly. You can pin a model from the model menu at any time, and your other keys stay ready as fallbacks.
@@ -46,7 +47,7 @@ The router walks the chain on every model call.
 
 ## How limits are shown
 
-Quota bars show only what a provider reports in its responses. Groq, Mistral, OpenRouter, OpenAI and Anthropic report theirs; Gemini does not, so Gemini keys show your own usage only. **Limits across your keys** adds each provider's reported limits together, and a warning appears when a key drops below 10% of its limit.
+Quota bars show only what a provider reports in its responses. Groq, OpenRouter, OpenAI and Anthropic report theirs; Gemini does not, so Gemini keys show your own usage only. **Limits across your keys** adds each provider's reported limits together, and a warning appears when a key drops below 10% of its limit.
 
 ## One key per account
 
