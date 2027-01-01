@@ -165,6 +165,14 @@ Short guides with pictures, for the messages people meet most:
 - [Copilot says you reached your limit: what still works](https://www.freeagentcoder.com/copilot-limit-reached-vs-code)
 - [Free models on OpenRouter that can code, read fresh from its own list](https://www.freeagentcoder.com/openrouter-free-models-for-coding)
 
+## Coming soon: Fyx, the hands-free agent
+
+<p align="center"><a href="https://www.freeagentcoder.com/fyx"><img src="media/gallery/fyx-coming-soon.gif" alt="A drawn preview of Fyx on Windows: asked to open my pictures, select the first five and play the second video, it does each one, and it asks before it sends a message" width="100%"></a></p>
+
+Say it, and Fyx opens, clicks and types for you on your Windows PC. It asks before anything goes out. Fyx is our next app, and it is coming to the Microsoft Store.
+
+**[What should Fyx do for you first? Three quick questions](https://www.freeagentcoder.com/fyx)**
+
 ## Plan in Project Brain, build here
 
 [Project Brain](https://www.freeagentcoder.com) is the website half of FreeAgentCoder. Paste a GitHub repository and it maps the stack and architecture, answers questions with real file references, and shows what a change would touch.
