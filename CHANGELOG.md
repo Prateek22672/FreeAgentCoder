@@ -473,7 +473,7 @@ A fix release: the Fyx beta in the panel moves to 0.7.0, so this one is about bu
 
 ### Fixed
 
-- **The pictures on the Marketplace page load again.** 0.6.5's page showed six broken images: they were loaded from a repository that is not public. They now come from the public one, [free-agent-coder](https://github.com/Prateek22672/free-agent-coder), and so do the page's links and the issue tracker.
+- **The pictures on the Marketplace page load again.** 0.6.5's page showed six broken images: they were loaded from a repository that is not public. They now come from the public one, [FreeAgentCoder](https://github.com/Prateek22672/FreeAgentCoder), and so do the page's links and the issue tracker.
 
 ### Changed
 

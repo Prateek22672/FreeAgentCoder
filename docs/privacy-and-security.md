@@ -43,4 +43,4 @@ CROCS Security is our own approach, not an external certification. Secret maskin
 
 ## Reporting a security problem
 
-Please do not open a public issue. Open a [private security advisory](https://github.com/Prateek22672/free-agent-coder/security/advisories/new) instead.
+Please do not open a public issue. Open a [private security advisory](https://github.com/Prateek22672/FreeAgentCoder/security/advisories/new) instead.

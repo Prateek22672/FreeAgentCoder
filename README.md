@@ -2,7 +2,7 @@
 
 [![Visual Studio Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-d97757)](https://marketplace.visualstudio.com/items?itemName=PrateekKoratala.freeagentcoder)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea043)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-GitHub-6e7681)](https://github.com/Prateek22672/free-agent-coder)
+[![Docs](https://img.shields.io/badge/docs-GitHub-6e7681)](https://github.com/Prateek22672/FreeAgentCoder)
 
 **An AI coding agent that plans, edits, runs and tests your code, free, on your own free API keys.** No subscription, no account.
 
@@ -84,7 +84,7 @@ Have **GitHub Copilot** in VS Code? Press **Start with Copilot** on the start sc
 | [Privacy and security](docs/privacy-and-security.md) | Where your keys and code go, and what is shared only if you say yes |
 | [Changelog](CHANGELOG.md) | What changed in each release |
 
-Found a bug, or want something? [Open an issue](https://github.com/Prateek22672/free-agent-coder/issues).
+Found a bug, or want something? [Open an issue](https://github.com/Prateek22672/FreeAgentCoder/issues).
 
 ## Private by design: CROCS Security
 
